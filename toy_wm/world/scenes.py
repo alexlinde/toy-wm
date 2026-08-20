@@ -1,12 +1,19 @@
-"""Scene specs, band-stratified seeded generation, content hashing (design §6)."""
+"""Scene specs, band-stratified seeded generation, content hashing (design §6).
+
+Scene generation is the CROSS-LANGUAGE SEED CONTRACT (amendment #3): all
+randomness flows through the in-repo PCG32 (toy_wm/world/rng.py, twin of
+toy-cot's) using integer draws only, with positions derived on the 0.25-u
+grid — a web frontend implementing rng.py's ~30 lines reproduces every
+scene from its seed path. The DRAW ORDER inside generate_scene is part of
+that contract: do not reorder draws without an amendment.
+"""
 
 import hashlib
 import json
 from dataclasses import asdict, dataclass
 
-import numpy as np
-
 from toy_wm.world.constants import PhysicsConstants
+from toy_wm.world.rng import grid_uniform, rng_for
 
 # Bands by push distance d = |goal_x - x_target0| (design §6; C capped at 38
 # by approach-clearance feasibility — amendment #1).
@@ -46,12 +53,6 @@ class SceneSpec:
     band: str
     eff_x0: float
     eff_z0: float
-
-
-def rng_for(seed_path: str) -> np.random.Generator:
-    """Namespaced deterministic RNG: entropy from sha256 of the path string."""
-    entropy = int(hashlib.sha256(seed_path.encode()).hexdigest(), 16) % (2**128)
-    return np.random.default_rng(entropy)
 
 
 def scene_to_dict(s: SceneSpec) -> dict:
@@ -96,22 +97,24 @@ def generate_scene(seed_path: str, band: str, c: PhysicsConstants) -> SceneSpec:
     x_hi = c.wall_x_hi - MIN_GAP
 
     for _attempt in range(1000):
-        n_objects = int(rng.integers(1, 4))
-        shapes = [SHAPES[int(rng.integers(0, 2))] for _ in range(n_objects)]
-        target_idx = int(rng.integers(0, n_objects))
+        # Contract draw order (amendment #3): n_objects, shapes, target,
+        # direction, d, x_t, distractor xs, effector x, effector z.
+        n_objects = rng.randint(1, 3)
+        shapes = [rng.choice(SHAPES) for _ in range(n_objects)]
+        target_idx = rng.randbelow(n_objects)
 
         # Target position and goal first (they define the corridor).
         # Feasibility margins: approach side needs X_TARGET_NEAR, goal side
         # needs X_GOAL_FAR (mirrored by direction).
-        direction = 1 if rng.random() < 0.5 else -1
-        d = float(rng.uniform(d_lo, d_hi))
+        direction = rng.choice((1, -1))
+        d = grid_uniform(rng, d_lo, d_hi)
         if direction == 1:
             t_lo, t_hi = X_TARGET_NEAR, (64.0 - X_GOAL_FAR) - d
         else:
             t_lo, t_hi = X_GOAL_FAR + d, 64.0 - X_TARGET_NEAR
         if t_hi <= t_lo:
             continue
-        x_t = float(rng.uniform(t_lo, t_hi))
+        x_t = grid_uniform(rng, t_lo, t_hi)
         goal_x = x_t + direction * d
 
         corridor_lo = min(x_t, goal_x) - CORRIDOR_CLEAR
@@ -126,7 +129,7 @@ def generate_scene(seed_path: str, band: str, c: PhysicsConstants) -> SceneSpec:
             w_i = object_half_width(shapes[i], c)
             placed = False
             for _try in range(50):
-                xi = float(rng.uniform(x_lo + w_i, x_hi - w_i))
+                xi = grid_uniform(rng, x_lo + w_i, x_hi - w_i)
                 if corridor_lo <= xi <= corridor_hi:
                     continue
                 gaps_ok = True
@@ -147,11 +150,12 @@ def generate_scene(seed_path: str, band: str, c: PhysicsConstants) -> SceneSpec:
         if not ok:
             continue
 
-        eff_x0 = float(rng.uniform(c.eff_x_lo + 2, c.eff_x_hi - 2))
-        eff_z0 = float(rng.uniform(28.0, 44.0))
+        eff_x0 = grid_uniform(rng, c.eff_x_lo + 2, c.eff_x_hi - 2)
+        eff_z0 = grid_uniform(rng, 28.0, 44.0)
 
+        # Grid values are exact 0.25 multiples: no rounding needed or wanted.
         objects = tuple(
-            ObjectSpec(shape=shapes[i], color_idx=i, x0=round(xs[i], 4))
+            ObjectSpec(shape=shapes[i], color_idx=i, x0=xs[i])
             for i in range(n_objects)
         )
         return SceneSpec(
@@ -159,10 +163,10 @@ def generate_scene(seed_path: str, band: str, c: PhysicsConstants) -> SceneSpec:
             seed_path=seed_path,
             objects=objects,
             target_idx=target_idx,
-            goal_x=round(goal_x, 4),
+            goal_x=goal_x,
             band=band,
-            eff_x0=round(eff_x0, 4),
-            eff_z0=round(eff_z0, 4),
+            eff_x0=eff_x0,
+            eff_z0=eff_z0,
         )
     raise RuntimeError(f"scene generation failed for {seed_path} band {band}")
 

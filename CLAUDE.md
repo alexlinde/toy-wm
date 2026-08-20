@@ -35,5 +35,9 @@ uv run python scripts/r0_gate.py --workdir runs/r0_gate \
   downstream consumes it.
 - Suites are censuses: per-scene truth tables and paired tests, never
   sampling CIs over a fixed scene list.
+- Seeded scene generation runs on the in-repo PCG32
+  (`toy_wm/world/rng.py`) — the cross-language web contract, twinned
+  with toy-cot. Integer draws, 0.25-u grids, pinned draw order; change
+  only with an amendment + golden-vector update + web-twin update.
 - R0–R1 seed namespaces: suites use "suite/...", demos use anything
   else (collision-checked). Demo/train/eval namespaces stay disjoint.

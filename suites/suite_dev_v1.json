@@ -24,18 +24,18 @@
     "seed_path": "suite/dev_v1/A/0",
     "objects": [
      {
-      "shape": "ball",
+      "shape": "block",
       "color_idx": 0,
-      "x0": 21.2685
+      "x0": 48.0
      }
     ],
     "target_idx": 0,
-    "goal_x": 29.4053,
+    "goal_x": 38.25,
     "band": "A",
-    "eff_x0": 21.2752,
-    "eff_z0": 33.6558
+    "eff_x0": 42.0,
+    "eff_z0": 34.5
    },
-   "scene_hash": "e078fe974888ab745fda8dc4799b818c00ff438cfde0fd9d833102a157c97b9b"
+   "scene_hash": "087fffbc32c65dd774e733dfd72a263f50d46b06106653b25544f9f625f32c7a"
   },
   {
    "scene": {
@@ -45,21 +45,16 @@
      {
       "shape": "block",
       "color_idx": 0,
-      "x0": 44.9072
-     },
-     {
-      "shape": "block",
-      "color_idx": 1,
-      "x0": 11.2147
+      "x0": 41.5
      }
     ],
     "target_idx": 0,
-    "goal_x": 30.1342,
+    "goal_x": 30.25,
     "band": "A",
-    "eff_x0": 40.4928,
-    "eff_z0": 30.4717
+    "eff_x0": 34.75,
+    "eff_z0": 43.75
    },
-   "scene_hash": "94cdaff4b917acf2d6806dad166bea93bcbfafe327b83b56d67105da4253f045"
+   "scene_hash": "7ca99c1905733ce1fc6240e6e47bfede9821eaa7be5be0def7ba3ec723b1c027"
   },
   {
    "scene": {
@@ -69,21 +64,21 @@
      {
       "shape": "ball",
       "color_idx": 0,
-      "x0": 10.0052
+      "x0": 51.5
      },
      {
       "shape": "ball",
       "color_idx": 1,
-      "x0": 27.955
+      "x0": 19.25
      }
     ],
     "target_idx": 1,
-    "goal_x": 41.1653,
+    "goal_x": 30.5,
     "band": "A",
-    "eff_x0": 51.9557,
-    "eff_z0": 31.4211
+    "eff_x0": 8.5,
+    "eff_z0": 29.0
    },
-   "scene_hash": "93cb93afa8659819a75b390bb50b82f476138d500112f943831036c915aa8b70"
+   "scene_hash": "5eef5a751084b95a47ff42aea40dd2325a91034dad6f8988160a371d00117e97"
   },
   {
    "scene": {
@@ -91,23 +86,18 @@
     "seed_path": "suite/dev_v1/A/3",
     "objects": [
      {
-      "shape": "block",
-      "color_idx": 0,
-      "x0": 14.9868
-     },
-     {
       "shape": "ball",
-      "color_idx": 1,
-      "x0": 31.9824
+      "color_idx": 0,
+      "x0": 34.0
      }
     ],
-    "target_idx": 1,
-    "goal_x": 46.8051,
+    "target_idx": 0,
+    "goal_x": 49.5,
     "band": "A",
-    "eff_x0": 26.8352,
-    "eff_z0": 35.6304
+    "eff_x0": 10.5,
+    "eff_z0": 40.75
    },
-   "scene_hash": "3b0428e16923c689903ffea6a5fcfa8a12c988193ece9b0252d9713dd89f192d"
+   "scene_hash": "c912a0e71fe6c923a89bdf935cbe4394299bcf287f9a46fe994c5edaa53d0587"
   },
   {
    "scene": {
@@ -117,16 +107,16 @@
      {
       "shape": "ball",
       "color_idx": 0,
-      "x0": 24.291
+      "x0": 25.5
      }
     ],
     "target_idx": 0,
-    "goal_x": 13.6649,
+    "goal_x": 12.75,
     "band": "A",
-    "eff_x0": 42.0611,
-    "eff_z0": 32.3803
+    "eff_x0": 33.25,
+    "eff_z0": 41.75
    },
-   "scene_hash": "505ecb0601d48868c219ccdd6811d5398997681211e0044bd7b250bfdf17ddfb"
+   "scene_hash": "e82f6b2f169b5a750e48e5907a552900e0447b4878b88e5ae215a1a68753de11"
   },
   {
    "scene": {
@@ -134,23 +124,18 @@
     "seed_path": "suite/dev_v1/A/5",
     "objects": [
      {
-      "shape": "ball",
+      "shape": "block",
       "color_idx": 0,
-      "x0": 9.9296
-     },
-     {
-      "shape": "ball",
-      "color_idx": 1,
-      "x0": 34.4092
+      "x0": 44.5
      }
     ],
-    "target_idx": 1,
-    "goal_x": 43.5181,
+    "target_idx": 0,
+    "goal_x": 35.25,
     "band": "A",
-    "eff_x0": 46.1633,
-    "eff_z0": 39.7533
+    "eff_x0": 40.25,
+    "eff_z0": 43.75
    },
-   "scene_hash": "4755d92ac99167b8c120e7efc81bf7a394fb4a621162c8b829fd1220da6c4d06"
+   "scene_hash": "1b51ebd3d2e30760947e1c3be619bd06651b94f1fe4a073935a5718979d7a3bf"
   },
   {
    "scene": {
@@ -158,23 +143,23 @@
     "seed_path": "suite/dev_v1/A/6",
     "objects": [
      {
-      "shape": "ball",
+      "shape": "block",
       "color_idx": 0,
-      "x0": 52.1932
+      "x0": 25.5
      },
      {
       "shape": "ball",
       "color_idx": 1,
-      "x0": 19.134
+      "x0": 54.0
      }
     ],
-    "target_idx": 1,
-    "goal_x": 29.0961,
+    "target_idx": 0,
+    "goal_x": 36.0,
     "band": "A",
-    "eff_x0": 37.7154,
-    "eff_z0": 41.4306
+    "eff_x0": 21.75,
+    "eff_z0": 41.5
    },
-   "scene_hash": "05d44ab8a71f02584a7c2c5b542cb7b986c5ebdddfed689d3c5d067d4da513ab"
+   "scene_hash": "5314b1cc1b1d5d66a8ce244ecf3a0becf7a9f9617fd5dfd3486c7a48fbbac1db"
   },
   {
    "scene": {
@@ -184,21 +169,21 @@
      {
       "shape": "block",
       "color_idx": 0,
-      "x0": 50.3626
+      "x0": 19.5
      },
      {
       "shape": "ball",
       "color_idx": 1,
-      "x0": 18.8175
+      "x0": 52.25
      }
     ],
-    "target_idx": 1,
-    "goal_x": 32.0071,
+    "target_idx": 0,
+    "goal_x": 32.25,
     "band": "A",
-    "eff_x0": 23.7753,
-    "eff_z0": 42.8352
+    "eff_x0": 18.0,
+    "eff_z0": 34.5
    },
-   "scene_hash": "3e613806cc508f29b053dfd44c41a6e499056cb8fad72105ccbae74fbb676086"
+   "scene_hash": "14a244d21fe5dfa67ff10597937640c8eed0abb1b36c3c72676d082261d60b3c"
   },
   {
    "scene": {
@@ -208,21 +193,16 @@
      {
       "shape": "block",
       "color_idx": 0,
-      "x0": 33.6249
-     },
-     {
-      "shape": "ball",
-      "color_idx": 1,
-      "x0": 50.4258
+      "x0": 45.25
      }
     ],
     "target_idx": 0,
-    "goal_x": 14.5801,
+    "goal_x": 22.75,
     "band": "B",
-    "eff_x0": 22.6731,
-    "eff_z0": 35.0851
+    "eff_x0": 41.0,
+    "eff_z0": 38.0
    },
-   "scene_hash": "f9bd08fd98bf68253069c29b98f06fba561405743ac7912abdea303de494a608"
+   "scene_hash": "99d7bb78ea1e8b170b6ac01e2d3836e10c568ccc224434425e1fd093705411bc"
   },
   {
    "scene": {
@@ -232,16 +212,16 @@
      {
       "shape": "ball",
       "color_idx": 0,
-      "x0": 45.9659
+      "x0": 32.75
      }
     ],
     "target_idx": 0,
-    "goal_x": 27.5204,
+    "goal_x": 14.25,
     "band": "B",
-    "eff_x0": 30.9273,
-    "eff_z0": 41.5482
+    "eff_x0": 15.0,
+    "eff_z0": 41.75
    },
-   "scene_hash": "a3a24a3f7dc684c4ceea1fb083cc166d779aea7d4814ffb579ea51f7b2fb6377"
+   "scene_hash": "10d94682225f5858502d5d213d8c402cc80683977a30aa397f3c5ee6dd9d5d5e"
   },
   {
    "scene": {
@@ -249,18 +229,18 @@
     "seed_path": "suite/dev_v1/B/2",
     "objects": [
      {
-      "shape": "block",
+      "shape": "ball",
       "color_idx": 0,
-      "x0": 49.8872
+      "x0": 47.75
      }
     ],
     "target_idx": 0,
-    "goal_x": 22.379,
+    "goal_x": 27.5,
     "band": "B",
-    "eff_x0": 22.1278,
-    "eff_z0": 40.2787
+    "eff_x0": 23.25,
+    "eff_z0": 39.0
    },
-   "scene_hash": "fb24cae0d9d7a0341818305bcffc50444fac5271bdfa01ca38fde4161610db18"
+   "scene_hash": "d7752080a6c9eaed0a935d01c5e9ad21f7ccb86965d990441caac816c73fcc59"
   },
   {
    "scene": {
@@ -270,16 +250,16 @@
      {
       "shape": "ball",
       "color_idx": 0,
-      "x0": 45.3689
+      "x0": 15.75
      }
     ],
     "target_idx": 0,
-    "goal_x": 20.9526,
+    "goal_x": 42.75,
     "band": "B",
-    "eff_x0": 19.2709,
-    "eff_z0": 29.2444
+    "eff_x0": 9.5,
+    "eff_z0": 29.25
    },
-   "scene_hash": "d899361f2649f61fc6a48d2dd61fbe714e127a1ba7d1d55bfee9dab02813e5a2"
+   "scene_hash": "abf4551280a1dac0ff162623df802ab5c4e374554df8b94f421a5272ff3d7d64"
   },
   {
    "scene": {
@@ -287,18 +267,18 @@
     "seed_path": "suite/dev_v1/B/4",
     "objects": [
      {
-      "shape": "ball",
+      "shape": "block",
       "color_idx": 0,
-      "x0": 37.0101
+      "x0": 44.5
      }
     ],
     "target_idx": 0,
-    "goal_x": 16.3248,
+    "goal_x": 22.5,
     "band": "B",
-    "eff_x0": 12.276,
-    "eff_z0": 38.5016
+    "eff_x0": 43.5,
+    "eff_z0": 28.25
    },
-   "scene_hash": "0cdfa2aed491d4c59cbf64a656defdfec58e646e9ca0dc78b596477dc693e3c8"
+   "scene_hash": "6431050c3b20185d3dfda527161157a78c307ba4e68bc1afc8e1f5837e70526c"
   },
   {
    "scene": {
@@ -308,16 +288,21 @@
      {
       "shape": "block",
       "color_idx": 0,
-      "x0": 15.4284
+      "x0": 26.0
+     },
+     {
+      "shape": "block",
+      "color_idx": 1,
+      "x0": 9.0
      }
     ],
     "target_idx": 0,
-    "goal_x": 41.2299,
+    "goal_x": 49.5,
     "band": "B",
-    "eff_x0": 41.327,
-    "eff_z0": 38.916
+    "eff_x0": 19.25,
+    "eff_z0": 35.25
    },
-   "scene_hash": "1c6ca5fa7de29c7f5567c5399423a0646ccbaa1f0e8eee35e11db5555c7f18fe"
+   "scene_hash": "dae18d9f6f9612e1698a24c4387ea08d5f78c615bd43187b5f99885abe58f0ab"
   },
   {
    "scene": {
@@ -325,18 +310,18 @@
     "seed_path": "suite/dev_v1/B/6",
     "objects": [
      {
-      "shape": "ball",
+      "shape": "block",
       "color_idx": 0,
-      "x0": 40.2877
+      "x0": 44.5
      }
     ],
     "target_idx": 0,
-    "goal_x": 22.4193,
+    "goal_x": 24.75,
     "band": "B",
-    "eff_x0": 14.2139,
-    "eff_z0": 34.6189
+    "eff_x0": 35.0,
+    "eff_z0": 34.0
    },
-   "scene_hash": "0e6c7959f48bd2e5e1c7084eab0fc241931a141371960aada0032364834089e9"
+   "scene_hash": "418c9e355ccd38a1b2d28e16a0f6b5c9f47a758ef30704355b6f01214b673bb3"
   },
   {
    "scene": {
@@ -344,18 +329,23 @@
     "seed_path": "suite/dev_v1/B/7",
     "objects": [
      {
-      "shape": "ball",
+      "shape": "block",
       "color_idx": 0,
-      "x0": 29.1111
+      "x0": 34.75
+     },
+     {
+      "shape": "ball",
+      "color_idx": 1,
+      "x0": 53.75
      }
     ],
     "target_idx": 0,
-    "goal_x": 49.5209,
+    "goal_x": 18.25,
     "band": "B",
-    "eff_x0": 20.2933,
-    "eff_z0": 38.9534
+    "eff_x0": 32.75,
+    "eff_z0": 35.0
    },
-   "scene_hash": "6dba773cec2a0ed48ebdb26ec5fbc79eada90895b7814554276d15c7ac983773"
+   "scene_hash": "b4422a7c85805d16607f8d16b5abf2569e9bfc5820c10e0e0b882e8f2ce828f8"
   },
   {
    "scene": {
@@ -365,16 +355,16 @@
      {
       "shape": "block",
       "color_idx": 0,
-      "x0": 47.0697
+      "x0": 17.5
      }
     ],
     "target_idx": 0,
-    "goal_x": 12.1504,
+    "goal_x": 50.25,
     "band": "C",
-    "eff_x0": 15.7523,
-    "eff_z0": 42.6081
+    "eff_x0": 16.0,
+    "eff_z0": 41.0
    },
-   "scene_hash": "de6653c05c52b3dfe48f74dafd50f06ecbd7d36c6c71e315a7d1ba6fd84ee73f"
+   "scene_hash": "7d3038061034fb15c5164833ecdc3bfb9124bb582e951a5db142c2066f257ddb"
   },
   {
    "scene": {
@@ -382,18 +372,18 @@
     "seed_path": "suite/dev_v1/C/1",
     "objects": [
      {
-      "shape": "ball",
+      "shape": "block",
       "color_idx": 0,
-      "x0": 43.664
+      "x0": 14.25
      }
     ],
     "target_idx": 0,
-    "goal_x": 12.9827,
+    "goal_x": 51.75,
     "band": "C",
-    "eff_x0": 26.7168,
-    "eff_z0": 37.682
+    "eff_x0": 33.25,
+    "eff_z0": 39.25
    },
-   "scene_hash": "a213dff505e8dc1255e3a6a0cd19f5c34436efd0e96a6a262460f14b5a84e78e"
+   "scene_hash": "85d4a6fd358190f98175d7a37ccf37434b1612687c9c6da5462415a5d23f3942"
   },
   {
    "scene": {
@@ -401,18 +391,18 @@
     "seed_path": "suite/dev_v1/C/2",
     "objects": [
      {
-      "shape": "ball",
+      "shape": "block",
       "color_idx": 0,
-      "x0": 49.7063
+      "x0": 15.0
      }
     ],
     "target_idx": 0,
-    "goal_x": 12.6629,
+    "goal_x": 45.25,
     "band": "C",
-    "eff_x0": 54.6424,
-    "eff_z0": 30.6575
+    "eff_x0": 51.25,
+    "eff_z0": 39.0
    },
-   "scene_hash": "0ac32db698bdb8b1f217613f400ff2c5b50d8612d348a8249234cc267b6b2424"
+   "scene_hash": "5f253f81bf6a52978f3ab1246f5c040637c62750adfeac118c3276468af47b6b"
   },
   {
    "scene": {
@@ -420,18 +410,18 @@
     "seed_path": "suite/dev_v1/C/3",
     "objects": [
      {
-      "shape": "ball",
+      "shape": "block",
       "color_idx": 0,
-      "x0": 45.5658
+      "x0": 49.75
      }
     ],
     "target_idx": 0,
-    "goal_x": 12.5629,
+    "goal_x": 13.75,
     "band": "C",
-    "eff_x0": 32.2013,
-    "eff_z0": 43.5247
+    "eff_x0": 49.5,
+    "eff_z0": 38.5
    },
-   "scene_hash": "6dce44f686f95544d9085839e4d1ababcd37cb62fcf7e9b6f2746d11cd7e9475"
+   "scene_hash": "4c1728c7b6579390e2bbce63c7024656e8701a5f9df19ef1b0a7eb3275f90fe2"
   },
   {
    "scene": {
@@ -441,16 +431,16 @@
      {
       "shape": "block",
       "color_idx": 0,
-      "x0": 45.742
+      "x0": 46.0
      }
     ],
     "target_idx": 0,
-    "goal_x": 13.9088,
+    "goal_x": 12.25,
     "band": "C",
-    "eff_x0": 31.1276,
-    "eff_z0": 32.6422
+    "eff_x0": 24.25,
+    "eff_z0": 30.75
    },
-   "scene_hash": "b9c5adbed362db97d304868a29f3c31c60589b4247a03f63375369f392ca0d99"
+   "scene_hash": "7ecace45776375595fd1e8d2d37e214d8daa3e4cd243fa1c3aa7484230f6f717"
   },
   {
    "scene": {
@@ -460,16 +450,16 @@
      {
       "shape": "block",
       "color_idx": 0,
-      "x0": 17.9408
+      "x0": 15.0
      }
     ],
     "target_idx": 0,
-    "goal_x": 46.5838,
+    "goal_x": 49.25,
     "band": "C",
-    "eff_x0": 55.4048,
-    "eff_z0": 29.4551
+    "eff_x0": 27.75,
+    "eff_z0": 36.25
    },
-   "scene_hash": "fbdde3d74de9e83bd57895207a52ef7465b56f708f57ac0651b0e9d082548fd4"
+   "scene_hash": "bd87f2639cd6a3a534b1960393d607b7ad0883f2e0dd3a1b0fce38eee3fc8ba8"
   },
   {
    "scene": {
@@ -477,18 +467,18 @@
     "seed_path": "suite/dev_v1/C/6",
     "objects": [
      {
-      "shape": "block",
+      "shape": "ball",
       "color_idx": 0,
-      "x0": 15.9722
+      "x0": 15.0
      }
     ],
     "target_idx": 0,
-    "goal_x": 44.5783,
+    "goal_x": 49.25,
     "band": "C",
-    "eff_x0": 9.6168,
-    "eff_z0": 36.4101
+    "eff_x0": 39.0,
+    "eff_z0": 41.75
    },
-   "scene_hash": "ff7971ded59e1068138cae9152f848fbc71841ee8df4fafe135e8f456ec08021"
+   "scene_hash": "721d9be212860b9440e1de3b5d50c8146a505cda41e50bfa1db032a7c2759a8a"
   },
   {
    "scene": {
@@ -498,17 +488,17 @@
      {
       "shape": "block",
       "color_idx": 0,
-      "x0": 49.2631
+      "x0": 47.5
      }
     ],
     "target_idx": 0,
-    "goal_x": 13.4219,
+    "goal_x": 13.25,
     "band": "C",
-    "eff_x0": 25.7183,
-    "eff_z0": 30.586
+    "eff_x0": 40.5,
+    "eff_z0": 34.75
    },
-   "scene_hash": "88713936ef55c645c4ddb7d4a3d5cb4f88b5966f91194bdc8b322cb20d254532"
+   "scene_hash": "ba20af7b76866603989b23fb124f96092139397ecf1282b1988cdbe75c9e83b1"
   }
  ],
- "suite_hash": "41c2ff79926de4bf29567621bd13e0a3856aaa5f3b08bdbace9c183c6618303f"
+ "suite_hash": "80cec9ce1aba74c253aedaca2a6e1a339ac59a575e46f2e5e735fcb1e250a5aa"
 }

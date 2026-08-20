@@ -1,17 +1,28 @@
 """The one rollout engine (design §8): used by collector, evaluator, gate,
 and video replay. Rendering is read-only and skippable for truth-only runs."""
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
 
 from toy_wm.eval.truth import SuccessTracker
 from toy_wm.world.constants import PhysicsConstants
-from toy_wm.world.scenes import SceneSpec, rng_for
+from toy_wm.world.rng import SceneRandom, rng_for
+from toy_wm.world.scenes import SceneSpec
 from toy_wm.world.world import World
 
 TERM_SUCCESS = "success_hold"
 TERM_TIMEOUT = "timeout"
+
+
+def _gauss(rng: SceneRandom) -> float:
+    """Box-Muller over PCG32 uniforms. Python-side determinism only (libm
+    sqrt/log/cos): action noise is a training-data knob, not part of the
+    cross-language scene contract."""
+    u1 = rng.uniform01()
+    u2 = rng.uniform01()
+    return math.sqrt(-2.0 * math.log(1.0 - u1)) * math.cos(2.0 * math.pi * u2)
 
 
 @dataclass
@@ -51,8 +62,8 @@ def rollout(scene: SceneSpec, policy, c: PhysicsConstants, action_noise: float,
         action, phase = policy.act(world.observable_state())
         action = np.asarray(action, dtype=np.float32).copy()
         if noise_rng is not None:
-            action[0] += float(noise_rng.normal(0.0, action_noise))
-            action[1] += float(noise_rng.normal(0.0, action_noise))
+            action[0] += action_noise * _gauss(noise_rng)
+            action[1] += action_noise * _gauss(noise_rng)
         action[0] = np.clip(action[0], -1.0, 1.0)
         action[1] = np.clip(action[1], -1.0, 1.0)
         act_l.append(action)
