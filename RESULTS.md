@@ -3,9 +3,14 @@
 
 ## R0 — substrate + instruments — **CLOSED, GATE PASS** (2026-08-20)
 
-Design of record: research/2026-08-20_r0_design.md (amendments #1–#2).
+Design of record: research/2026-08-20_r0_design.md (amendments #1–#3).
 Gate record: research/artifacts/r0_gate.json. Sweep:
 research/artifacts/r0_sweep.json.
+
+Gate was run twice, PASS both times: once at the original close, and in
+full again the same day after amendment #3 (cross-language PCG32 seed
+contract, toy-cot twin — `toy_wm/world/rng.py`) regenerated every scene
+and suite. The committed gate record and the table below are the re-run.
 
 | Check | Result |
 |---|---|
