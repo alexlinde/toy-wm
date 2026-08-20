@@ -1,0 +1,138 @@
+# toy-wm — SPEC (founded 2026-08-20)
+
+**The contract.** This project is a RECIPE LAB. Its product is mechanism
+knowledge — which ingredients make end-to-end learned control work, and
+where each one stops — not checkpoints, not a deployed system. It exists
+because its parent project (`~/dev/toy-jepa`, the w2 world) proved that
+frontier-form parity is NOT reachable there by the recipes we tried, at
+the per-read prices that world charges ($100–250/read). This world is
+built so a read costs $10–30 and most rungs run on a single GPU or CPU.
+
+**North star:** pixels (+ a language token) → chunked actions,
+END-TO-END LEARNED — no hand-written planner, no per-step plan scaffold,
+no grammar — in a deliberately minimal 2D world; then a written,
+evidence-backed recipe for stepping the result back up to w2 scale
+(the step-up itself is out of scope here; it belongs to the parent).
+
+## 1. The world (minimal by design; every axis pinned)
+
+- 2D physics (pymunk), **64×64 px** observations, fixed camera.
+- **Floating circular end-effector** (position-controlled, no
+  articulated arm, no IK): action = (dx, dz, grip) at a fixed control
+  rate. Reach is unlimited; the arm-band/occlusion complexities of w2
+  are deliberately absent until a rung re-introduces them.
+- 1–3 rigid objects (blocks/balls), flat ground, no containers until
+  the ladder demands them.
+- Episodes **T ≤ 150** control steps.
+- Physics constants live in ONE module, sweep-pinned once, never
+  hand-tuned mid-round (the w2 rule).
+- Determinism per code version; SCHEMA_VERSION on the episode format
+  from day one; bump on any breaking change.
+
+## 2. The ladder (rungs pre-registered; each rung = one round with a
+   design-of-record, bars, and a kill condition BEFORE launch)
+
+- **R0 — substrate + instruments** (local, ≈$0): world, collector,
+  scripted demo policies (the teachers), per-scene truth evaluation,
+  the 20+20 video protocol, seeded suites (20–40 scenes). No learning.
+  Gate: replay determinism + video eyes-pass.
+- **R1 — the literature rung** (single-stage push-to-pose, ~100–300
+  demos): reproduce the Push-T-class result IN OUR SUBSTRATE —
+  end-to-end visuomotor BC with an EXPRESSIVE action head (diffusion
+  head and/or ACT-style chunked transformer decoder; both are new to
+  this program — the parent only ever ran unimodal regression + CE
+  dense heads). Bar: ≥80% on the held-out band, 3 seeds, no planner
+  anywhere in the loop. If R1 fails, the substrate or our
+  reimplementation is wrong — fix before climbing; do NOT reinterpret
+  as a finding about methods the literature has already validated.
+- **R2 — THE SEQUENCING RUNG (the program's reason to exist):**
+  two-stage tasks (push A to x then B to y; later pick-then-place).
+  The parent's G2-(ii) result predicts flat BC collapses here.
+  Pre-registered levers, one at a time: (a) action chunking length,
+  (b) expressive heads (do they absorb stage multimodality?),
+  (c) **implicit HL** — training-time subtask supervision, NULL at
+  runtime (the parent's Ln result, its π0.5 analog — the one
+  hierarchy form that measured POSITIVE there), (d) **commitment/
+  hysteresis** on any learned switching signal (the parent measured
+  33× stream oscillation as the runtime-hierarchy killer). The rung's
+  question: which minimal ingredient set makes end-to-end sequencing
+  work, and what is each worth? This rung is the deliverable even if
+  everything above it never runs.
+- **R3 — multi-task + language token:** 2–3 task families, one policy,
+  a task token from a fixed tiny vocabulary (no grammar — the token IS
+  the command at this rung). Reads: multitask transfer at matched
+  content (the parent's (f) found POSITIVE transfer; does it hold
+  without the scaffold?), token-vs-implicit-HL interaction.
+- **R4 — prompt conditioning (the GEN-1.5 form, trained explicitly):**
+  condition the policy on ONE demo tape (state-action prefix) instead
+  of / alongside the task token. At this scale nothing "emerges" —
+  train for it (episodic corpus pairing prompt-tape with target-task
+  episodes). Read: one-shot task acquisition on held-out task variants
+  vs the token baseline. This is the third consolidation-mechanism
+  family the parent never tested (its seven exclusions were all
+  distillation-shaped).
+- **R5 — the step-up memo:** no training. The written recipe: what
+  worked, at what data/model scale, with which failure boundaries —
+  and the pre-registered design for attempting it at w2 scale in the
+  parent. R5 closes this project.
+
+Rungs may be re-ordered or split by a design-of-record amendment;
+adding a rung ABOVE R5 (scope growth) requires an explicit user gate.
+
+## 3. What this project deliberately does NOT have
+
+- No certification stack, no runtime monitors, no adoption gates, no
+  deployment. (The parent has these; they are its product, not ours.)
+- No fine-perception claims (64px; centimeter precision is a w2 fact).
+- No WM-based planning or plan-time rehearsal. A world model may enter
+  ONLY as a training-time objective (the DYNA-2/U4 form: predict the
+  future as an auxiliary loss, act reactively) — never on the control
+  path. The parent's G3 zero-rollout verdict is assumed, not re-litigated.
+- No pretrained models. From scratch, like the parent — the point is
+  the recipe, and our worlds have no pretraining reservoir.
+- No hand-written runtime planner or per-step goal scaffold ANYWHERE in
+  a measured arm. Scripted logic is allowed in exactly two places:
+  demo-generation teachers (R0) and evaluation truth.
+
+## 4. Discipline carried from the parent (non-negotiable; the cheap 20%
+   that bought 80% of its integrity)
+
+- **Design-of-record before any build**; amendment log with dates;
+  pre-registered bars and kill conditions; priced negatives are
+  results, honored as such.
+- **≥3 seeds** on any adoption-bearing read; per-scene truth tables;
+  paired per-scene comparisons (McNemar-style) with a DOMINANCE rule,
+  never bare count deltas; fixture matrices for any verdict layer
+  include MIXED cases.
+- **The 20+20 video protocol** on every collection/training round,
+  goal-marker overlaid, INSPECTED before any downstream trust. A run
+  that skipped the videos is not gate-eligible.
+- **No default parameter values outside argparse.** Missing must fail
+  loudly. Val-split composition is PRINTED on every training run and
+  is part of the recipe (see LEARNINGS — the G4 kill).
+- **Instruments are audited before models are blamed.**
+- Budget cap named at every launch gate; wind-down armed at 90%;
+  GPU-hours and $ recorded per rung in RESULTS.
+
+## 5. Compute posture
+
+Local CPU for the world, collectors, and evals wherever wall-clock
+allows; **1×A100 ($1.99/h)** as the default box; multi-GPU only when a
+rung's seed grid warrants it (then 4×/8× flat-rate per the parent's
+width-is-free rule). Estimated rung costs: R0 ≈ $0; R1 ≈ $10–25;
+R2 ≈ $30–80 (the lever grid); R3 ≈ $20–40; R4 ≈ $20–40; R5 ≈ $0.
+Program envelope proposed: **$150–200 total** — subject to user
+approval at each rung's launch gate.
+
+## 6. Documents
+
+- `THESIS.md` — what we believe going in, with the literature.
+- `LEARNINGS.md` — the parent project's transferable lessons (start
+  here before designing anything).
+- `research/` — mechanism/literature docs copied from the parent
+  (provenance in `research/README.md`) + this project's own notes.
+- `RUNBOOK.md` — boxes, monitoring, teardown.
+- `RESULTS.md` — created at R0 close; headline numbers per rung.
+
+**When in doubt:** this SPEC is the contract; if a rung's reality
+diverges, raise it at the rung gate rather than silently amending.

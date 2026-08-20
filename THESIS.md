@@ -1,0 +1,137 @@
+# THESIS — what we believe, and where each belief comes from
+(founded 2026-08-20; beliefs are falsifiable inputs to rung designs,
+not commitments — each names the evidence that would move it)
+
+## The central bet
+
+**B0. End-to-end learned control (pixels → chunked actions, no
+hand-written planner or scaffold) is achievable in a minimal 2D world
+at single-GPU cost, and the ingredients that make it work can be
+identified one at a time and carried back up to a richer world.**
+The parent project (toy-jepa/w2) proved the negative half at its scale:
+plan-scaffolded reactive policies work; flat end-to-end policies
+collapse (G2-(ii): every flat arm ≈0 while the same checkpoints under
+plan-driven sequencing held 16/16). The literature proves the positive
+half at small scale (see B1). The open question is the boundary between
+them — that boundary is this project's subject.
+
+## Beliefs, with sources
+
+**B1. Single-stage contact-rich manipulation is solvable end-to-end
+from ~10² demonstrations with an expressive action head.**
+- Diffusion Policy (Chi, Feng, Du, Xu, Cousineau, Burchfiel, Song —
+  RSS 2023): visuomotor diffusion heads solve Push-T-class tasks from
+  ~100–200 demos; the key mechanism is representing MULTIMODAL action
+  distributions instead of averaging modes away.
+- ACT / ALOHA (Zhao, Kumar, Levine, Finn — RSS 2023): chunked
+  transformer action decoding + a CVAE latent solves fine bimanual
+  tasks from ~50 demos; chunking fights compounding error.
+- Implicit BC (Florence et al. — CoRL 2021): energy-based heads beat
+  explicit regression on discontinuous/multimodal tasks; the original
+  Push-T evidence line.
+- Parent evidence consistent: its dense policies (unimodal regression +
+  CE grip) never ran an expressive head — the gap is untested there,
+  which is exactly why R1 reproduces the literature recipe first.
+
+**B2. The binding constraint at longer horizon is SEQUENCING, not
+perception or reactive control.** Parent, G2-(ii) + r2 (2026-08-13):
+subtask identity is already linearly decodable from the trunk
+(0.856/0.960), yet flat policies collapse without an external advance
+signal; a runtime-predicted subtask stream oscillated 33× the oracle's
+and even the ORACLE stream hurt one family. Corollary: hierarchy's
+value decomposes into (i) a training-time prior and (ii) a commitment
+protocol — not runtime decision content.
+
+**B3. Implicit hierarchy — subtask supervision at training time, null
+at runtime — is the transferable form of the frontier's HL/LL split.**
+- π0.5 (Physical Intelligence, 2025): joint training with high-level
+  subtask prediction; the deployed low-level consumes its own implicit
+  decomposition.
+- Parent, G2-r2: the Ln arm (training-time subtask supervision, null
+  runtime token) recovered the archived pile median 26 (21:10 over
+  direct-goal) — the ONE hierarchy form that measured positive.
+- Frontier reasoning-VLM planners work through knowledge asymmetry
+  (the VLM knows what the LL cannot) plus low-frequency commitment;
+  in a closed toy world the asymmetry is absent by construction, so
+  only the training-prior and commitment mechanisms transfer.
+
+**B4. Predict the future as a training objective; act reactively at
+runtime.**
+- DYNA-2 (2026; see research/2026-08-18_pseudocode_diff_dyna2.md):
+  ablations show joint future-prediction training beats action-only at
+  every data scale, while the deployed policy never consumes a
+  predicted future.
+- Parent, G3 (2026-08-13→16): the zero-rollout verdict — no runtime
+  WM rollout improved any decision, on two substrates and two loop
+  forms; and W2-era: don't ask the WM to predict what proprioception
+  determines.
+- Untested in the parent at policy level (the U4 cell died with G4's
+  kill) — a cheap standing lever here.
+
+**B5. Data breadth beats specialist depth at matched content.**
+- Parent, G1-(f) (2026-08-12): the united demos-only multitask arm beat
+  matched-content specialists on every seed-pair (knock 16 vs 7, pile
+  26 vs 1 medians, McNemar decisive).
+- Frontier: every generalist stack (Octo RSS 2024, OpenVLA 2024, π0
+  2024, GEN-0 2025) trains one model on pooled cross-task data; the
+  often-repeated "generalists lose to matched specialists" folklore
+  did not survive our own measurement.
+
+**B6. Distillation does not absorb a population; conditioning might.**
+Parent: seven excluded mechanisms across off-policy distillation
+(e3b→p5, six) and on-policy DAgger-style relabel (G4, the seventh —
+audited step-exact and still lost stable-but-worse). The untested third
+family is IN-CONTEXT conditioning: GEN-1.5 (Generalist AI, 2026-08 —
+research/2026-08-20_generalist_gen15_sweep.md) shows a demo tape in
+context acquiring a task with zero gradient updates at 270k-hour scale
+(59% one-shot / 83% few-shot). At toy scale nothing emerges — R4
+trains for it explicitly. DAgger itself: Ross, Gordon, Bagnell
+(AISTATS 2011); the imitation-gap frame:
+research/2026-07-27_imitation_gap_and_privileged_teachers.md.
+
+**B7. Scale buys adaptability more than raw capability.** GEN-0
+(2025-11): claimed power-law scaling of downstream POST-TRAINING error
+with model/data size (the dependent variable is adaptation, not
+zero-shot), with an ossification phase transition below ~7B. We cannot
+test the law's magnitude at toy scale; we CAN test its shape (does
+pretraining breadth improve few-shot adaptation on held-out tasks —
+R3/R4 read).
+
+**B8. Teacher-student observation mismatch caps imitation.** Parent:
+the eleven-round retrieve ceiling diagnosed as an imitation gap
+(observation aliasing — the F4 era close); the privileged-teacher
+literature survey (research/2026-07-27_imitation_gap_and_privileged_
+teachers.md, incl. LocoFormer CoRL 2025 and the shortcut-learning
+line). Design consequence: R0's scripted teachers must act only on
+information the student's observation carries, or the gap is designed
+in from day one.
+
+**B9. Measurement is the product.** Per-scene truth tables, paired
+dominance reads, pre-registered bars/kills, and eyes-on-video are what
+made every parent negative a FINDING instead of a vibe. The entire
+toy-jepa record is the evidence. This project inherits the discipline
+at reduced scale, not reduced rigor.
+
+## What would change our minds (standing falsifiers)
+
+- R1 failing with faithful literature recipes → our substrate or
+  reimplementation is defective (fix), OR the literature results don't
+  transfer even one world over (a major, reportable surprise).
+- R2 solved by expressive heads + chunking ALONE → B2's sequencing
+  story was an artifact of the parent's unimodal heads; the scaffold
+  finding gets re-read.
+- R4 prompt-conditioning matching R3's token form at equal data → B6's
+  third family collapses into ordinary conditioning; the GEN-1.5
+  "physical prompt" framing adds nothing at trainable scale.
+
+## Reference index (full reads live in research/)
+
+Parent-project records: toy-jepa RESULTS.md / LEARNINGS_LATEST.md /
+history/ (the era archives) — cited above by round tag.
+Copied literature/mechanism docs: see research/README.md.
+Primary external: Diffusion Policy (RSS 2023) · ACT/ALOHA (RSS 2023) ·
+IBC (CoRL 2021) · DAgger (AISTATS 2011) · Octo (RSS 2024) · OpenVLA
+(2024) · π0 (2024) / π0.5 (2025) · GEN-0 (2025-11) / GEN-1 (2026-04) /
+GEN-1.5 (2026-08, generalistai.com/blog/gen-1.5) · DYNA-2 (2026, via
+pseudo-code diff) · RECAP (via pseudo-code diff) · LocoFormer (CoRL
+2025).
