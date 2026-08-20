@@ -1,0 +1,129 @@
+{
+ "date": "2026-08-20",
+ "code_git_sha": "d95fca15dc317c131665d5b0f7a4ab6742945a4f",
+ "world_version": 1,
+ "constants_hash": "c2eb01dec2d0c19d300cfa6a0e1f2bbf022e2be326abfc9ee3d79be498c5a8f5",
+ "versions": {
+  "python": "3.12.3",
+  "numpy": "2.5.2",
+  "pymunk": "7.3.0",
+  "platform": "Linux-6.17.0-1022-gcp-x86_64-with-glibc2.39"
+ },
+ "G1_collect_determinism": {
+  "pass": true,
+  "matching": 30,
+  "n": 30,
+  "wall_s": 27.1
+ },
+ "G2_replay_determinism": {
+  "pass": true,
+  "byte_identical": 10,
+  "n": 10,
+  "wall_s": 3.9
+ },
+ "G3_suite_stability": {
+  "pass": true,
+  "dev_v1": {
+   "committed": "41c2ff79926de4bf",
+   "rebuilt": "41c2ff79926de4bf",
+   "match": true
+  },
+  "r1_heldout_v1": {
+   "committed": "cdf2946c8e5919a0",
+   "rebuilt": "cdf2946c8e5919a0",
+   "match": true
+  },
+  "wall_s": 0.0
+ },
+ "G4_teacher_truth": {
+  "pass": true,
+  "dev_v1": {
+   "successes": 24,
+   "n": 24,
+   "bar": 23,
+   "per_band": {
+    "A": {
+     "n": 8,
+     "successes": 8,
+     "rate": 1.0,
+     "mean_progress": 0.9156
+    },
+    "B": {
+     "n": 8,
+     "successes": 8,
+     "rate": 1.0,
+     "mean_progress": 0.9394
+    },
+    "C": {
+     "n": 8,
+     "successes": 8,
+     "rate": 1.0,
+     "mean_progress": 0.9466
+    }
+   },
+   "failures": []
+  },
+  "r1_heldout_v1": {
+   "successes": 36,
+   "n": 36,
+   "bar": 35,
+   "per_band": {
+    "A": {
+     "n": 12,
+     "successes": 12,
+     "rate": 1.0,
+     "mean_progress": 0.8779
+    },
+    "B": {
+     "n": 12,
+     "successes": 12,
+     "rate": 1.0,
+     "mean_progress": 0.9323
+    },
+    "C": {
+     "n": 12,
+     "successes": 12,
+     "rate": 1.0,
+     "mean_progress": 0.9456
+    }
+   },
+   "failures": []
+  },
+  "wall_s": 0.8
+ },
+ "G5_idle_lint": {
+  "pass": true,
+  "worst_idle_run": 0,
+  "episodes": 30,
+  "wall_s": 0.1
+ },
+ "G6_videos": {
+  "pass": true,
+  "note": "eyes-pass pending",
+  "videos_dir": "runs/r0_gate/videos",
+  "teacher_videos": 20,
+  "random_videos": 20,
+  "teacher_failures_included": 0,
+  "wall_s": 67.2,
+  "eyes_pass": {
+   "inspected_by": "claude (session 2026-08-20), 8 contact sheets (40 episodes) frame-by-frame",
+   "checklist": {
+    "1_marker_matches_target": "PASS - hollow ring/square in target color at goal_x on ground, all 40 rows",
+    "2_spawns_legal": "PASS - objects at rest on ground, gaps respected, distractors outside corridor",
+    "3_physics_clean": "PASS - no interpenetration, rest jitter, wall escapes, or explosions",
+    "4_teacher_behavior": "PASS - correct-side approach, hover traversal, velocity-capped push, visible retreat; zero idle steps (G5)",
+    "5_outcome_agrees_with_eyes": "PASS - SUCCESS rows end with object inside marker; random FAIL rows do not",
+    "6_random_stress": "PASS - incl. an unscripted latch-lift-drop cycle with correct rotated-block rendering and clean resettle"
+   },
+   "notes": "Teacher 60/60 on both suite censuses; no failure episodes existed to oversample."
+  }
+ },
+ "G7_tests": {
+  "pass": true,
+  "seconds": 6.2,
+  "summary": "19 passed in 5.97s",
+  "wall_s": 6.2
+ },
+ "automated_pass": true,
+ "gate_pass": true
+}
