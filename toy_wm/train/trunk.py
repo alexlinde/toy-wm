@@ -12,19 +12,24 @@ import torch.nn as nn
 
 
 class SpatialSoftmax(nn.Module):
-    def __init__(self, in_channels: int, num_kp: int):
+    def __init__(self, in_channels: int, num_kp: int, grid: int):
         super().__init__()
         self.proj = nn.Conv2d(in_channels, num_kp, 1)
         self.num_kp = num_kp
+        # Fixed float32 coordinate buffers (persistent=False: not in the
+        # state dict, so existing checkpoints load unchanged). A runtime
+        # torch.linspace here gets constant-folded to float64 by the ONNX
+        # tracer, poisoning the whole downstream graph.
+        coords = torch.linspace(-1.0, 1.0, grid, dtype=torch.float32)
+        self.register_buffer("xs", coords.clone(), persistent=False)
+        self.register_buffer("ys", coords.clone(), persistent=False)
 
     def forward(self, feat: torch.Tensor) -> torch.Tensor:
         B, _, H, W = feat.shape
         logits = self.proj(feat).reshape(B, self.num_kp, H * W)
         attn = torch.softmax(logits, dim=-1).reshape(B, self.num_kp, H, W)
-        ys = torch.linspace(-1.0, 1.0, H, device=feat.device)
-        xs = torch.linspace(-1.0, 1.0, W, device=feat.device)
-        ex = (attn.sum(dim=2) * xs).sum(-1)          # [B, K]
-        ey = (attn.sum(dim=3) * ys).sum(-1)          # [B, K]
+        ex = (attn.sum(dim=2) * self.xs).sum(-1)     # [B, K]
+        ey = (attn.sum(dim=3) * self.ys).sum(-1)     # [B, K]
         return torch.stack([ex, ey], dim=-1)         # [B, K, 2]
 
 
@@ -36,7 +41,7 @@ class Trunk(nn.Module):
             nn.Conv2d(32, 64, 3, stride=2, padding=1), nn.GroupNorm(8, 64), nn.ReLU(),
             nn.Conv2d(64, 64, 3, stride=2, padding=1), nn.GroupNorm(8, 64), nn.ReLU(),
         )
-        self.ssm = SpatialSoftmax(64, num_kp)
+        self.ssm = SpatialSoftmax(64, num_kp, 8)
         self.proprio_mlp = nn.Sequential(nn.Linear(4, 32), nn.ReLU(), nn.Linear(32, 32))
         self.cond_mlp = nn.Sequential(
             nn.Linear(2 * num_kp * 2 + 32, 256), nn.ReLU(), nn.Linear(256, cond_dim))

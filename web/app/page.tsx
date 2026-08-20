@@ -1,0 +1,141 @@
+"use client";
+
+/**
+ * toy-wm web viewer (design note research/2026-08-20_web_viewer_design.md).
+ * Scenes and rendering are byte-exact contracts with the Python side;
+ * browser physics is approximate by declaration — the record of truth
+ * stays Python/pymunk.
+ */
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Episode } from "../lib/episode";
+import { PolicyRunner } from "../lib/policy";
+import { BANDS, SceneSpec, generateScene } from "../lib/scenes";
+import { HI } from "../lib/raster";
+
+interface Manifest {
+  arm: string;
+  ckpt: string;
+  code_git_sha: string;
+}
+
+export default function Home() {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const policyRef = useRef<PolicyRunner | null>(null);
+  const episodeRef = useRef<Episode | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const [seedInput, setSeedInput] = useState("1234");
+  const [band, setBand] = useState("B");
+  const [scene, setScene] = useState<SceneSpec | null>(null);
+  const [running, setRunning] = useState(false);
+  const [status, setStatus] = useState("loading model…");
+  const [manifest, setManifest] = useState<Manifest | null>(null);
+
+  const paint = useCallback((ep: Episode) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const rgb = ep.render256();
+    const img = new ImageData(HI, HI);
+    for (let i = 0; i < HI * HI; i++) {
+      img.data[i * 4] = rgb[i * 3];
+      img.data[i * 4 + 1] = rgb[i * 3 + 1];
+      img.data[i * 4 + 2] = rgb[i * 3 + 2];
+      img.data[i * 4 + 3] = 255;
+    }
+    createImageBitmap(img).then((bmp) => {
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    });
+  }, []);
+
+  const stop = useCallback(() => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = null;
+    setRunning(false);
+  }, []);
+
+  const loadScene = useCallback(async (seedPath: string, b: string) => {
+    stop();
+    const s = await generateScene(seedPath, b);
+    setScene(s);
+    const ep = new Episode(s);
+    episodeRef.current = ep;
+    policyRef.current?.reset();
+    paint(ep);
+    setStatus(`scene ${seedPath} — press Run`);
+  }, [paint, stop]);
+
+  useEffect(() => {
+    const runner = new PolicyRunner();
+    policyRef.current = runner;
+    fetch("/model/manifest.json").then((r) => r.json()).then(setManifest);
+    runner.load("/model/policy.onnx").then(() => {
+      setStatus("model loaded — create a scene");
+      loadScene(`web/${seedInput}/${band}/0`, band);
+    }).catch((e) => setStatus(`model load failed: ${e}`));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const run = useCallback(() => {
+    const ep = episodeRef.current;
+    const runner = policyRef.current;
+    if (!ep || !runner || timerRef.current) return;
+    setRunning(true);
+    timerRef.current = setInterval(async () => {
+      const st = await ep.tick(runner);
+      paint(ep);
+      setStatus(
+        `t=${st.t}  |target−goal|=${st.dist.toFixed(1)}u` +
+        (st.done ? (st.success ? "  ✅ SUCCESS" : "  ⏱ timeout") : ""));
+      if (st.done) stop();
+    }, 100);
+  }, [paint, stop]);
+
+  const newRandom = useCallback(() => {
+    const s = String(Math.floor(Math.random() * 1e9));
+    setSeedInput(s);
+    loadScene(`web/${s}/${band}/0`, band);
+  }, [band, loadScene]);
+
+  return (
+    <main style={{ fontFamily: "monospace", maxWidth: 620, margin: "2rem auto",
+                   padding: "0 1rem" }}>
+      <h1 style={{ fontSize: "1.3rem" }}>toy-wm — R1 policy viewer</h1>
+      <p style={{ fontSize: "0.8rem", opacity: 0.75 }}>
+        Scenes & rendering are byte-exact with the Python lab (PCG32 seed
+        contract). Browser physics is <b>approximate</b> — the record of
+        truth is the pymunk evaluation in the repo.
+      </p>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap",
+                    alignItems: "center", margin: "0.8rem 0" }}>
+        <label>seed <input value={seedInput}
+          onChange={(e) => setSeedInput(e.target.value)}
+          style={{ width: 110 }} /></label>
+        <label>band <select value={band}
+          onChange={(e) => setBand(e.target.value)}>
+          {Object.keys(BANDS).map((b) => <option key={b}>{b}</option>)}
+        </select></label>
+        <button onClick={() => loadScene(`web/${seedInput}/${band}/0`, band)}>
+          Load seed</button>
+        <button onClick={newRandom}>New random</button>
+        <button onClick={running ? stop : run}
+          disabled={!scene}>{running ? "Pause" : "Run"}</button>
+        <button onClick={() => scene && loadScene(scene.seedPath, band)}
+          disabled={!scene}>Reset</button>
+      </div>
+      <canvas ref={canvasRef} width={512} height={512}
+        style={{ width: "100%", imageRendering: "pixelated",
+                 border: "1px solid #444" }} />
+      <p style={{ fontSize: "0.85rem" }}>{status}</p>
+      {manifest && (
+        <p style={{ fontSize: "0.7rem", opacity: 0.6 }}>
+          model: {manifest.arm} / {manifest.ckpt} @ {manifest.code_git_sha?.slice(0, 8)}
+          &nbsp;— push the {`{target-colored}`} object into its hollow marker
+        </p>
+      )}
+    </main>
+  );
+}

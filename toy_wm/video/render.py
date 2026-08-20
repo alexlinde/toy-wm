@@ -113,6 +113,8 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--max-videos", type=int, required=True)
     p.add_argument("--eps-per-sheet", type=int, required=True)
+    p.add_argument("--render-videos", type=int, required=True,
+                   help="1 = mp4s + sheets, 0 = contact sheets only")
     a = p.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
@@ -126,9 +128,11 @@ def main():
     paths_sorted = sorted(paths, key=lambda p: (not is_fail(p), p))
     chosen = paths_sorted[: a.max_videos]
 
-    for p_ in chosen:
-        out_mp4 = os.path.join(a.out, os.path.basename(p_).replace(".npz", ".mp4"))
-        render_episode_video(p_, out_mp4)
+    if a.render_videos:
+        for p_ in chosen:
+            out_mp4 = os.path.join(a.out,
+                                   os.path.basename(p_).replace(".npz", ".mp4"))
+            render_episode_video(p_, out_mp4)
     for i in range(0, len(chosen), a.eps_per_sheet):
         contact_sheet(chosen[i:i + a.eps_per_sheet],
                       os.path.join(a.out, f"sheet_{i // a.eps_per_sheet:02d}.png"),
