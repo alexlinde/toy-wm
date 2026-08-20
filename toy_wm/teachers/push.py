@@ -1,0 +1,123 @@
+"""push_v1 — the R1 demo teacher (design §7).
+
+A pure function of ObservableState. Phases are DERIVED from current
+observable geometry each step (memoryless): overshoot recovery falls out
+of the side function flipping. The push is a velocity-capped servo into
+gentle contact — a full-speed kinematic effector launches balls
+ballistically — with a trail branch (2-frame velocity estimate, the
+observable kind, design §4) that stops pumping a coasting ball.
+Anti-idle by construction: every branch emits motion; RETREAT travels
+14 u so it never parks before success-hold completes.
+"""
+
+import numpy as np
+
+from toy_wm.teachers.base import (PHASE_APPROACH, PHASE_DESCEND, PHASE_PUSH,
+                                  PHASE_RETREAT, Policy)
+from toy_wm.world.constants import PhysicsConstants
+from toy_wm.world.world import ObservableState
+
+APPROACH_CLEAR = 1.0   # u behind the contact line
+HOVER_MARGIN = 3.0     # u above tallest object top + effector radius
+SLOW_DIST = 6.0        # u: endgame slowdown radius
+FAR_DIST = 12.0        # u: full push cap beyond this
+PUSH_CAP_FAR = 1.5     # u/ctrl effector advance while adv > FAR_DIST
+PUSH_CAP = 0.6         # u/ctrl while SLOW_DIST < adv <= FAR_DIST
+TRAIL_GAP = 2.0        # u behind contact while trailing a coasting object
+COAST_V = 0.45         # u/ctrl object speed toward goal that triggers trailing
+ENGAGE_PEN = 0.3       # u of commanded engagement past the contact line
+RETREAT_DIST = 14.0    # u behind the object on retreat
+MIN_CMD = 0.10         # normalized: anti-idle floor on emitted motion
+
+
+class PushTeacher(Policy):
+    version = "push_v1"
+
+    def __init__(self, c: PhysicsConstants):
+        self.c = c
+
+    def _emit(self, dx_u: float, dz_u: float) -> np.ndarray:
+        c = self.c
+        a = np.array([dx_u / c.max_step, dz_u / c.max_step, 0.0],
+                     dtype=np.float32)
+        a[0] = np.clip(a[0], -1.0, 1.0)
+        a[1] = np.clip(a[1], -1.0, 1.0)
+        n = float(np.hypot(a[0], a[1]))
+        if 0.0 < n < MIN_CMD:
+            a[0] *= MIN_CMD / n
+            a[1] *= MIN_CMD / n
+        return a
+
+    def _move(self, s: ObservableState, tx: float, tz: float) -> np.ndarray:
+        c = self.c
+        tx = float(np.clip(tx, c.eff_x_lo, c.eff_x_hi))
+        tz = float(np.clip(tz, c.eff_z_lo, c.eff_z_hi))
+        return self._emit(tx - s.effector_x, tz - s.effector_z)
+
+    def act(self, s: ObservableState) -> tuple:
+        c = self.c
+        target = None
+        for o in s.objects:
+            if o.color_idx == s.goal.target_color_idx:
+                target = o
+                break
+        if target is None:
+            raise RuntimeError("target color not among observed objects")
+
+        x_o, w_o = target.x, target.size
+        z_contact = c.ground_z + w_o
+        hover_z = c.ground_z + 2.0 * max(c.ball_radius, c.block_half) \
+            + c.effector_radius + HOVER_MARGIN
+        err = s.goal.goal_x - x_o
+        adv = abs(err)
+        x_e, z_e = s.effector_x, s.effector_z
+
+        # RETREAT: object is at the goal — back away and let success-hold run.
+        if adv <= 0.8 * c.tol_success:
+            s_ret = 1.0 if x_e >= x_o else -1.0
+            tx = x_o + s_ret * (w_o + c.effector_radius + RETREAT_DIST)
+            return self._move(s, tx, hover_z), PHASE_RETREAT
+
+        sgn = 1.0 if err > 0 else -1.0
+        contact_dist = w_o + c.effector_radius
+        x_a = float(np.clip(x_o - sgn * (contact_dist + APPROACH_CLEAR),
+                            c.eff_x_lo, c.eff_x_hi))
+        # Slack must exceed the max PUSH engagement depth past x_a
+        # (APPROACH_CLEAR + ENGAGE_PEN + solver penetration), or the first
+        # push step flips on_side and the teacher limit-cycles at contact.
+        on_side = (x_a - x_e) * sgn >= -2.5
+
+        if not on_side:
+            crosses = (min(x_e, x_a) - 1.0 <= x_o <= max(x_e, x_a) + 1.0)
+            if z_e < hover_z - 1.0 and crosses:
+                # climb straight up before traversing over the object
+                return self._move(s, x_e, hover_z + 2.0), PHASE_APPROACH
+            return self._move(s, x_a, hover_z), PHASE_APPROACH
+
+        if abs(z_e - z_contact) > 1.2:
+            # descend behind the (clamped) approach point
+            return self._move(s, x_a, z_contact), PHASE_DESCEND
+
+        # PUSH: velocity-capped servo through gentle contact.
+        v_est = 0.0
+        if s.prev is not None:
+            for po in s.prev.objects:
+                if po.color_idx == target.color_idx:
+                    v_est = x_o - po.x
+                    break
+        if v_est * sgn > COAST_V and adv < FAR_DIST:
+            # object is coasting toward the goal: trail it, add no energy
+            tx = x_o - sgn * (contact_dist + TRAIL_GAP)
+            cap = PUSH_CAP_FAR
+        else:
+            tx = x_o - sgn * (contact_dist - ENGAGE_PEN)
+            if adv > FAR_DIST:
+                cap = PUSH_CAP_FAR
+            elif adv > SLOW_DIST:
+                cap = PUSH_CAP
+            else:
+                cap = min(PUSH_CAP, max(0.15, 0.15 * adv))
+        tx = float(np.clip(tx, c.eff_x_lo, c.eff_x_hi))
+        dx_u = float(np.clip(tx - x_e, -cap, cap))
+        dz_u = z_contact - z_e
+        return self._emit(dx_u, dz_u), PHASE_PUSH

@@ -1,0 +1,162 @@
+"""Collector CLI (design §5, §6). All value-bearing args are required.
+
+Modes:
+  suite — roll the policy over every scene of a committed suite
+  demos — roll over generator scenes from a non-suite seed namespace
+
+Failures are recorded, never dropped: success-only filtering is a named
+downstream choice (LEARNINGS A9).
+"""
+
+import argparse
+import datetime
+import json
+import os
+import sys
+
+from toy_wm.data.rollout import rollout
+from toy_wm.data.schema import SCHEMA_VERSION, write_episode
+from toy_wm.eval.truth import aggregate, scene_row
+from toy_wm.teachers.base import RandomPolicy
+from toy_wm.teachers.push import PushTeacher
+from toy_wm.util import dep_versions, git_sha
+from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION
+from toy_wm.world.scenes import (BANDS, demo_scene, load_suite, scene_from_dict,
+                                 scene_hash, scene_to_dict)
+
+TASK_FAMILY = "push_to_goal"
+
+
+def make_policy(name: str, seed_path: str):
+    if name == "teacher:push_v1":
+        return PushTeacher(CONSTANTS)
+    if name == "random_v1":
+        return RandomPolicy(seed_path)
+    raise ValueError(f"unknown policy {name!r}")
+
+
+def collect_scene(scene, policy_name: str, action_noise: float, out_dir: str,
+                  record_obs: bool):
+    policy = make_policy(policy_name, scene.seed_path)
+    res = rollout(scene, policy, CONSTANTS, action_noise, scene.seed_path,
+                  record_obs)
+    sh = scene_hash(scene)
+    meta = {
+        "schema_version": SCHEMA_VERSION,
+        "world_version": WORLD_VERSION,
+        "constants_hash": CONSTANTS_HASH,
+        "code_git_sha": git_sha(os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))))),
+        "versions": dep_versions(),
+        "task_family": TASK_FAMILY,
+        "scene": scene_to_dict(scene),
+        "scene_hash": sh,
+        "band": scene.band,
+        "policy_id": policy_name,
+        "action_noise": action_noise,
+        "seed_path": scene.seed_path,
+        "T": res.T,
+        "termination": res.termination,
+        "success": res.success,
+        "t_success": res.t_success,
+        "final_dist": round(res.final_dist, 6),
+        "initial_dist": round(res.initial_dist, 6),
+        "progress": round(res.progress, 6),
+        "created_at": datetime.datetime.now(datetime.UTC).isoformat(),
+    }
+    arrays = {"obs": res.obs, "proprio": res.proprio, "actions": res.actions,
+              "phase": res.phase, "priv_state": res.priv_state}
+    ep_id, path = write_episode(out_dir, arrays, meta)
+    return ep_id, sh, res
+
+
+def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
+                   bands: list, policy_name: str, action_noise: float,
+                   out_dir: str) -> dict:
+    os.makedirs(out_dir, exist_ok=True)
+    scenes = []
+    if mode == "suite":
+        suite = load_suite(suite_path)
+        for rec in suite["scenes"]:
+            scenes.append(scene_from_dict(rec["scene"]))
+        suite_hashes = frozenset(r["scene_hash"] for r in suite["scenes"])
+    else:
+        committed = set()
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))))
+        suites_dir = os.path.join(repo_root, "suites")
+        if os.path.isdir(suites_dir):
+            for sp in sorted(os.listdir(suites_dir)):
+                if sp.endswith(".json"):
+                    with open(os.path.join(suites_dir, sp)) as f:
+                        committed.update(
+                            r["scene_hash"] for r in json.load(f)["scenes"])
+        suite_hashes = frozenset(committed)
+        for i in range(episodes):
+            band = bands[i % len(bands)]
+            scenes.append(demo_scene(namespace, i, band, CONSTANTS, suite_hashes))
+
+    index_rows, truth_rows = [], []
+    for scene in scenes:
+        ep_id, sh, res = collect_scene(scene, policy_name, action_noise,
+                                       out_dir, True)
+        index_rows.append({
+            "episode_id": ep_id, "seed_path": scene.seed_path,
+            "scene_hash": sh, "band": scene.band, "success": res.success,
+            "termination": res.termination, "T": res.T,
+        })
+        truth_rows.append(scene_row(scene_to_dict(scene), sh, res))
+
+    index = {
+        "argv": sys.argv,
+        "mode": mode,
+        "suite": suite_path if mode == "suite" else None,
+        "seed_namespace": namespace if mode == "demos" else None,
+        "policy_id": policy_name,
+        "action_noise": action_noise,
+        "constants_hash": CONSTANTS_HASH,
+        "episodes": index_rows,
+        "counts": {"total": len(index_rows),
+                   "successes": sum(1 for r in index_rows if r["success"])},
+        "truth": {"rows": truth_rows, "aggregate": aggregate(truth_rows)},
+    }
+    with open(os.path.join(out_dir, "index.json"), "w") as f:
+        json.dump(index, f, indent=1)
+    return index
+
+
+def main():
+    p = argparse.ArgumentParser(description="toy-wm episode collector")
+    p.add_argument("--mode", required=True, choices=["suite", "demos"])
+    p.add_argument("--suite", required=False, help="suite JSON (mode=suite)")
+    p.add_argument("--episodes", type=int, required=False, help="mode=demos")
+    p.add_argument("--seed-namespace", required=False, help="mode=demos")
+    p.add_argument("--bands", required=False,
+                   help="comma-separated bands, mode=demos")
+    p.add_argument("--policy", required=True)
+    p.add_argument("--action-noise", type=float, required=True)
+    p.add_argument("--out", required=True)
+    a = p.parse_args()
+
+    if a.mode == "suite" and not a.suite:
+        p.error("--suite is required in mode=suite")
+    if a.mode == "demos":
+        for arg in ("episodes", "seed_namespace", "bands"):
+            if getattr(a, arg) is None:
+                p.error(f"--{arg.replace('_', '-')} is required in mode=demos")
+        bands = a.bands.split(",")
+        for b in bands:
+            if b not in BANDS:
+                p.error(f"unknown band {b!r}")
+    else:
+        bands = []
+
+    index = run_collection(a.mode, a.suite, a.episodes or 0,
+                           a.seed_namespace or "", bands, a.policy,
+                           a.action_noise, a.out)
+    c = index["counts"]
+    print(f"collected {c['total']} episodes ({c['successes']} successes) -> {a.out}")
+
+
+if __name__ == "__main__":
+    main()

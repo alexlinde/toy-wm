@@ -1,0 +1,2948 @@
+{
+ "grid": {
+  "substeps": [
+   4,
+   8,
+   12
+  ],
+  "max_step": [
+   1.5,
+   2.0,
+   2.5
+  ],
+  "friction_object": [
+   0.4,
+   0.7,
+   1.0
+  ],
+  "ball_angular_damping": [
+   0.95,
+   0.99
+  ]
+ },
+ "selection_rule": "max P5 rate among P1-P4 passers; ties -> fewer substeps, then smaller max_step",
+ "base_constants_note": "non-swept fields taken from constants.py at sweep time",
+ "cells": [
+  {
+   "substeps": 4,
+   "max_step": 1.5,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.334,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.334,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 4.158,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 7.574,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.94,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 4,
+   "max_step": 1.5,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.334,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.334,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 4.158,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 18.093,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.94,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 4,
+   "max_step": 1.5,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.334,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.333,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 2.441,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 7.864,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.94,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 4,
+   "max_step": 1.5,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.334,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.333,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 2.441,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 18.092,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.94,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 4,
+   "max_step": 1.5,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.334,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.333,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 1.741,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 8.202,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.94,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 4,
+   "max_step": 1.5,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.334,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.333,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 1.741,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 18.092,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.94,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 4,
+   "max_step": 2.0,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.478,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.478,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 4.158,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 7.574,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.93,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 4,
+   "max_step": 2.0,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.478,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.478,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 4.158,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 18.093,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.93,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 4,
+   "max_step": 2.0,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.478,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.478,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 2.441,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 7.864,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.93,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 4,
+   "max_step": 2.0,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.478,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.478,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 2.441,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 18.092,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.93,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 4,
+   "max_step": 2.0,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.479,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.477,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 1.741,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 8.202,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.93,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 4,
+   "max_step": 2.0,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.479,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.477,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 1.741,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 18.092,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.93,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 4,
+   "max_step": 2.5,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.547,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.547,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 4.158,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 7.574,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": false,
+     "latched": true,
+     "z_carry": 34.91,
+     "lifted": true,
+     "released": true,
+     "settled": false
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 4,
+   "max_step": 2.5,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.547,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.547,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 4.158,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 18.093,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": false,
+     "latched": true,
+     "z_carry": 34.91,
+     "lifted": true,
+     "released": true,
+     "settled": false
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 4,
+   "max_step": 2.5,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.547,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.546,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 2.441,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 7.864,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": false,
+     "latched": true,
+     "z_carry": 34.91,
+     "lifted": true,
+     "released": true,
+     "settled": false
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 4,
+   "max_step": 2.5,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.547,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.546,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 2.441,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 18.092,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": false,
+     "latched": true,
+     "z_carry": 34.91,
+     "lifted": true,
+     "released": true,
+     "settled": false
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 4,
+   "max_step": 2.5,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.547,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.546,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 1.741,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 8.202,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": false,
+     "latched": true,
+     "z_carry": 34.91,
+     "lifted": true,
+     "released": true,
+     "settled": false
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 4,
+   "max_step": 2.5,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.547,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.546,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 1.741,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 18.092,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": false,
+     "latched": true,
+     "z_carry": 34.91,
+     "lifted": true,
+     "released": true,
+     "settled": false
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 1.5,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 1.075,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 4.271,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": true
+   },
+   "P5_teacher": {
+    "rate": 0.9333333333333333,
+    "successes": 56,
+    "total": 60,
+    "per_band": {
+     "A": 20,
+     "B": 20,
+     "C": 16
+    }
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 1.5,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 1.075,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 13.917,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 1.5,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.634,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 4.271,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": true
+   },
+   "P5_teacher": {
+    "rate": 0.9333333333333333,
+    "successes": 56,
+    "total": 60,
+    "per_band": {
+     "A": 20,
+     "B": 20,
+     "C": 16
+    }
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 1.5,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.634,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 13.917,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 1.5,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.457,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 4.271,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": true
+   },
+   "P5_teacher": {
+    "rate": 0.9333333333333333,
+    "successes": 56,
+    "total": 60,
+    "per_band": {
+     "A": 20,
+     "B": 20,
+     "C": 16
+    }
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 1.5,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.457,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 13.917,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 2.0,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.228,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.228,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 1.075,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 4.271,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": true
+   },
+   "P5_teacher": {
+    "rate": 0.9666666666666667,
+    "successes": 58,
+    "total": 60,
+    "per_band": {
+     "A": 20,
+     "B": 20,
+     "C": 18
+    }
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 2.0,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.228,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.228,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 1.075,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 13.917,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 2.0,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.228,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.227,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.634,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 4.271,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": true
+   },
+   "P5_teacher": {
+    "rate": 0.95,
+    "successes": 57,
+    "total": 60,
+    "per_band": {
+     "A": 20,
+     "B": 20,
+     "C": 17
+    }
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 2.0,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.228,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.227,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.634,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 13.917,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 2.0,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.228,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.227,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.457,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 4.271,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": true
+   },
+   "P5_teacher": {
+    "rate": 0.95,
+    "successes": 57,
+    "total": 60,
+    "per_band": {
+     "A": 20,
+     "B": 20,
+     "C": 17
+    }
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 2.0,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.228,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.227,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.457,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 13.917,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 2.5,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.246,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.246,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 1.075,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 4.271,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": false,
+     "latched": true,
+     "z_carry": 34.99,
+     "lifted": true,
+     "released": true,
+     "settled": false
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 2.5,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.246,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.246,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 1.075,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 13.917,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": false,
+     "latched": true,
+     "z_carry": 34.99,
+     "lifted": true,
+     "released": true,
+     "settled": false
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 2.5,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.246,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.246,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.634,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 4.271,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 34.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": true
+   },
+   "P5_teacher": {
+    "rate": 0.9666666666666667,
+    "successes": 58,
+    "total": 60,
+    "per_band": {
+     "A": 20,
+     "B": 20,
+     "C": 18
+    }
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 2.5,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.246,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.246,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.634,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 13.917,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 34.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 2.5,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.247,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.246,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.457,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 4.271,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": false,
+     "latched": true,
+     "z_carry": 34.99,
+     "lifted": true,
+     "released": true,
+     "settled": false
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 8,
+   "max_step": 2.5,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0007
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.247,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.246,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.457,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 13.917,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": false,
+     "latched": true,
+     "z_carry": 34.99,
+     "lifted": true,
+     "released": true,
+     "settled": false
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 1.5,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.114,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.114,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 0.489,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 2.852,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": true
+   },
+   "P5_teacher": {
+    "rate": 0.9333333333333333,
+    "successes": 56,
+    "total": 60,
+    "per_band": {
+     "A": 20,
+     "B": 20,
+     "C": 16
+    }
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 1.5,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.114,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.114,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 0.489,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 10.663,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 1.5,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.114,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.114,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.292,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 2.852,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": true
+   },
+   "P5_teacher": {
+    "rate": 0.9333333333333333,
+    "successes": 56,
+    "total": 60,
+    "per_band": {
+     "A": 20,
+     "B": 20,
+     "C": 16
+    }
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 1.5,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.114,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.114,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.292,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 10.663,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 1.5,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.114,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.113,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.212,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 2.852,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": true
+   },
+   "P5_teacher": {
+    "rate": 0.9333333333333333,
+    "successes": 56,
+    "total": 60,
+    "per_band": {
+     "A": 20,
+     "B": 20,
+     "C": 16
+    }
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 1.5,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.114,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.113,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.212,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 10.663,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 24.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 2.0,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.151,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.151,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 0.489,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 2.852,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": true
+   },
+   "P5_teacher": {
+    "rate": 0.95,
+    "successes": 57,
+    "total": 60,
+    "per_band": {
+     "A": 20,
+     "B": 20,
+     "C": 17
+    }
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 2.0,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.151,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.151,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 0.489,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 10.663,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 2.0,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.151,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.15,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.292,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 2.852,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": true
+   },
+   "P5_teacher": {
+    "rate": 0.95,
+    "successes": 57,
+    "total": 60,
+    "per_band": {
+     "A": 20,
+     "B": 20,
+     "C": 17
+    }
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 2.0,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.151,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.15,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.292,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 10.663,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 2.0,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.151,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.15,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.212,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 2.852,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": true
+   },
+   "P5_teacher": {
+    "rate": 0.95,
+    "successes": 57,
+    "total": 60,
+    "per_band": {
+     "A": 20,
+     "B": 20,
+     "C": 17
+    }
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 2.0,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.151,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.15,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.212,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 10.663,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 29.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 2.5,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 0.489,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 2.852,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 34.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": true
+   },
+   "P5_teacher": {
+    "rate": 1.0,
+    "successes": 60,
+    "total": 60,
+    "per_band": {
+     "A": 20,
+     "B": 20,
+     "C": 20
+    }
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 2.5,
+   "friction_object": 0.4,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 0.489,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 10.663,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 34.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 2.5,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.292,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 2.852,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 34.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": true
+   },
+   "P5_teacher": {
+    "rate": 0.9833333333333333,
+    "successes": 59,
+    "total": 60,
+    "per_band": {
+     "A": 20,
+     "B": 20,
+     "C": 19
+    }
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 2.5,
+   "friction_object": 0.7,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.292,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 10.663,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 34.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": false
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 2.5,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.95,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.161,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": true,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.212,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 2.852,
+      "at_rest": true
+     }
+    },
+    "P4_latch": {
+     "pass": true,
+     "latched": true,
+     "z_carry": 34.99,
+     "lifted": true,
+     "released": true,
+     "settled": true
+    },
+    "all_pass": true
+   },
+   "P5_teacher": {
+    "rate": 1.0,
+    "successes": 60,
+    "total": 60,
+    "per_band": {
+     "A": 20,
+     "B": 20,
+     "C": 20
+    }
+   }
+  },
+  {
+   "substeps": 12,
+   "max_step": 2.5,
+   "friction_object": 1.0,
+   "ball_angular_damping": 0.99,
+   "probes": {
+    "P1_settle": {
+     "pass": true,
+     "settled": true,
+     "rest_max_v": 0.0,
+     "drift": 0.0006
+    },
+    "P2_tunneling": {
+     "pass": true,
+     "ball": {
+      "min_sep": -0.161,
+      "passed_through": false
+     },
+     "block": {
+      "min_sep": -0.16,
+      "passed_through": false
+     },
+     "ball_drop_z": 9.9
+    },
+    "P3_push": {
+     "pass": false,
+     "block": {
+      "moved": 7.951,
+      "monotone": true,
+      "coast": 0.212,
+      "at_rest": true
+     },
+     "ball": {
+      "moved": 7.95,
+      "monotone": true,
+      "coast": 10.663,
+      "at_rest": false
+     }
+    },
+    "P4_latch": {
+     "pass": false,
+     "latched": true,
+     "z_carry": 34.99,
+     "lifted": true,
+     "released": true,
+     "settled": false
+    },
+    "all_pass": false
+   }
+  }
+ ],
+ "chosen": {
+  "substeps": 12,
+  "max_step": 2.5,
+  "friction_object": 0.4,
+  "ball_angular_damping": 0.95,
+  "probes": {
+   "P1_settle": {
+    "pass": true,
+    "settled": true,
+    "rest_max_v": 0.0,
+    "drift": 0.0006
+   },
+   "P2_tunneling": {
+    "pass": true,
+    "ball": {
+     "min_sep": -0.16,
+     "passed_through": false
+    },
+    "block": {
+     "min_sep": -0.16,
+     "passed_through": false
+    },
+    "ball_drop_z": 9.9
+   },
+   "P3_push": {
+    "pass": true,
+    "block": {
+     "moved": 7.95,
+     "monotone": true,
+     "coast": 0.489,
+     "at_rest": true
+    },
+    "ball": {
+     "moved": 7.95,
+     "monotone": true,
+     "coast": 2.852,
+     "at_rest": true
+    }
+   },
+   "P4_latch": {
+    "pass": true,
+    "latched": true,
+    "z_carry": 34.99,
+    "lifted": true,
+    "released": true,
+    "settled": true
+   },
+   "all_pass": true
+  },
+  "P5_teacher": {
+   "rate": 1.0,
+   "successes": 60,
+   "total": 60,
+   "per_band": {
+    "A": 20,
+    "B": 20,
+    "C": 20
+   }
+  }
+ },
+ "wall_clock_s": 14.0
+}

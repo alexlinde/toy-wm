@@ -1,0 +1,39 @@
+# toy-wm — entry point
+
+Orientation order (every session): SPEC.md → THESIS.md → LEARNINGS.md
+(section B before writing code) → RUNBOOK.md → research/README.md.
+Current rung's design of record: research/2026-08-20_r0_design.md.
+Grep research/ before designing anything (LEARNINGS B11).
+
+## Commands
+
+```bash
+uv run python -m pytest                       # <60 s, must stay green
+uv run python scripts/make_suites.py --out-dir suites
+uv run python -m toy_wm.data.collect --mode demos --episodes N \
+    --seed-namespace NS --bands A,B,C --policy teacher:push_v1 \
+    --action-noise 0.0 --out runs/DIR
+uv run python -m toy_wm.eval.evaluate --suite suites/suite_dev_v1.json \
+    --policy teacher:push_v1 --out runs/truth.json
+uv run python -m toy_wm.video.render --episodes runs/DIR --out runs/vids \
+    --max-videos 20 --eps-per-sheet 5
+uv run python scripts/r0_gate.py --workdir runs/r0_gate \
+    --out research/artifacts/r0_gate.json
+```
+
+## Iron rules (each one paid for upstream — see LEARNINGS)
+
+- Physics/truth constants live ONLY in `toy_wm/world/constants.py`,
+  changed ONLY via a dated design-doc amendment + world_version bump.
+- Teachers receive ONLY `ObservableState` (toy_wm/world/world.py) and
+  must be pure functions of it. Field additions require an amendment
+  arguing pixel-recoverability. `priv_state` is EVAL-ONLY, forever.
+- No default parameter values outside argparse (AST-linted by tests).
+  Missing inputs fail loudly.
+- No videos → no trust: every collection/training round runs the 20+20
+  video protocol and someone looks at the output before anything
+  downstream consumes it.
+- Suites are censuses: per-scene truth tables and paired tests, never
+  sampling CIs over a fixed scene list.
+- R0–R1 seed namespaces: suites use "suite/...", demos use anything
+  else (collision-checked). Demo/train/eval namespaces stay disjoint.

@@ -1,0 +1,2 @@
+# file:function entries exempted from the no-defaults lint, each with a reason.
+# (empty)

@@ -1,0 +1,47 @@
+"""Teacher protocol (design §4, §7).
+
+Teachers are PURE FUNCTIONS of ObservableState -> (action, phase): no
+mutable state across steps, so demonstrations are Markov in
+student-observable state (the anti-aliasing guarantee, LEARNINGS A7).
+They may know the world's fixed public constants (the student learns
+those from data); they may never see privileged per-episode state.
+"""
+
+import numpy as np
+
+from toy_wm.world.world import ObservableState
+
+# Phase enum (stored per step in the episode schema; R2's implicit-HL
+# supervision consumes these).
+PHASE_APPROACH = 0
+PHASE_DESCEND = 1
+PHASE_PUSH = 2
+PHASE_RETREAT = 3
+PHASE_NONE = 255
+
+PHASE_NAMES = {0: "APPROACH", 1: "DESCEND", 2: "PUSH", 3: "RETREAT",
+               255: "-"}
+
+
+class Policy:
+    """Anything that acts in the world. Teachers must be stateless."""
+
+    def act(self, s: ObservableState) -> tuple:
+        raise NotImplementedError
+
+
+class RandomPolicy(Policy):
+    """random_v1 — physics-stress arm for the video protocol. Stateful rng
+    is fine here; the purity rule is for teachers."""
+
+    def __init__(self, seed_path: str):
+        from toy_wm.world.scenes import rng_for
+        self.rng = rng_for("policy/random_v1/" + seed_path)
+
+    def act(self, s: ObservableState) -> tuple:
+        a = np.array([
+            self.rng.uniform(-1.0, 1.0),
+            self.rng.uniform(-1.0, 1.0),
+            1.0 if self.rng.random() < 0.15 else 0.0,
+        ], dtype=np.float32)
+        return a, PHASE_NONE

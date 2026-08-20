@@ -1,0 +1,26 @@
+[project]
+name = "toy-wm"
+version = "0.1.0"
+description = "toy-wm: mini-world recipe lab (R0-R5 ladder). See SPEC.md."
+requires-python = ">=3.12"
+dependencies = [
+    "pymunk>=7.0,<8",
+    "numpy>=2.0,<3",
+    "imageio>=2.34,<3",
+    "imageio-ffmpeg>=0.5,<1",
+    "pillow>=10.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["toy_wm"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
