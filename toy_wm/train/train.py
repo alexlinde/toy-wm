@@ -1,0 +1,181 @@
+"""R1 trainer CLI (design §5). All value-bearing args required. Prints the
+val-split composition on every run (LEARNINGS A8). Fixed-length training;
+checkpoints are monitoring artifacts, the FINAL checkpoint (EMA for
+dp_mini) is the evaluated one — no model selection (fidelity diff D7)."""
+
+import argparse
+import json
+import os
+import sys
+import time
+
+import torch
+
+from toy_wm.data.rollout import rollout
+from toy_wm.train.dataset import load_corpus
+from toy_wm.train.model import (EXEC_HORIZON, PolicyModel, config_for,
+                                config_to_dict)
+from toy_wm.train.policy import CheckpointPolicy
+from toy_wm.util import dep_versions, git_sha
+from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH
+from toy_wm.world.rng import seed_from_path
+from toy_wm.world.scenes import load_suite, scene_from_dict
+
+MASK63 = (1 << 63) - 1
+
+
+class EMA:
+    """DP-faithful EMA: decay_t = min(0.9999, 1 - (1+step)^-0.75)."""
+
+    def __init__(self, model: torch.nn.Module):
+        self.shadow = {k: v.detach().clone()
+                       for k, v in model.state_dict().items()}
+
+    def update(self, model: torch.nn.Module, step: int) -> None:
+        decay = min(0.9999, 1.0 - (1.0 + step) ** -0.75)
+        with torch.no_grad():
+            for k, v in model.state_dict().items():
+                if v.dtype.is_floating_point:
+                    self.shadow[k].mul_(decay).add_(v.detach(), alpha=1 - decay)
+                else:
+                    self.shadow[k].copy_(v)
+
+
+def eval_model_bundle(model: PolicyModel, ema, device: str, suite_path: str,
+                      tag: str) -> dict:
+    """Dev-suite rollout with the would-be-final weights (EMA for dp)."""
+    eval_model = PolicyModel(model.cfg).to(device)
+    eval_model.load_state_dict(ema.shadow if ema is not None
+                               else model.state_dict())
+    eval_model.eval()
+    suite = load_suite(suite_path)
+    succ = 0
+    for rec in suite["scenes"]:
+        scene = scene_from_dict(rec["scene"])
+        policy = CheckpointPolicy(eval_model, device,
+                                  f"{tag}/{scene.seed_path}", EXEC_HORIZON)
+        res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False)
+        succ += int(res.success)
+    return {"suite": suite["suite_name"], "successes": succ,
+            "n": len(suite["scenes"])}
+
+
+def val_loss(model: PolicyModel, val_ds, batch: int, device: str,
+             seed64: int) -> float:
+    gen_idx = torch.Generator().manual_seed((seed64 + 2) & MASK63)
+    gen_loss = torch.Generator(device=device).manual_seed((seed64 + 3) & MASK63)
+    model.eval()
+    losses = []
+    with torch.no_grad():
+        order = torch.randperm(val_ds.n_samples, generator=gen_idx)
+        for i in range(0, min(val_ds.n_samples, 2048), batch):
+            idx = order[i:i + batch].to(val_ds.frame_t.device)
+            losses.append(float(model.loss(val_ds.batch(idx), gen_loss)))
+    model.train()
+    return sum(losses) / len(losses)
+
+
+def main():
+    p = argparse.ArgumentParser(description="toy-wm R1 trainer")
+    p.add_argument("--arm", required=True, choices=["dp", "act", "l1"])
+    p.add_argument("--demos", required=True)
+    p.add_argument("--steps", type=int, required=True)
+    p.add_argument("--batch", type=int, required=True)
+    p.add_argument("--seed", type=int, required=True)
+    p.add_argument("--lr", type=float, required=True)
+    p.add_argument("--device", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--dev-suite", required=True)
+    p.add_argument("--val-episodes", type=int, required=True)
+    p.add_argument("--warmup", type=int, required=True)
+    a = p.parse_args()
+
+    os.makedirs(a.out, exist_ok=True)
+    seed64 = seed_from_path(f"train/{a.arm}/{a.seed}")
+    torch.manual_seed(seed64 & MASK63)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+
+    train_ds, val_ds, report = load_corpus(a.demos, config_for(a.arm).horizon,
+                                           a.val_episodes, a.device)
+    print("VAL-SPLIT COMPOSITION (A8):", json.dumps(report, indent=1),
+          flush=True)
+
+    cfg = config_for(a.arm)
+    model = PolicyModel(cfg).to(a.device)
+    n_params = sum(p_.numel() for p_ in model.parameters())
+    print(f"arm={a.arm} params={n_params/1e6:.2f}M train_samples="
+          f"{train_ds.n_samples} val_samples={val_ds.n_samples}", flush=True)
+
+    opt = torch.optim.AdamW(model.parameters(), lr=a.lr, betas=(0.95, 0.999),
+                            weight_decay=1e-6)
+    import math
+
+    def lr_lambda(step):
+        if step < a.warmup:
+            return (step + 1) / a.warmup
+        t = (step - a.warmup) / max(1, a.steps - a.warmup)
+        return 0.5 * (1.0 + math.cos(math.pi * t))
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_lambda)
+    ema = EMA(model) if a.arm == "dp" else None
+
+    gen_idx = torch.Generator().manual_seed(seed64 & MASK63)
+    gen_loss = torch.Generator(device=a.device).manual_seed((seed64 + 1) & MASK63)
+
+    log_path = os.path.join(a.out, "log.jsonl")
+    ckpt_steps = [a.steps // 3, 2 * a.steps // 3, a.steps]
+    t0 = time.time()
+    running = []
+    model.train()
+    with open(log_path, "a") as logf:
+        for step in range(1, a.steps + 1):
+            idx = torch.randint(train_ds.n_samples, (a.batch,),
+                                generator=gen_idx).to(train_ds.frame_t.device)
+            loss = model.loss(train_ds.batch(idx), gen_loss)
+            opt.zero_grad(set_to_none=True)
+            loss.backward()
+            opt.step()
+            sched.step()
+            if ema is not None:
+                ema.update(model, step)
+            running.append(float(loss))
+
+            if step % 500 == 0 or step == a.steps:
+                row = {"step": step, "train_loss": sum(running) / len(running),
+                       "lr": sched.get_last_lr()[0],
+                       "wall_s": round(time.time() - t0, 1)}
+                running = []
+                if step % 2000 == 0 or step == a.steps:
+                    row["val_loss"] = val_loss(model, val_ds, a.batch,
+                                               a.device, seed64)
+                logf.write(json.dumps(row) + "\n")
+                logf.flush()
+                print(row, flush=True)
+
+            if step in ckpt_steps:
+                dev = eval_model_bundle(model, ema, a.device, a.dev_suite,
+                                        f"dev/{a.arm}/{a.seed}/{step}")
+                print({"step": step, "dev": dev}, flush=True)
+                logf.write(json.dumps({"step": step, "dev": dev}) + "\n")
+                logf.flush()
+                ckpt = {
+                    "arm": a.arm, "config": config_to_dict(cfg),
+                    "model_state": model.state_dict(),
+                    "ema_state": ema.shadow if ema is not None else None,
+                    "step": step, "argv": sys.argv,
+                    "corpus_report": report,
+                    "code_git_sha": git_sha(os.path.dirname(os.path.dirname(
+                        os.path.dirname(os.path.abspath(__file__))))),
+                    "constants_hash": CONSTANTS_HASH,
+                    "versions": {**dep_versions(), "torch": torch.__version__},
+                    "dev_result": dev,
+                }
+                torch.save(ckpt, os.path.join(a.out, f"ckpt_{step:06d}.pt"))
+
+    final = os.path.join(a.out, f"ckpt_{a.steps:06d}.pt")
+    print(f"DONE arm={a.arm} seed={a.seed} final={final} "
+          f"wall={time.time()-t0:.0f}s", flush=True)
+
+
+if __name__ == "__main__":
+    main()

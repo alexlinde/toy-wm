@@ -13,13 +13,13 @@ from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH
 from toy_wm.world.scenes import load_suite, scene_from_dict
 
 
-def evaluate_suite(suite_path: str, policy_name: str) -> dict:
+def evaluate_suite(suite_path: str, policy_name: str, device: str) -> dict:
     from toy_wm.data.collect import make_policy
     suite = load_suite(suite_path)
     rows = []
     for rec in suite["scenes"]:
         scene = scene_from_dict(rec["scene"])
-        policy = make_policy(policy_name, scene.seed_path)
+        policy = make_policy(policy_name, scene.seed_path, device)
         res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False)
         rows.append(scene_row(rec["scene"], rec["scene_hash"], res))
     repo_root = os.path.dirname(os.path.dirname(os.path.dirname(
@@ -41,9 +41,11 @@ def main():
     p.add_argument("--suite", required=True)
     p.add_argument("--policy", required=True)
     p.add_argument("--out", required=True, help="output truth_table JSON path")
+    p.add_argument("--device", default="",
+                   help="required for ckpt: policies (e.g. cpu, cuda:0)")
     a = p.parse_args()
 
-    table = evaluate_suite(a.suite, a.policy)
+    table = evaluate_suite(a.suite, a.policy, a.device)
     table["argv"] = sys.argv
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     with open(a.out, "w") as f:

@@ -30,6 +30,17 @@ class Policy:
         raise NotImplementedError
 
 
+class PixelPolicy(Policy):
+    """Learned policies: consume (current 64px frame, proprio) — NEVER
+    ObservableState. The rollout engine dispatches on this type."""
+
+    def act_pixels(self, frame, proprio) -> tuple:
+        raise NotImplementedError
+
+    def act(self, s: ObservableState) -> tuple:
+        raise RuntimeError("PixelPolicy must be called via act_pixels")
+
+
 class RandomPolicy(Policy):
     """random_v1 — physics-stress arm for the video protocol. Stateful rng
     is fine here; the purity rule is for teachers. Uses the in-repo PCG32

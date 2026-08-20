@@ -82,7 +82,7 @@ def g4_teacher_truth(artifacts: str) -> dict:
     bars = {"dev_v1": 23, "r1_heldout_v1": 35}
     for name, bar in bars.items():
         table = evaluate_suite(os.path.join(REPO, "suites", f"suite_{name}.json"),
-                               "teacher:push_v1")
+                               "teacher:push_v1", "")
         out = os.path.join(artifacts, f"truth_{name}_push_v1.json")
         with open(out, "w") as f:
             json.dump(table, f, indent=1)

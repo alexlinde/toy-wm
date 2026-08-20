@@ -19,6 +19,12 @@ uv run python -m toy_wm.video.render --episodes runs/DIR --out runs/vids \
     --max-videos 20 --eps-per-sheet 5
 uv run python scripts/r0_gate.py --workdir runs/r0_gate \
     --out research/artifacts/r0_gate.json
+# R1 trainer (torch: uv sync --group train; CPU local, CUDA on the box)
+uv run python -m toy_wm.train.train --arm dp --demos runs/r1_corpus_v1 \
+    --steps 60000 --batch 64 --seed 0 --lr 1e-4 --device cpu \
+    --out runs/x --dev-suite suites/suite_dev_v1.json \
+    --val-episodes 20 --warmup 500
+# trained-policy eval = collect with --policy ckpt:<path> --device cuda:0
 ```
 
 ## Iron rules (each one paid for upstream — see LEARNINGS)

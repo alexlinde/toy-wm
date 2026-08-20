@@ -53,13 +53,20 @@ def rollout(scene: SceneSpec, policy, c: PhysicsConstants, action_noise: float,
     termination = TERM_TIMEOUT
     t_success = -1
 
+    from toy_wm.teachers.base import PixelPolicy
+    is_pixel = isinstance(policy, PixelPolicy)
+
     for t in range(c.t_max):
+        frame = world.render_obs() if (record_obs or is_pixel) else None
         if record_obs:
-            obs_l.append(world.render_obs())
+            obs_l.append(frame)
         prop_l.append(world.proprio())
         priv_l.append(world.priv_state())
 
-        action, phase = policy.act(world.observable_state())
+        if is_pixel:
+            action, phase = policy.act_pixels(frame, prop_l[-1])
+        else:
+            action, phase = policy.act(world.observable_state())
         action = np.asarray(action, dtype=np.float32).copy()
         if noise_rng is not None:
             action[0] += action_noise * _gauss(noise_rng)

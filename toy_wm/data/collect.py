@@ -27,17 +27,22 @@ from toy_wm.world.scenes import (BANDS, demo_scene, load_suite, scene_from_dict,
 TASK_FAMILY = "push_to_goal"
 
 
-def make_policy(name: str, seed_path: str):
+def make_policy(name: str, seed_path: str, device: str):
     if name == "teacher:push_v1":
         return PushTeacher(CONSTANTS)
     if name == "random_v1":
         return RandomPolicy(seed_path)
+    if name.startswith("ckpt:"):
+        if not device:
+            raise ValueError("ckpt policies require an explicit --device")
+        from toy_wm.train.policy import CheckpointPolicy
+        return CheckpointPolicy.from_file(name[len("ckpt:"):], device, seed_path)
     raise ValueError(f"unknown policy {name!r}")
 
 
 def collect_scene(scene, policy_name: str, action_noise: float, out_dir: str,
-                  record_obs: bool):
-    policy = make_policy(policy_name, scene.seed_path)
+                  record_obs: bool, device: str):
+    policy = make_policy(policy_name, scene.seed_path, device)
     res = rollout(scene, policy, CONSTANTS, action_noise, scene.seed_path,
                   record_obs)
     sh = scene_hash(scene)
@@ -72,7 +77,7 @@ def collect_scene(scene, policy_name: str, action_noise: float, out_dir: str,
 
 def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                    bands: list, policy_name: str, action_noise: float,
-                   out_dir: str) -> dict:
+                   out_dir: str, device: str) -> dict:
     os.makedirs(out_dir, exist_ok=True)
     scenes = []
     if mode == "suite":
@@ -99,7 +104,7 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
     index_rows, truth_rows = [], []
     for scene in scenes:
         ep_id, sh, res = collect_scene(scene, policy_name, action_noise,
-                                       out_dir, True)
+                                       out_dir, True, device)
         index_rows.append({
             "episode_id": ep_id, "seed_path": scene.seed_path,
             "scene_hash": sh, "band": scene.band, "success": res.success,
@@ -136,6 +141,8 @@ def main():
     p.add_argument("--policy", required=True)
     p.add_argument("--action-noise", type=float, required=True)
     p.add_argument("--out", required=True)
+    p.add_argument("--device", default="",
+                   help="required for ckpt: policies (e.g. cpu, cuda:0)")
     a = p.parse_args()
 
     if a.mode == "suite" and not a.suite:
@@ -153,7 +160,7 @@ def main():
 
     index = run_collection(a.mode, a.suite, a.episodes or 0,
                            a.seed_namespace or "", bands, a.policy,
-                           a.action_noise, a.out)
+                           a.action_noise, a.out, a.device)
     c = index["counts"]
     print(f"collected {c['total']} episodes ({c['successes']} successes) -> {a.out}")
 
