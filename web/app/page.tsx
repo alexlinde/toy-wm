@@ -4,39 +4,40 @@
  * toy-wm web viewer (design note research/2026-08-20_web_viewer_design.md).
  * Scenes and rendering are byte-exact contracts with the Python side;
  * browser physics is approximate by declaration — the record of truth
- * stays Python/pymunk.
+ * stays Python/pymunk. All R1 arms are selectable for comparison
+ * (user directive 2026-08-21).
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Episode } from "../lib/episode";
-import { PolicyRunner } from "../lib/policy";
+import { Manifest, PolicyRunner } from "../lib/policy";
 import { BANDS, SceneSpec, generateScene } from "../lib/scenes";
 import { HI } from "../lib/raster";
 
-interface Manifest {
-  arm: string;
-  ckpt: string;
-  code_git_sha: string;
-}
+const ARM_BLURB: Record<string, string> = {
+  l1: "deterministic chunked L1 — the plain regression head (R1 bar PASS)",
+  dp: "Diffusion Policy head — 100-step DDPM per replan (slow, ~1-2 s/step)",
+  act: "ACT-style CVAE head — the arm that missed the R1 bar (undershoots)",
+};
 
 export default function Home() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const policyRef = useRef<PolicyRunner | null>(null);
   const episodeRef = useRef<Episode | null>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const runningRef = useRef(false);
 
   const [seedInput, setSeedInput] = useState("1234");
   const [band, setBand] = useState("B");
+  const [arm, setArm] = useState("l1");
   const [scene, setScene] = useState<SceneSpec | null>(null);
   const [running, setRunning] = useState(false);
-  const [status, setStatus] = useState("loading model…");
+  const [status, setStatus] = useState("loading models…");
   const [manifest, setManifest] = useState<Manifest | null>(null);
 
   const paint = useCallback((ep: Episode) => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) return;
     const rgb = ep.render256();
     const img = new ImageData(HI, HI);
     for (let i = 0; i < HI * HI; i++) {
@@ -52,8 +53,7 @@ export default function Home() {
   }, []);
 
   const stop = useCallback(() => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = null;
+    runningRef.current = false;
     setRunning(false);
   }, []);
 
@@ -71,34 +71,49 @@ export default function Home() {
   useEffect(() => {
     const runner = new PolicyRunner();
     policyRef.current = runner;
-    fetch("/model/manifest.json").then((r) => r.json()).then(setManifest);
-    runner.load("/model/policy.onnx").then(() => {
-      setStatus("model loaded — create a scene");
+    runner.loadManifest("/model").then((m) => {
+      setManifest(m);
+      setStatus("models loaded — create a scene");
       loadScene(`web/${seedInput}/${band}/0`, band);
     }).catch((e) => setStatus(`model load failed: ${e}`));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const run = useCallback(() => {
+  const run = useCallback(async () => {
     const ep = episodeRef.current;
     const runner = policyRef.current;
-    if (!ep || !runner || timerRef.current) return;
+    if (!ep || !runner || runningRef.current) return;
+    runningRef.current = true;
     setRunning(true);
-    timerRef.current = setInterval(async () => {
+    while (runningRef.current) {
+      const t0 = performance.now();
       const st = await ep.tick(runner);
       paint(ep);
+      const ms = performance.now() - t0;
       setStatus(
-        `t=${st.t}  |target−goal|=${st.dist.toFixed(1)}u` +
+        `[${runner.currentArm()}] t=${st.t}  |target−goal|=${st.dist.toFixed(1)}u` +
         (st.done ? (st.success ? "  ✅ SUCCESS" : "  ⏱ timeout") : ""));
-      if (st.done) stop();
-    }, 100);
-  }, [paint, stop]);
+      if (st.done) break;
+      const wait = Math.max(0, 100 - ms);
+      await new Promise((r) => setTimeout(r, wait));
+    }
+    runningRef.current = false;
+    setRunning(false);
+  }, [paint]);
+
+  const switchArm = useCallback((a: string) => {
+    setArm(a);
+    policyRef.current?.setArm(a);
+    if (scene) loadScene(scene.seedPath, band);
+  }, [band, loadScene, scene]);
 
   const newRandom = useCallback(() => {
     const s = String(Math.floor(Math.random() * 1e9));
     setSeedInput(s);
     loadScene(`web/${s}/${band}/0`, band);
   }, [band, loadScene]);
+
+  const info = manifest?.models[arm];
 
   return (
     <main style={{ fontFamily: "monospace", maxWidth: 620, margin: "2rem auto",
@@ -111,9 +126,14 @@ export default function Home() {
       </p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap",
                     alignItems: "center", margin: "0.8rem 0" }}>
+        <label>arm <select value={arm}
+          onChange={(e) => switchArm(e.target.value)}>
+          {(policyRef.current?.arms() ?? ["l1"]).map((a) =>
+            <option key={a}>{a}</option>)}
+        </select></label>
         <label>seed <input value={seedInput}
           onChange={(e) => setSeedInput(e.target.value)}
-          style={{ width: 110 }} /></label>
+          style={{ width: 100 }} /></label>
         <label>band <select value={band}
           onChange={(e) => setBand(e.target.value)}>
           {Object.keys(BANDS).map((b) => <option key={b}>{b}</option>)}
@@ -126,14 +146,19 @@ export default function Home() {
         <button onClick={() => scene && loadScene(scene.seedPath, band)}
           disabled={!scene}>Reset</button>
       </div>
+      <p style={{ fontSize: "0.75rem", opacity: 0.8, margin: "0.3rem 0" }}>
+        {ARM_BLURB[arm] ?? ""} {info ? `· held-out ${info.heldout}` : ""}
+      </p>
       <canvas ref={canvasRef} width={512} height={512}
         style={{ width: "100%", imageRendering: "pixelated",
                  border: "1px solid #444" }} />
       <p style={{ fontSize: "0.85rem" }}>{status}</p>
       {manifest && (
         <p style={{ fontSize: "0.7rem", opacity: 0.6 }}>
-          model: {manifest.arm} / {manifest.ckpt} @ {manifest.code_git_sha?.slice(0, 8)}
-          &nbsp;— push the {`{target-colored}`} object into its hollow marker
+          {arm}: {info?.ckpt} @ {manifest.code_git_sha?.slice(0, 8)} — push
+          each colored object into its matching hollow marker. Same seed +
+          same arm replays the same scene; switch arms to compare policies
+          on an identical scene.
         </p>
       )}
     </main>
