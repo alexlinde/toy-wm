@@ -1,0 +1,285 @@
+{
+ "verdict": {
+  "bar": ">= 25/36 each of 3 seeds",
+  "cells_passing": [],
+  "rung_bar_pass": false,
+  "best_median_cell": [
+   "dp_primary/heldout",
+   26
+  ],
+  "kill_check_any_median_ge_18": true
+ },
+ "cells": {
+  "l1_primary/heldout": {
+   "per_seed": [
+    {
+     "successes": 14,
+     "stage1": 31,
+     "mean_progress": 0.6332
+    },
+    {
+     "successes": 16,
+     "stage1": 28,
+     "mean_progress": 0.6828
+    },
+    {
+     "successes": 15,
+     "stage1": 31,
+     "mean_progress": 0.6639
+    }
+   ],
+   "successes": [
+    14,
+    16,
+    15
+   ],
+   "median": 15,
+   "bar_pass_each_seed": false
+  },
+  "l1_secondary/heldout": {
+   "per_seed": [
+    {
+     "successes": 11,
+     "stage1": 27,
+     "mean_progress": 0.6315
+    },
+    {
+     "successes": 21,
+     "stage1": 31,
+     "mean_progress": 0.7155
+    },
+    {
+     "successes": 17,
+     "stage1": 31,
+     "mean_progress": 0.5782
+    }
+   ],
+   "successes": [
+    11,
+    21,
+    17
+   ],
+   "median": 17,
+   "bar_pass_each_seed": false
+  },
+  "dp_primary/heldout": {
+   "per_seed": [
+    {
+     "successes": 20,
+     "stage1": 32,
+     "mean_progress": 0.6579
+    },
+    {
+     "successes": 26,
+     "stage1": 36,
+     "mean_progress": 0.7375
+    },
+    {
+     "successes": 29,
+     "stage1": 34,
+     "mean_progress": 0.7357
+    }
+   ],
+   "successes": [
+    20,
+    26,
+    29
+   ],
+   "median": 26,
+   "bar_pass_each_seed": false
+  },
+  "dp_secondary/heldout": {
+   "per_seed": [
+    {
+     "successes": 26,
+     "stage1": 34,
+     "mean_progress": 0.7169
+    },
+    {
+     "successes": 25,
+     "stage1": 31,
+     "mean_progress": 0.7151
+    },
+    {
+     "successes": 23,
+     "stage1": 32,
+     "mean_progress": 0.6318
+    }
+   ],
+   "successes": [
+    26,
+    25,
+    23
+   ],
+   "median": 25,
+   "bar_pass_each_seed": false
+  },
+  "l1_st_primary/heldout": {
+   "per_seed": [
+    {
+     "successes": 21,
+     "stage1": 33,
+     "mean_progress": 0.7139
+    },
+    {
+     "successes": 16,
+     "stage1": 29,
+     "mean_progress": 0.6852
+    },
+    {
+     "successes": 13,
+     "stage1": 34,
+     "mean_progress": 0.6544
+    }
+   ],
+   "successes": [
+    21,
+    16,
+    13
+   ],
+   "median": 16,
+   "bar_pass_each_seed": false
+  },
+  "l1_st_primary/heldout_oracle": {
+   "per_seed": [
+    {
+     "successes": 17,
+     "stage1": 30,
+     "mean_progress": 0.6585
+    },
+    {
+     "successes": 22,
+     "stage1": 34,
+     "mean_progress": 0.6982
+    },
+    {
+     "successes": 20,
+     "stage1": 32,
+     "mean_progress": 0.6985
+    }
+   ],
+   "successes": [
+    17,
+    22,
+    20
+   ],
+   "median": 20,
+   "bar_pass_each_seed": false
+  },
+  "l1_st_secondary/heldout": {
+   "per_seed": [
+    {
+     "successes": 16,
+     "stage1": 30,
+     "mean_progress": 0.6503
+    },
+    {
+     "successes": 17,
+     "stage1": 28,
+     "mean_progress": 0.5848
+    },
+    {
+     "successes": 19,
+     "stage1": 34,
+     "mean_progress": 0.6708
+    }
+   ],
+   "successes": [
+    16,
+    17,
+    19
+   ],
+   "median": 17,
+   "bar_pass_each_seed": false
+  },
+  "l1_st_secondary/heldout_oracle": {
+   "per_seed": [
+    {
+     "successes": 18,
+     "stage1": 33,
+     "mean_progress": 0.6902
+    },
+    {
+     "successes": 18,
+     "stage1": 31,
+     "mean_progress": 0.6118
+    },
+    {
+     "successes": 18,
+     "stage1": 31,
+     "mean_progress": 0.6564
+    }
+   ],
+   "successes": [
+    18,
+    18,
+    18
+   ],
+   "median": 18,
+   "bar_pass_each_seed": false
+  },
+  "l1_h32_primary/heldout": {
+   "per_seed": [
+    {
+     "successes": 14,
+     "stage1": 22,
+     "mean_progress": 0.5622
+    },
+    {
+     "successes": 13,
+     "stage1": 31,
+     "mean_progress": 0.5778
+    },
+    {
+     "successes": 11,
+     "stage1": 26,
+     "mean_progress": 0.5872
+    }
+   ],
+   "successes": [
+    14,
+    13,
+    11
+   ],
+   "median": 13,
+   "bar_pass_each_seed": false
+  }
+ },
+ "paired": {
+  "dp_primary/heldout vs l1_primary/heldout": {
+   "first_only": 43,
+   "second_only": 13,
+   "p_mcnemar_exact": 7e-05
+  },
+  "dp_secondary/heldout vs l1_secondary/heldout": {
+   "first_only": 34,
+   "second_only": 9,
+   "p_mcnemar_exact": 0.00017
+  },
+  "l1_secondary/heldout vs l1_primary/heldout": {
+   "first_only": 28,
+   "second_only": 24,
+   "p_mcnemar_exact": 0.67781
+  },
+  "l1_st_primary/heldout vs l1_primary/heldout": {
+   "first_only": 21,
+   "second_only": 16,
+   "p_mcnemar_exact": 0.51138
+  },
+  "l1_st_primary/heldout_oracle vs l1_st_primary/heldout": {
+   "first_only": 18,
+   "second_only": 9,
+   "p_mcnemar_exact": 0.12208
+  },
+  "l1_st_secondary/heldout_oracle vs l1_st_secondary/heldout": {
+   "first_only": 9,
+   "second_only": 7,
+   "p_mcnemar_exact": 0.80362
+  },
+  "l1_h32_primary/heldout vs l1_primary/heldout": {
+   "first_only": 19,
+   "second_only": 26,
+   "p_mcnemar_exact": 0.3713
+  }
+ }
+}

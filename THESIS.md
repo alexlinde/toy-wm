@@ -42,7 +42,15 @@ from ~10² demonstrations with an expressive action head.**
   multimodality is structural (stage order/switching), per B2.
 
 **B2. The binding constraint at longer horizon is SEQUENCING, not
-perception or reactive control.** Parent, G2-(ii) + r2 (2026-08-13):
+perception or reactive control.**
+- **R2 annotation (2026-08-21): confirmed and sharpened.** Boundary
+  failure reproduced (flat: stage-1 ~85%, full ~42% — a softened
+  G2-(ii)); mechanism identified by eyes as a post-boundary idle trap
+  (advance-state near-aliased at 64px/2 frames). BUT the resolving
+  ingredient at this scale is HEAD EXPRESSIVITY (dp decisive,
+  p≤2e-04), not the hierarchy decomposition — the training-prior and
+  commitment levers both measured nil here (see B3 annotation and
+  RESULTS R2 #4-5). Parent, G2-(ii) + r2 (2026-08-13):
 subtask identity is already linearly decodable from the trunk
 (0.856/0.960), yet flat policies collapse without an external advance
 signal; a runtime-predicted subtask stream oscillated 33× the oracle's
@@ -52,6 +60,12 @@ protocol — not runtime decision content.
 
 **B3. Implicit hierarchy — subtask supervision at training time, null
 at runtime — is the transferable form of the frontier's HL/LL split.**
+- **R2 annotation (2026-08-21, RESULTS R2): NOT reproduced at this
+  scale/form.** The π0.7-form stage token (l1 carrier, dropout 0.3,
+  200 demos, 2 stages) measured nil: null ≈ plain (p=0.51), oracle ≈
+  null (p=0.12/0.80). Scoped, not falsified — the parent's Ln ran at
+  w2 scale on richer stage structure; the belief is on notice pending
+  R3's multi-task setting.
 - π0.5 (Physical Intelligence, 2025): joint training with high-level
   subtask prediction; the deployed low-level consumes its own implicit
   decomposition.

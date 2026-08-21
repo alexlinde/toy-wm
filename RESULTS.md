@@ -1,6 +1,75 @@
 # RESULTS — headline numbers per rung
 (created at R0 close, 2026-08-20, per SPEC §6)
 
+## R2 — the sequencing rung — **CLOSED: bar missed, decisive ingredient
+   read** (2026-08-21)
+
+Design: research/2026-08-21_r2_design.md (+ amendments). Read:
+research/artifacts/r2_read.json. Task: push_push_v1 (two-stage
+conjunctive), suite_r2_heldout_v1 census (36), bar ≥25/36 each of 3
+seeds. Corpora: 200 primary (deterministic order) + 200 secondary
+(seeded-coin order). 21 runs across two pre-registered waves.
+
+| cell | seeds (of 36) | med | stage-1 done |
+|---|---|---|---|
+| l1 × primary | 14, 16, 15 | 15 | 28–31 |
+| l1 × secondary | 11, 21, 17 | 17 | 27–31 |
+| **dp × primary** | 20, 26, 29 | **26** | 32–36 |
+| **dp × secondary** | 26, 25, 23 | **25** | 31–34 |
+| l1+stage-token × primary (null) | 21, 16, 13 | 16 | 29–34 |
+| … same ckpts, oracle token | 17, 22, 20 | 20 | 30–34 |
+| l1+stage-token × secondary (null) | 16, 17, 19 | 17 | 28–34 |
+| … oracle | 18, 18, 18 | 18 | 31–33 |
+| l1 chunk-32 × primary | 14, 13, 11 | 13 | 22–31 |
+
+**Findings (paired exact McNemar, 108 trials/contrast):**
+1. **G2-(ii) transfers, softened:** flat BC completes stage 1 at
+   ~85% but converts only ~42% of episodes — the boundary is the
+   binding failure, not perception or single-stage control. Eyes:
+   the failure is a POST-BOUNDARY IDLE TRAP — after stage 1 the
+   policy retreats (imitating the teacher's disengage) and parks, or
+   leaves stage 2 one nudge short; at 64px/2 frames, "go start stage
+   2" and "all done, hold" are nearly aliased.
+2. **The expressive head is THE sequencing lever at this scale:**
+   dp vs l1 +43/−13 (p=7e-05) primary, +34/−9 (p=2e-04) secondary.
+   R1's head-parity inverts exactly where the theory says: the
+   boundary reintroduces same-obs-different-action mass. dp's
+   residual failures are endgame-precision parks, not boundary
+   misses.
+3. **Order ambiguity is a non-factor** (secondary ≈ primary for both
+   heads, p=0.68): the episode-level order latent self-resolves once
+   the effector commits.
+4. **Implicit HL (π0.7-form stage token, l1 carrier) measured ≈ nil:**
+   null-token ≈ plain l1 (p=0.51); oracle ≈ null (p=0.12 primary /
+   0.80 secondary). The parent's Ln lift did NOT reproduce at this
+   scale/form. Lever (d) commitment/hysteresis stayed unfunded per
+   its pre-registered rule (oracle did not decisively beat null).
+5. **Longer chunks hurt:** T_p=32/T_a=16 trends below plain (p=0.37)
+   and damages stage-1 itself (22–31 vs 28–31) — the BID
+   reactivity trade-off, measured.
+6. **No cell passes the bar; kill condition clears easily** (dp
+   medians 25–26 ≥ 18): R2 closes as a priced partial — end-to-end
+   two-stage sequencing at 200 demos reaches ~70% with a diffusion
+   head and no hierarchy machinery, and the deficit is concentrated
+   in boundary re-engagement + second-goal endgame.
+
+**THESIS consequences:** B2 sharpened (boundary confirmed binding;
+but the resolving ingredient here is head expressivity, not the
+hierarchy decomposition); B3 scoped (Ln/π0.7 form not reproduced at
+toy scale); B1's expressivity claim re-enters at multi-stage
+boundaries. Deviation recorded: the R1-deferred N=100 demo-scale read
+was skipped (l1 washed in R2 — N-scaling a washing arm reads nothing;
+re-registerable at R3).
+
+**Cost:** $9.15 (1×A100 us-east-1, 4 h 35 m, both waves incl. oracle
+rows), vs cap $30. Program spend to date ≈ $14.45.
+
+**Observed anomaly (R1 viewer, user-found):** seed web/188619806/A/0 —
+both R1 arms wedge-launch the target and fail recovery; replayed
+byte-exactly from the browser seed into the lab (the seed contract
+working as designed). Filed under the R1 overshoot/wrong-object
+failure family.
+
 ## R1 — the literature rung — **CLOSED, RUNG PASS** (2026-08-20)
 
 Design: research/2026-08-20_r1_design.md (+ amendment #1). Fidelity
