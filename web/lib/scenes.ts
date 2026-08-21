@@ -38,6 +38,7 @@ export const C = {
   vSettle: 0.5,
   holdSteps: 10,
   tMax: 150,
+  tMaxTwoStage: 300,
   gravity: 120.0,
   dt: 1.0 / 120.0,
   substeps: 12,

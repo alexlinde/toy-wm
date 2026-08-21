@@ -5,9 +5,10 @@
  */
 
 import { PolicyRunner } from "./policy";
-import { SceneSpec, C } from "./scenes";
+import { C } from "./scenes";
+import { AnyScene, goalsOf } from "./scenes2";
 import { SuccessTracker, WorldState, initWorld, proprio, step } from "./physics";
-import { DrawObject, downsampleToObs, drawScene256, markerFor } from "./raster";
+import { DrawObject, downsampleToObs, drawScene256, markersFor } from "./raster";
 
 export interface EpisodeStatus {
   t: number;
@@ -20,12 +21,14 @@ export class Episode {
   world: WorldState;
   tracker: SuccessTracker;
   status: EpisodeStatus;
-  private scene: SceneSpec;
+  private scene: AnyScene;
+  private tMax: number;
 
-  constructor(scene: SceneSpec) {
+  constructor(scene: AnyScene) {
     this.scene = scene;
     this.world = initWorld(scene);
-    this.tracker = new SuccessTracker(scene.targetIdx, scene.goalX);
+    this.tracker = new SuccessTracker(scene);
+    this.tMax = goalsOf(scene).length > 1 ? C.tMaxTwoStage : C.tMax;
     this.status = { t: 0, dist: this.tracker.dist(this.world), done: false,
                     success: false };
   }
@@ -38,7 +41,7 @@ export class Episode {
 
   render256(): Uint8Array {
     return drawScene256(this.world.effX, this.world.effZ,
-      this.world.gripPrev > 0.5, this.drawObjects(), markerFor(this.scene));
+      this.world.gripPrev > 0.5, this.drawObjects(), markersFor(this.scene));
   }
 
   async tick(policy: PolicyRunner): Promise<EpisodeStatus> {
@@ -51,7 +54,7 @@ export class Episode {
     this.status = {
       t,
       dist: this.tracker.dist(this.world),
-      done: success || t >= C.tMax,
+      done: success || t >= this.tMax,
       success,
     };
     return this.status;

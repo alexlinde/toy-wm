@@ -8,7 +8,8 @@
  * is approximate by declaration; the record of truth stays Python.
  */
 
-import { C, SceneSpec, Shape, objectHalfWidth, restZ } from "./scenes";
+import { C, Shape, objectHalfWidth, restZ } from "./scenes";
+import { AnyScene, goalsOf } from "./scenes2";
 
 // Tuned to the R0 probe measurements (see design note):
 // ball coast decays ~x0.243 per control step -> 0.889 per substep;
@@ -38,7 +39,7 @@ export interface WorldState {
   t: number;
 }
 
-export function initWorld(scene: SceneSpec): WorldState {
+export function initWorld(scene: AnyScene): WorldState {
   return {
     effX: scene.effX0,
     effZ: scene.effZ0,
@@ -194,16 +195,26 @@ export function proprio(w: WorldState): Float32Array {
  * held holdSteps consecutive control steps. */
 export class SuccessTracker {
   private hold = 0;
-  constructor(private targetIdx: number, private goalX: number) {}
+  private goals: [number, number][];
+  constructor(scene: AnyScene) {
+    this.goals = goalsOf(scene);
+  }
   update(w: WorldState): boolean {
-    const t = w.objects[this.targetIdx];
-    const speed = Math.hypot(t.vx, t.vz);
-    if (Math.abs(t.x - this.goalX) <= C.tolSuccess && speed <= C.vSettle) {
-      this.hold += 1;
-    } else this.hold = 0;
+    let allOk = true;
+    for (const [ti, gx] of this.goals) {
+      const t = w.objects[ti];
+      const speed = Math.hypot(t.vx, t.vz);
+      const ok = Math.abs(t.x - gx) <= C.tolSuccess && speed <= C.vSettle;
+      allOk = allOk && ok;
+    }
+    if (allOk) this.hold += 1; else this.hold = 0;
     return this.hold >= C.holdSteps;
   }
   dist(w: WorldState): number {
-    return Math.abs(w.objects[this.targetIdx].x - this.goalX);
+    let d = 0;
+    for (const [ti, gx] of this.goals) {
+      d = Math.max(d, Math.abs(w.objects[ti].x - gx));
+    }
+    return d;
   }
 }

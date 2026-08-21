@@ -11,13 +11,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Episode } from "../lib/episode";
 import { Manifest, PolicyRunner } from "../lib/policy";
-import { BANDS, SceneSpec, generateScene } from "../lib/scenes";
+import { BANDS, generateScene } from "../lib/scenes";
+import { AnyScene, BANDS2, generateScene2 } from "../lib/scenes2";
 import { HI } from "../lib/raster";
 
 const ARM_BLURB: Record<string, string> = {
   l1: "deterministic chunked L1 — the plain regression head (R1 bar PASS)",
   dp: "Diffusion Policy head — DDIM-10 by default; untick fast for the lab-faithful DDPM-100 (slow on phones)",
   act: "ACT-style CVAE head — the arm that missed the R1 bar (undershoots)",
+  r2_dp: "R2 winner: diffusion head on the two-stage task — watch it re-engage stage 2",
+  r2_l1: "R2 flat head — completes stage 1 then usually PARKS at the boundary (the G2-(ii) signature, live)",
+};
+const TASK_BANDS: Record<string, Record<string, [number, number]>> = {
+  push: BANDS, push_push: BANDS2,
 };
 
 export default function Home() {
@@ -28,9 +34,10 @@ export default function Home() {
 
   const [seedInput, setSeedInput] = useState("1234");
   const [band, setBand] = useState("B");
+  const [task, setTask] = useState<"push" | "push_push">("push");
   const [arm, setArm] = useState("l1");
   const [dpFast, setDpFast] = useState(true);
-  const [scene, setScene] = useState<SceneSpec | null>(null);
+  const [scene, setScene] = useState<AnyScene | null>(null);
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState("loading models…");
   const [manifest, setManifest] = useState<Manifest | null>(null);
@@ -58,9 +65,11 @@ export default function Home() {
     setRunning(false);
   }, []);
 
-  const loadScene = useCallback(async (seedPath: string, b: string) => {
+  const loadScene = useCallback(async (seedPath: string, b: string,
+                                       tk?: string) => {
     stop();
-    const s = await generateScene(seedPath, b);
+    const gen = (tk ?? task) === "push_push" ? generateScene2 : generateScene;
+    const s = await gen(seedPath, b);
     setScene(s);
     const ep = new Episode(s);
     episodeRef.current = ep;
@@ -115,6 +124,17 @@ export default function Home() {
     if (scene) loadScene(scene.seedPath, band);
   }, [band, loadScene, scene]);
 
+  const switchTask = useCallback((tk: "push" | "push_push") => {
+    setTask(tk);
+    const armList = (manifest as unknown as
+      { tasks?: Record<string, string[]> })?.tasks?.[tk] ?? ["l1"];
+    const a = armList[0];
+    setArm(a);
+    setBand("B");
+    policyRef.current?.setArm(a);
+    loadScene(`web/${seedInput}/B/0`, "B", tk);
+  }, [loadScene, manifest, seedInput]);
+
   const newRandom = useCallback(() => {
     const s = String(Math.floor(Math.random() * 1e9));
     setSeedInput(s);
@@ -134,17 +154,24 @@ export default function Home() {
       </p>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap",
                     alignItems: "center", margin: "0.8rem 0" }}>
+        <label>task <select value={task}
+          onChange={(e) => switchTask(e.target.value as "push" | "push_push")}>
+          <option value="push">R1 push</option>
+          <option value="push_push">R2 push-push</option>
+        </select></label>
         <label>arm <select value={arm}
           onChange={(e) => switchArm(e.target.value)}>
-          {(policyRef.current?.arms() ?? ["l1"]).map((a) =>
-            <option key={a}>{a}</option>)}
+          {((manifest as unknown as
+             { tasks?: Record<string, string[]> })?.tasks?.[task] ??
+            ["l1"]).map((a) => <option key={a}>{a}</option>)}
         </select></label>
         <label>seed <input value={seedInput}
           onChange={(e) => setSeedInput(e.target.value)}
           style={{ width: 100 }} /></label>
         <label>band <select value={band}
           onChange={(e) => setBand(e.target.value)}>
-          {Object.keys(BANDS).map((b) => <option key={b}>{b}</option>)}
+          {Object.keys(TASK_BANDS[task]).map((b) =>
+            <option key={b}>{b}</option>)}
         </select></label>
         <button onClick={() => loadScene(`web/${seedInput}/${band}/0`, band)}>
           Load seed</button>
@@ -153,7 +180,7 @@ export default function Home() {
           disabled={!scene}>{running ? "Pause" : "Run"}</button>
         <button onClick={() => scene && loadScene(scene.seedPath, band)}
           disabled={!scene}>Reset</button>
-        {arm === "dp" && (
+        {arm.includes("dp") && (
           <label style={{ fontSize: "0.8rem" }}>
             <input type="checkbox" checked={dpFast}
               onChange={(e) => {

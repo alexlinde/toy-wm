@@ -138,7 +138,7 @@ function paintBoxOutline(
 /** Render one frame at 256x256 RGB (Uint8Array length HI*HI*3). */
 export function drawScene256(
   effectorX: number, effectorZ: number, gripClosed: boolean,
-  objects: DrawObject[], marker: Marker,
+  objects: DrawObject[], markers: Marker[],
 ): Uint8Array {
   const img = new Uint8Array(HI * HI * 3);
   // background
@@ -158,12 +158,14 @@ export function drawScene256(
       }
     }
   }
-  // goal marker (hollow, under bodies)
-  const mcol = OBJECT_COLORS[marker.colorIdx];
-  if (marker.shape === "ball") {
-    paintRing(img, marker.x, marker.z, 5.7, 4.5, mcol);
-  } else {
-    paintBoxOutline(img, marker.x, marker.z, 5.5, 4.3, mcol);
+  // goal markers (hollow, under bodies), in list order (multi-goal, R2)
+  for (const marker of markers) {
+    const mcol = OBJECT_COLORS[marker.colorIdx];
+    if (marker.shape === "ball") {
+      paintRing(img, marker.x, marker.z, 5.7, 4.5, mcol);
+    } else {
+      paintBoxOutline(img, marker.x, marker.z, 5.5, 4.3, mcol);
+    }
   }
   // objects in index order
   for (const ob of objects) {
@@ -205,12 +207,16 @@ export function downsampleToObs(img256: Uint8Array): Uint8Array {
   return out;
 }
 
-export function markerFor(scene: {
+export function markersFor(scene: {
   objects: { shape: Shape; colorIdx: number }[];
-  targetIdx: number;
-  goalX: number;
-}): Marker {
-  const t = scene.objects[scene.targetIdx];
-  return { shape: t.shape, colorIdx: t.colorIdx, x: scene.goalX,
-           z: restZ(t.shape) };
+  goals?: [number, number][];
+  targetIdx?: number;
+  goalX?: number;
+}): Marker[] {
+  const goals: [number, number][] = scene.goals ??
+    [[scene.targetIdx as number, scene.goalX as number]];
+  return goals.map(([ti, gx]) => {
+    const t = scene.objects[ti];
+    return { shape: t.shape, colorIdx: t.colorIdx, x: gx, z: restZ(t.shape) };
+  });
 }

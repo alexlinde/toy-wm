@@ -23,7 +23,7 @@ describe("physics tolerance vs golden pymunk trajectories", () => {
         effX0: g.eff_x0, effZ0: g.eff_z0,
       };
       const w = initWorld(scene);
-      const tracker = new SuccessTracker(scene.targetIdx, scene.goalX);
+      const tracker = new SuccessTracker(scene);
       let success = false;
       for (const a of row.actions) {
         step(w, [a[0], a[1], a[2]]);

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { downsampleToObs, drawScene256, markerFor } from "../lib/raster";
+import { downsampleToObs, drawScene256, markersFor } from "../lib/raster";
 import { generateScene, restZ } from "../lib/scenes";
 
 const fx = JSON.parse(readFileSync("fixtures/frames.json", "utf8"));
@@ -15,7 +15,7 @@ describe("rasterizer contract (byte-exact t=0 obs)", () => {
         angle: 0,
       }));
       const obs = downsampleToObs(
-        drawScene256(s.effX0, s.effZ0, false, objects, markerFor(s)));
+        drawScene256(s.effX0, s.effZ0, false, objects, markersFor(s)));
       const golden = new Uint8Array(Buffer.from(row.obs_b64, "base64"));
       expect(obs.length).toBe(golden.length);
       let diff = 0;

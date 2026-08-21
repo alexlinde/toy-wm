@@ -30,6 +30,8 @@ from toy_wm.util import git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH
 from toy_wm.world.rng import SceneRandom, seed_from_path
 from toy_wm.world.scenes import BANDS, generate_scene, scene_to_dict
+from toy_wm.world.scenes2 import (BANDS2, generate_scene2, scene2_to_dict)
+from toy_wm.teachers.push2 import Push2Teacher
 from toy_wm.world.world import World
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -167,12 +169,12 @@ def export_full(model, out_path: str, ex) -> list:
     return rows
 
 
-def export_dp(model, out_dir: str, ex) -> tuple:
+def export_dp(model, out_dir: str, ex, prefix: str) -> tuple:
     import onnxruntime as ort
     cond_net = DPCond(model).eval()
     eps_net = DPEps(model).eval()
-    cond_path = os.path.join(out_dir, "dp_cond.onnx")
-    eps_path = os.path.join(out_dir, "dp_eps.onnx")
+    cond_path = os.path.join(out_dir, f"{prefix}_cond.onnx")
+    eps_path = os.path.join(out_dir, f"{prefix}_eps.onnx")
     a0 = feeds_for(ex[0])
     torch.onnx.export(cond_net, (torch.from_numpy(a0["obs_t"]),
                                  torch.from_numpy(a0["obs_tm1"]),
@@ -263,11 +265,61 @@ def fixtures_static(out_dir: str) -> None:
         json.dump(rows, f, indent=1)
 
 
+def fixtures_r2(out_dir: str) -> None:
+    scenes, frames = [], []
+    i = 0
+    for band in sorted(BANDS2):
+        for k in range(5):
+            sp = f"webfix2/{band}/{k}"
+            sc = generate_scene2(sp, band, CONSTANTS)
+            scenes.append({"seed_path": sp, "band": band,
+                           "scene": scene2_to_dict(sc)})
+            if i % 3 == 0:
+                frames.append({"seed_path": sp,
+                               "obs_b64": b64(World(sc, CONSTANTS).render_obs())})
+            i += 1
+    with open(os.path.join(out_dir, "scenes2.json"), "w") as f:
+        json.dump(scenes, f, indent=1)
+    with open(os.path.join(out_dir, "frames2.json"), "w") as f:
+        json.dump(frames, f, indent=1)
+    rows = []
+    for band in sorted(BANDS2):
+        sp = f"webtraj2/{band}/0"
+        sc = generate_scene2(sp, band, CONSTANTS)
+        res = rollout(sc, Push2Teacher(CONSTANTS, "color", sp), CONSTANTS,
+                      0.0, sp, False)
+        n_obj = len(sc.objects)
+        obj_xz = [[[round(float(res.priv_state[t, 2 + 5 * j]), 3),
+                    round(float(res.priv_state[t, 3 + 5 * j]), 3)]
+                   for j in range(n_obj)]
+                  for t in range(res.priv_state.shape[0])]
+        rows.append({"seed_path": sp, "scene": scene2_to_dict(sc),
+                     "actions": res.actions.tolist(), "obj_xz": obj_xz,
+                     "success": res.success,
+                     "final_dist": round(res.final_dist, 3)})
+    with open(os.path.join(out_dir, "trajectories2.json"), "w") as f:
+        json.dump(rows, f, indent=1)
+
+
+def sample_policy_inputs_r2(n: int):
+    out = []
+    for i in range(n):
+        band = sorted(BANDS2)[i % 3]
+        sc = generate_scene2(f"webio2/{band}/{i}", band, CONSTANTS)
+        res = rollout(sc, Push2Teacher(CONSTANTS, "color", sc.seed_path),
+                      CONSTANTS, 0.0, sc.seed_path, True)
+        t = min(5 + 29 * i, res.T - 1)
+        out.append((res.obs[t], res.obs[max(t - 1, 0)], res.proprio[t]))
+    return out
+
+
 def main():
     p = argparse.ArgumentParser(description="multi-arm web export")
     p.add_argument("--l1-ckpt", required=True)
     p.add_argument("--act-ckpt", required=True)
     p.add_argument("--dp-ckpt", required=True)
+    p.add_argument("--r2-dp-ckpt", required=True)
+    p.add_argument("--r2-l1-ckpt", required=True)
     p.add_argument("--heldout-note", required=True,
                    help='JSON: {"l1": "31/36 (median seed)", ...}')
     p.add_argument("--out-model-dir", required=True)
@@ -281,7 +333,9 @@ def main():
 
     io_fix = {}
     manifest = {"code_git_sha": git_sha(REPO), "constants_hash": CONSTANTS_HASH,
-                "exec_horizon": 8, "horizon": 16, "models": {}}
+                "exec_horizon": 8, "horizon": 16, "models": {},
+                "tasks": {"push": ["l1", "act", "dp"],
+                          "push_push": ["r2_dp", "r2_l1"]}}
 
     for arm, ckpt_path in (("l1", a.l1_ckpt), ("act", a.act_ckpt)):
         model, ckpt = load_model(ckpt_path)
@@ -295,13 +349,33 @@ def main():
         }
 
     model, ckpt = load_model(a.dp_ckpt)
-    rows, schedule = export_dp(model, a.out_model_dir, ex)
+    rows, schedule = export_dp(model, a.out_model_dir, ex, "dp")
     io_fix["dp_eps"] = rows
     manifest["models"]["dp"] = {
         "kind": "ddpm", "cond_file": "dp_cond.onnx", "eps_file": "dp_eps.onnx",
         "ckpt": os.path.basename(a.dp_ckpt), "step": ckpt.get("step"),
         "heldout": notes.get("dp", "?"), "schedule": schedule,
     }
+
+    ex2 = sample_policy_inputs_r2(4)
+    model, ckpt = load_model(a.r2_l1_ckpt)
+    rows = export_full(model, os.path.join(a.out_model_dir, "r2_l1.onnx"), ex2)
+    io_fix["r2_l1"] = rows
+    manifest["models"]["r2_l1"] = {
+        "kind": "full", "file": "r2_l1.onnx",
+        "ckpt": os.path.basename(a.r2_l1_ckpt), "step": ckpt.get("step"),
+        "heldout": notes.get("r2_l1", "?"),
+    }
+    model, ckpt = load_model(a.r2_dp_ckpt)
+    rows, schedule = export_dp(model, a.out_model_dir, ex2, "r2_dp")
+    io_fix["r2_dp_eps"] = rows
+    manifest["models"]["r2_dp"] = {
+        "kind": "ddpm", "cond_file": "r2_dp_cond.onnx",
+        "eps_file": "r2_dp_eps.onnx",
+        "ckpt": os.path.basename(a.r2_dp_ckpt), "step": ckpt.get("step"),
+        "heldout": notes.get("r2_dp", "?"), "schedule": schedule,
+    }
+    fixtures_r2(a.out_fixtures_dir)
 
     with open(os.path.join(a.out_fixtures_dir, "policy_io.json"), "w") as f:
         json.dump(io_fix, f)
