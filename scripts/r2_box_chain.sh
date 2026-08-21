@@ -21,13 +21,14 @@ mkdir -p "$OUT"
 echo "R2_CHAIN_START $(date -u +%F_%T) steps=$STEPS device=$DEVICE"
 
 for item in $ITEMS; do
-  arm="${item%%:*}"
-  corpus="${item##*:}"
-  # stage-token items are written arm+st:corpus (wave 2)
+  IFS=':' read -r arm corpus hz <<< "$item"
+  hz="${hz:-16}"
+  # stage-token items are written arm+st:corpus; chunk lever arm:corpus:32
   st=0
   if [[ "$arm" == *"+st" ]]; then st=1; arm="${arm%+st}"; fi
   for seed in $SEEDS; do
     if [ "$st" = 1 ]; then suffix="_st"; else suffix=""; fi
+    if [ "$hz" != 16 ]; then suffix="${suffix}_h${hz}"; fi
     tag="${arm}${suffix}_${corpus}_s${seed}"
     RUN="$OUT/$tag"
     if [ -f "$WINDDOWN" ]; then
@@ -44,7 +45,7 @@ for item in $ITEMS; do
         --steps "$STEPS" --batch 64 --seed "$seed" --lr 1e-4 \
         --device "$DEVICE" --out "$RUN" --dev-suite "$DEV_SUITE" \
         --val-episodes 20 --warmup 500 \
-        --stage-token "$st" --stage-dropout 0.3
+        --stage-token "$st" --stage-dropout 0.3 --horizon "$hz"
     fi
     echo "=== STAGE heldout $tag $(date -u +%T) ==="
     if [ -f "$RUN/heldout/index.json" ]; then

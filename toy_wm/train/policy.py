@@ -37,7 +37,7 @@ class CheckpointPolicy(PixelPolicy):
         model = PolicyModel(cfg)
         state_key = "ema_state" if ckpt.get("ema_state") is not None else "model_state"
         model.load_state_dict(ckpt[state_key])
-        return cls(model, device, seed_path, EXEC_HORIZON, stage_mode)
+        return cls(model, device, seed_path, cfg.horizon // 2, stage_mode)
 
     def _replan(self, frame: np.ndarray, proprio: np.ndarray) -> None:
         prev = self.prev_frame if self.prev_frame is not None else frame

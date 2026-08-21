@@ -40,7 +40,8 @@ class ModelConfig:
     l1_hidden: int
 
 
-def config_for(arm: str, stage_token: bool, stage_dropout: float) -> ModelConfig:
+def config_for(arm: str, stage_token: bool, stage_dropout: float,
+               horizon: int) -> ModelConfig:
     if arm not in ("dp", "act", "l1"):
         raise ValueError(f"unknown arm {arm!r}")
     if stage_token and arm != "l1":
@@ -48,7 +49,7 @@ def config_for(arm: str, stage_token: bool, stage_dropout: float) -> ModelConfig
                          "(R2 design par.4 lever c)")
     return ModelConfig(
         arm=arm, stage_token=stage_token, stage_dropout=stage_dropout,
-        horizon=HORIZON, act_dim=ACT_DIM, num_kp=32, cond_dim=128,
+        horizon=horizon, act_dim=ACT_DIM, num_kp=32, cond_dim=128,
         dp_steps=100, dp_kernel=5, dp_time_dim=64,
         act_d_model=128, act_nhead=4, act_layers=2, act_ffn=256,
         act_latent=32, act_kl=10.0,

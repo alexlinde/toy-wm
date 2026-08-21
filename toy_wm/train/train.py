@@ -55,8 +55,8 @@ def eval_model_bundle(model: PolicyModel, ema, device: str, suite_path: str,
         d = rec["scene"]
         scene = scene2_from_dict(d) if d.get("v") == 2 else scene_from_dict(d)
         policy = CheckpointPolicy(eval_model, device,
-                                  f"{tag}/{scene.seed_path}", EXEC_HORIZON,
-                                  "null")
+                                  f"{tag}/{scene.seed_path}",
+                                  eval_model.cfg.horizon // 2, "null")
         res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False)
         succ += int(res.success)
     return {"suite": suite["suite_name"], "successes": succ,
@@ -94,6 +94,8 @@ def main():
     p.add_argument("--stage-token", type=int, required=True,
                    help="1 = pi0.7-form stage token input (l1 only)")
     p.add_argument("--stage-dropout", type=float, required=True)
+    p.add_argument("--horizon", type=int, required=True,
+                   help="T_p; deploy executes T_p/2 (chunk lever a)")
     a = p.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
@@ -102,12 +104,13 @@ def main():
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
 
-    train_ds, val_ds, report = load_corpus(a.demos, HORIZON,
+    train_ds, val_ds, report = load_corpus(a.demos, a.horizon,
                                            a.val_episodes, a.device)
     print("VAL-SPLIT COMPOSITION (A8):", json.dumps(report, indent=1),
           flush=True)
 
-    cfg = config_for(a.arm, bool(a.stage_token), a.stage_dropout)
+    cfg = config_for(a.arm, bool(a.stage_token), a.stage_dropout,
+                     a.horizon)
     model = PolicyModel(cfg).to(a.device)
     n_params = sum(p_.numel() for p_ in model.parameters())
     print(f"arm={a.arm} params={n_params/1e6:.2f}M train_samples="

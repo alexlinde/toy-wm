@@ -54,7 +54,7 @@ def test_norms():
 def test_head_forward_backward(arm, corpus):
     train_ds, _, _ = load_corpus(corpus, 16, 2, "cpu")
     torch.manual_seed(0)
-    model = PolicyModel(config_for(arm, False, 0.0))
+    model = PolicyModel(config_for(arm, False, 0.0, 16))
     gen = torch.Generator().manual_seed(1)
     b = train_ds.batch(torch.arange(4))
     loss = model.loss(b, gen)
@@ -70,7 +70,7 @@ def test_head_forward_backward(arm, corpus):
 
 def test_checkpoint_roundtrip_and_rollout(tmp_path):
     torch.manual_seed(0)
-    model = PolicyModel(config_for("l1", False, 0.0))
+    model = PolicyModel(config_for("l1", False, 0.0, 16))
     from toy_wm.train.model import config_to_dict
     path = str(tmp_path / "ckpt.pt")
     torch.save({"arm": "l1", "config": config_to_dict(model.cfg),
