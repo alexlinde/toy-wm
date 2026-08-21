@@ -50,7 +50,9 @@ perception or reactive control.**
   ingredient at this scale is HEAD EXPRESSIVITY (dp decisive,
   p≤2e-04), not the hierarchy decomposition — the training-prior and
   commitment levers both measured nil here (see B3 annotation and
-  RESULTS R2 #4-5). Parent, G2-(ii) + r2 (2026-08-13):
+  RESULTS R2 #4-5).
+
+Parent, G2-(ii) + r2 (2026-08-13):
 subtask identity is already linearly decodable from the trunk
 (0.856/0.960), yet flat policies collapse without an external advance
 signal; a runtime-predicted subtask stream oscillated 33× the oracle's
