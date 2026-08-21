@@ -16,7 +16,7 @@ import { HI } from "../lib/raster";
 
 const ARM_BLURB: Record<string, string> = {
   l1: "deterministic chunked L1 — the plain regression head (R1 bar PASS)",
-  dp: "Diffusion Policy head — 100-step DDPM per replan (slow, ~1-2 s/step)",
+  dp: "Diffusion Policy head — DDIM-10 by default; untick fast for the lab-faithful DDPM-100 (slow on phones)",
   act: "ACT-style CVAE head — the arm that missed the R1 bar (undershoots)",
 };
 
@@ -29,6 +29,7 @@ export default function Home() {
   const [seedInput, setSeedInput] = useState("1234");
   const [band, setBand] = useState("B");
   const [arm, setArm] = useState("l1");
+  const [dpFast, setDpFast] = useState(true);
   const [scene, setScene] = useState<SceneSpec | null>(null);
   const [running, setRunning] = useState(false);
   const [status, setStatus] = useState("loading models…");
@@ -87,11 +88,18 @@ export default function Home() {
     setRunning(true);
     while (runningRef.current) {
       const t0 = performance.now();
-      const st = await ep.tick(runner);
+      let st;
+      try {
+        st = await ep.tick(runner);
+      } catch (e) {
+        setStatus(`runtime error: ${e}`);
+        break;
+      }
       paint(ep);
       const ms = performance.now() - t0;
       setStatus(
         `[${runner.currentArm()}] t=${st.t}  |target−goal|=${st.dist.toFixed(1)}u` +
+        `  ${ms.toFixed(0)}ms/step` +
         (st.done ? (st.success ? "  ✅ SUCCESS" : "  ⏱ timeout") : ""));
       if (st.done) break;
       const wait = Math.max(0, 100 - ms);
@@ -145,6 +153,16 @@ export default function Home() {
           disabled={!scene}>{running ? "Pause" : "Run"}</button>
         <button onClick={() => scene && loadScene(scene.seedPath, band)}
           disabled={!scene}>Reset</button>
+        {arm === "dp" && (
+          <label style={{ fontSize: "0.8rem" }}>
+            <input type="checkbox" checked={dpFast}
+              onChange={(e) => {
+                setDpFast(e.target.checked);
+                if (policyRef.current)
+                  policyRef.current.ddimSteps = e.target.checked ? 10 : 0;
+              }} /> fast (DDIM-10)
+          </label>
+        )}
       </div>
       <p style={{ fontSize: "0.75rem", opacity: 0.8, margin: "0.3rem 0" }}>
         {ARM_BLURB[arm] ?? ""} {info ? `· held-out ${info.heldout}` : ""}

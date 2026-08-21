@@ -106,7 +106,12 @@ export class PolicyRunner {
     };
   }
 
-  /** DDPM ancestral sampling (heads/dp.py sample(), fixed_small + clip). */
+  /** dp sampling. Full mode = DDPM-100 ancestral (heads/dp.py sample(),
+   * fixed_small + clip). Fast mode = DDIM (eta=0) over `ddimSteps`
+   * timesteps — DP's own real-time deployment recipe; 10x fewer denoiser
+   * passes, which is what phone-browser WASM needs. */
+  ddimSteps = 10; // 0 => full DDPM-100
+
   private async ddpmSample(cond: ort.Tensor): Promise<Float32Array> {
     const spec = this.manifest!.models[this.arm];
     const sch = spec.schedule!;
@@ -114,24 +119,51 @@ export class PolicyRunner {
     const N = 3 * HORIZON;
     let x = new Float32Array(N);
     for (let i = 0; i < N; i++) x[i] = gauss(this.noise);
-    for (let k = sch.n_steps - 1; k >= 0; k--) {
-      const feeds = {
-        x: new ort.Tensor("float32", x, [1, 3, HORIZON]),
+
+    const runEps = async (xa: Float32Array, k: number) =>
+      (await sess.run({
+        x: new ort.Tensor("float32", xa, [1, 3, HORIZON]),
         t: new ort.Tensor("int64", BigInt64Array.from([BigInt(k)]), [1]),
         cond,
-      };
-      const eps = (await sess.run(feeds))["eps"].data as Float32Array;
-      const ab = sch.abar[k], abp = sch.abar_prev[k];
-      const c0 = Math.sqrt(abp) * sch.betas[k] / (1 - ab);
-      const cx = Math.sqrt(sch.alphas[k]) * (1 - abp) / (1 - ab);
-      const next = new Float32Array(N);
-      const sd = k > 0 ? Math.sqrt(sch.betas[k] * (1 - abp) / (1 - ab)) : 0;
-      for (let i = 0; i < N; i++) {
-        let x0 = (x[i] - Math.sqrt(1 - ab) * eps[i]) / Math.sqrt(ab);
-        x0 = Math.max(-1, Math.min(1, x0));
-        next[i] = c0 * x0 + cx * x[i] + (sd > 0 ? sd * gauss(this.noise) : 0);
+      }))["eps"].data as Float32Array;
+
+    if (this.ddimSteps > 0) {
+      // DDIM eta=0 over a descending subsequence of timesteps
+      const K = this.ddimSteps;
+      const taus: number[] = [];
+      for (let j = K - 1; j >= 0; j--) {
+        taus.push(Math.round((j * (sch.n_steps - 1)) / (K - 1)));
       }
-      x = next;
+      for (let j = 0; j < taus.length; j++) {
+        const k = taus[j];
+        const abNext = j + 1 < taus.length ? sch.abar[taus[j + 1]] : 1.0;
+        const ab = sch.abar[k];
+        const eps = await runEps(x, k);
+        const next = new Float32Array(N);
+        for (let i = 0; i < N; i++) {
+          let x0 = (x[i] - Math.sqrt(1 - ab) * eps[i]) / Math.sqrt(ab);
+          x0 = Math.max(-1, Math.min(1, x0));
+          next[i] = j + 1 < taus.length
+            ? Math.sqrt(abNext) * x0 + Math.sqrt(1 - abNext) * eps[i]
+            : x0;
+        }
+        x = next;
+      }
+    } else {
+      for (let k = sch.n_steps - 1; k >= 0; k--) {
+        const eps = await runEps(x, k);
+        const ab = sch.abar[k], abp = sch.abar_prev[k];
+        const c0 = Math.sqrt(abp) * sch.betas[k] / (1 - ab);
+        const cx = Math.sqrt(sch.alphas[k]) * (1 - abp) / (1 - ab);
+        const next = new Float32Array(N);
+        const sd = k > 0 ? Math.sqrt(sch.betas[k] * (1 - abp) / (1 - ab)) : 0;
+        for (let i = 0; i < N; i++) {
+          let x0 = (x[i] - Math.sqrt(1 - ab) * eps[i]) / Math.sqrt(ab);
+          x0 = Math.max(-1, Math.min(1, x0));
+          next[i] = c0 * x0 + cx * x[i] + (sd > 0 ? sd * gauss(this.noise) : 0);
+        }
+        x = next;
+      }
     }
     // [3, H] -> [H, 3], clipped
     const chunk = new Float32Array(N);
