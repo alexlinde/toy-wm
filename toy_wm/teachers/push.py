@@ -27,6 +27,7 @@ TRAIL_GAP = 2.0        # u behind contact while trailing a coasting object
 COAST_V = 0.45         # u/ctrl object speed toward goal that triggers trailing
 ENGAGE_PEN = 0.3       # u of commanded engagement past the contact line
 RETREAT_DIST = 14.0    # u behind the object on retreat
+DESCEND_SLOW = 6.0     # u: decelerating final descent (teacher v2)
 MIN_CMD = 0.10         # normalized: anti-idle floor on emitted motion
 
 
@@ -112,8 +113,18 @@ class PushTeacher(Policy):
             return self._move(s, x_a, hover_z), PHASE_APPROACH
 
         if abs(z_e - z_contact) > 1.2:
-            # descend behind the (clamped) approach point
-            return self._move(s, x_a, z_contact), PHASE_DESCEND
+            # descend behind the (clamped) approach point — DECELERATING
+            # in the final DESCEND_SLOW u (teacher v2, R3 design §2: the
+            # R1/R2 wedge-launch class traced to full-speed descents that
+            # the student imitates imprecisely; same treatment PUSH has)
+            gap = z_e - z_contact
+            agap = gap if gap > 0.0 else -gap
+            if agap > DESCEND_SLOW:
+                return self._move(s, x_a, z_contact), PHASE_DESCEND
+            cap = max(0.3, 0.2 * agap)
+            dz_u = float(np.clip(z_contact - z_e, -cap, cap))
+            dx_u = float(np.clip(x_a - s.effector_x, -1.0, 1.0))
+            return self._emit(dx_u, dz_u), PHASE_DESCEND
 
         # PUSH: velocity-capped servo through gentle contact.
         v_est = 0.0

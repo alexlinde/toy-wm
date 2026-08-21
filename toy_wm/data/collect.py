@@ -26,22 +26,39 @@ from toy_wm.world.scenes import (BANDS, demo_scene, load_suite, scene_from_dict,
                                  scene_hash, scene_to_dict)
 from toy_wm.world.scenes2 import (BANDS2, demo_scene2, scene2_from_dict,
                                   scene2_hash, scene2_to_dict)
+from toy_wm.world.scenes3 import (BANDS3, demo_scene3, scene3_from_dict,
+                                  scene3_hash, scene3_to_dict)
 
 
 def scene_dict_of(scene) -> dict:
-    return scene2_to_dict(scene) if hasattr(scene, "goals") \
-        else scene_to_dict(scene)
+    if hasattr(scene, "ped_x"):
+        return scene3_to_dict(scene)
+    if hasattr(scene, "goals"):
+        return scene2_to_dict(scene)
+    return scene_to_dict(scene)
 
 
 def scene_hash_of(scene) -> str:
-    return scene2_hash(scene) if hasattr(scene, "goals") else scene_hash(scene)
+    if hasattr(scene, "ped_x"):
+        return scene3_hash(scene)
+    if hasattr(scene, "goals"):
+        return scene2_hash(scene)
+    return scene_hash(scene)
 
 
 def any_scene_from_dict(d: dict):
-    return scene2_from_dict(d) if d.get("v") == 2 else scene_from_dict(d)
+    if d.get("v") == 3:
+        return scene3_from_dict(d)
+    if d.get("v") == 2:
+        return scene2_from_dict(d)
+    return scene_from_dict(d)
 
 def task_family_of(scene) -> str:
-    return "push_push_v1" if hasattr(scene, "goals") else "push_to_goal"
+    if hasattr(scene, "ped_x"):
+        return "pick_place_v1"
+    if hasattr(scene, "goals") and len(scene.goals) > 1:
+        return "push_push_v1"
+    return "push_to_goal"
 
 
 def make_policy(name: str, seed_path: str, device: str):
@@ -51,6 +68,9 @@ def make_policy(name: str, seed_path: str, device: str):
         return Push2Teacher(CONSTANTS, "color", seed_path)
     if name == "teacher:push2_seed":
         return Push2Teacher(CONSTANTS, "seed", seed_path)
+    if name == "teacher:pick_place":
+        from toy_wm.teachers.pick_place import PickPlaceTeacher
+        return PickPlaceTeacher(CONSTANTS)
     if name == "random_v1":
         return RandomPolicy(seed_path)
     if name.startswith("ckpt:") or name.startswith("ckpt-oracle:"):
@@ -122,7 +142,8 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                         committed.update(
                             r["scene_hash"] for r in json.load(f)["scenes"])
         suite_hashes = frozenset(committed)
-        gen = demo_scene2 if task == "push2" else demo_scene
+        gen = {"push": demo_scene, "push2": demo_scene2,
+               "pick": demo_scene3}[task]
         for i in range(episodes):
             band = bands[i % len(bands)]
             scenes.append(gen(namespace, i, band, CONSTANTS, suite_hashes))
@@ -169,7 +190,7 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--device", default="",
                    help="required for ckpt: policies (e.g. cpu, cuda:0)")
-    p.add_argument("--task", default="push", choices=["push", "push2"],
+    p.add_argument("--task", default="push", choices=["push", "push2", "pick"],
                    help="demos-mode scene generator (suite mode auto-detects)")
     a = p.parse_args()
 
@@ -180,7 +201,7 @@ def main():
             if getattr(a, arg) is None:
                 p.error(f"--{arg.replace('_', '-')} is required in mode=demos")
         bands = a.bands.split(",")
-        valid = BANDS2 if a.task == "push2" else BANDS
+        valid = {"push": BANDS, "push2": BANDS2, "pick": BANDS3}[a.task]
         for b in bands:
             if b not in valid:
                 p.error(f"unknown band {b!r}")

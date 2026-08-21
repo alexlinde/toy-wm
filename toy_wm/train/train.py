@@ -19,8 +19,7 @@ from toy_wm.train.policy import CheckpointPolicy
 from toy_wm.util import dep_versions, git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH
 from toy_wm.world.rng import seed_from_path
-from toy_wm.world.scenes import load_suite, scene_from_dict
-from toy_wm.world.scenes2 import scene2_from_dict
+from toy_wm.world.scenes import load_suite
 
 MASK63 = (1 << 63) - 1
 
@@ -51,9 +50,9 @@ def eval_model_bundle(model: PolicyModel, ema, device: str, suite_path: str,
     eval_model.eval()
     suite = load_suite(suite_path)
     succ = 0
+    from toy_wm.data.collect import any_scene_from_dict
     for rec in suite["scenes"]:
-        d = rec["scene"]
-        scene = scene2_from_dict(d) if d.get("v") == 2 else scene_from_dict(d)
+        scene = any_scene_from_dict(rec["scene"])
         policy = CheckpointPolicy(eval_model, device,
                                   f"{tag}/{scene.seed_path}",
                                   eval_model.cfg.horizon // 2, "null")

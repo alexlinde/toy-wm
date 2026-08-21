@@ -15,10 +15,9 @@ def dep_versions() -> dict:
     import platform
 
     import numpy
-    import pymunk
     return {
         "python": platform.python_version(),
         "numpy": numpy.__version__,
-        "pymunk": pymunk.version,
+        "engine": "toy_wm.world.engine (owned, v2)",
         "platform": platform.platform(),
     }

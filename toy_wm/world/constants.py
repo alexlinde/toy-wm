@@ -11,23 +11,23 @@ import hashlib
 import json
 from dataclasses import asdict, dataclass
 
-WORLD_VERSION = 1
+WORLD_VERSION = 2
 
 
 @dataclass(frozen=True)
 class PhysicsConstants:
-    # -- simulation --
+    # -- simulation (world v2: owned bit-exact engine, R3 design §1) --
     gravity: float            # u/s^2, downward (positive number)
     dt: float                 # physics substep, seconds
     substeps: int             # physics substeps per control step
-    solver_iterations: int
-    space_damping: float      # pymunk space.damping (per-second retain)
-    # -- materials --
-    friction_ground: float
-    friction_object: float
-    friction_effector: float
-    elasticity: float
-    ball_angular_damping: float  # multiplicative per substep (rolling loss)
+    # -- engine materials (v2; derived values pinned as exact literals,
+    #    mirrored verbatim in web/lib/engine.ts) --
+    air_damp_sub: float       # velocity retain per substep (= 0.9^(1/120))
+    mu_block_ground: float    # Coulomb coefficient, block on ground
+    ball_roll_decay_sub: float  # ball vx retain per ground-contact substep
+    mu_obj_obj: float         # object-object tangential coefficient
+    restitution: float        # normal bounce (0 = inelastic)
+    v_max_object: float       # global object speed clamp (anti-launch cap)
     # -- bodies --
     effector_radius: float
     ball_radius: float
@@ -37,6 +37,9 @@ class PhysicsConstants:
     # -- effector control --
     max_step: float           # u per control step at |action|=1
     latch_gap: float          # max separation for grip latch, u
+    # -- pedestal (F3 pick_place static; x is per-scene) --
+    ped_half_w: float         # pedestal half-width
+    ped_height: float         # pedestal height above ground
     # -- arena --
     arena_size: int           # units == render px (64)
     ground_z: float           # top of ground slab
@@ -65,17 +68,20 @@ def constants_hash(c: PhysicsConstants) -> str:
 
 # Pinned by the R0 sweep 2026-08-20 (research/artifacts/r0_sweep.json;
 # design amendment #1). Do not edit outside an amendment.
+# v2 initial values chosen to match measured pymunk-v1 behavior
+# (preserving task difficulty); re-pinned by the R3 sweep (amendment).
 CONSTANTS = PhysicsConstants(
     gravity=120.0,
     dt=1.0 / 120.0,
     substeps=12,
-    solver_iterations=20,
-    space_damping=0.9,
-    friction_ground=0.8,
-    friction_object=0.4,
-    friction_effector=0.6,
-    elasticity=0.05,
-    ball_angular_damping=0.95,
+    air_damp_sub=0.9991223810358414,
+    mu_block_ground=0.24,
+    ball_roll_decay_sub=0.889,
+    mu_obj_obj=0.3,
+    restitution=0.0,
+    v_max_object=24.0,
+    ped_half_w=6.0,
+    ped_height=6.0,
     effector_radius=3.0,
     ball_radius=4.0,
     block_half=4.0,

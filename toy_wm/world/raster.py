@@ -46,7 +46,7 @@ def _box_mask(cx: float, cz: float, half: float, angle: float) -> np.ndarray:
 
 
 def draw_scene_256(c: PhysicsConstants, effector_xz: tuple, grip_closed: bool,
-                   objects: list, markers: list) -> np.ndarray:
+                   objects: list, markers: list, ped_x) -> np.ndarray:
     """Render one frame at 256x256.
 
     objects: list of dicts {shape, color_idx, x, z, angle} in draw order.
@@ -60,6 +60,10 @@ def draw_scene_256(c: PhysicsConstants, effector_xz: tuple, grip_closed: bool,
     # Ground slab and walls (visible statics).
     _paint(img, _Z <= c.ground_z, COLOR_GROUND)
     _paint(img, (_X <= c.wall_x_lo) | (_X >= c.wall_x_hi), COLOR_GROUND)
+    # Pedestal (F3 static), same palette as ground.
+    if ped_x is not None:
+        _paint(img, (_Z <= c.ground_z + c.ped_height) &
+               (np.abs(_X - ped_x) <= c.ped_half_w), COLOR_GROUND)
 
     # Goal markers: hollow outlines in the target objects' colors.
     for marker in markers:

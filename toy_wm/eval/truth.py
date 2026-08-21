@@ -78,11 +78,37 @@ class ConjunctiveTracker:
         return self.hold >= self.c.hold_steps
 
 
+class PlaceTracker(SuccessTracker):
+    """F3 pick_place: at ped_x AND elevated (resting ON the pedestal, not
+    leaning against it on the ground) AND settled, hold_steps."""
+
+    def __init__(self, c: PhysicsConstants, target_idx: int, goal_x: float,
+                 min_z: float):
+        SuccessTracker.__init__(self, c, target_idx, goal_x)
+        self.min_z = min_z
+        self.iz = self.ix + 1
+
+    def update(self, priv: np.ndarray) -> bool:
+        speed = float(np.hypot(priv[self.ivx], priv[self.ivz]))
+        ok = self.dist(priv) <= self.c.tol_success \
+            and speed <= self.c.v_settle \
+            and float(priv[self.iz]) >= self.min_z
+        self.hold = self.hold + 1 if ok else 0
+        return self.hold >= self.c.hold_steps
+
+
 def make_tracker(c: PhysicsConstants, scene):
-    """The one truth factory: single-goal scenes get SuccessTracker,
-    multi-goal scenes get ConjunctiveTracker."""
+    """The one truth factory: pedestal scenes get PlaceTracker; single-goal
+    get SuccessTracker; multi-goal get ConjunctiveTracker."""
+    from toy_wm.world.scenes import object_half_width
     from toy_wm.world.scenes2 import goals_of
     goals = goals_of(scene)
+    ped_x = getattr(scene, "ped_x", None)
+    if ped_x is not None:
+        tidx = goals[0][0]
+        half = object_half_width(scene.objects[tidx].shape, c)
+        min_z = c.ground_z + c.ped_height + half - 0.5
+        return PlaceTracker(c, tidx, ped_x, min_z)
     if len(goals) == 1:
         return SuccessTracker(c, goals[0][0], goals[0][1])
     return ConjunctiveTracker(c, goals)

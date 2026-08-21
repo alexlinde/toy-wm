@@ -25,7 +25,7 @@ def _run_ctrl_seconds(world: World, seconds: float, action: np.ndarray) -> int:
 
 
 def _obj_speeds(world: World) -> list:
-    return [float(np.hypot(b.velocity.x, b.velocity.y)) for b in world.obj_bodies]
+    return [float(np.hypot(b.vx, b.vz)) for b in world.engine.bodies]
 
 
 def probe_settle(c: PhysicsConstants) -> tuple:
@@ -33,17 +33,17 @@ def probe_settle(c: PhysicsConstants) -> tuple:
     scene = _probe_scene((ObjectSpec("ball", 0, 20.0), ObjectSpec("block", 1, 44.0)),
                          c, 32.0, 40.0)
     world = World(scene, c)
-    for b in world.obj_bodies:
-        b.position = (b.position.x, 30.0)
+    for b in world.engine.bodies:
+        b.z = 30.0
     _run_ctrl_seconds(world, 1.5, ZERO)
     settled = all(v < 0.05 for v in _obj_speeds(world))
-    pos0 = [tuple(b.position) for b in world.obj_bodies]
+    pos0 = [(b.x, b.z) for b in world.engine.bodies]
     max_v = 0.0
     for _ in range(int(round(0.5 / c.control_dt()))):
         world.step(ZERO)
         max_v = max(max_v, *_obj_speeds(world))
-    drift = max(float(np.hypot(b.position.x - p[0], b.position.y - p[1]))
-                for b, p in zip(world.obj_bodies, pos0))
+    drift = max(float(np.hypot(b.x - p[0], b.z - p[1]))
+                for b, p in zip(world.engine.bodies, pos0))
     ok = settled and max_v < 0.05 and drift < 0.1
     return ok, {"settled": settled, "rest_max_v": round(max_v, 4),
                 "drift": round(drift, 4)}
@@ -62,16 +62,16 @@ def probe_tunneling(c: PhysicsConstants) -> tuple:
         for _ in range(15):
             world.step(np.array([1.0, 0.0, 0.0], dtype=np.float32))
             min_sep = min(min_sep, world._separation(0))
-        passed_through = world.obj_bodies[0].position.x < world.eff_body.position.x
+        passed_through = world.engine.bodies[0].x < world.engine.eff_x
         results[shape] = {"min_sep": round(min_sep, 3),
                           "passed_through": passed_through}
         ok = ok and (min_sep > -1.0) and not passed_through
 
     scene = _probe_scene((ObjectSpec("ball", 0, 32.0),), c, 10.0, 40.0)
     world = World(scene, c)
-    world.obj_bodies[0].position = (32.0, 60.0)
+    world.engine.bodies[0].z = 60.0
     _run_ctrl_seconds(world, 2.0, ZERO)
-    zb = float(world.obj_bodies[0].position.y)
+    zb = float(world.engine.bodies[0].z)
     ground_ok = abs(zb - rest_z("ball", c)) < 1.0
     results["ball_drop_z"] = round(zb, 3)
     return ok and ground_ok, results
@@ -90,15 +90,15 @@ def probe_push(c: PhysicsConstants) -> tuple:
                              32.0 - (4.0 + c.effector_radius + 1.0),
                              c.ground_z + 4.0)
         world = World(scene, c)
-        xs = [float(world.obj_bodies[0].position.x)]
+        xs = [float(world.engine.bodies[0].x)]
         for _ in range(15):
             world.step(push_cmd)
-            xs.append(float(world.obj_bodies[0].position.x))
+            xs.append(float(world.engine.bodies[0].x))
         monotone = all(b >= a - 0.05 for a, b in zip(xs, xs[1:]))
         x_stop = xs[-1]
         for _ in range(45):  # 3 s: the ball's exponential settle needs ~2.7 s
             world.step(ZERO)
-        coast = float(world.obj_bodies[0].position.x) - x_stop
+        coast = float(world.engine.bodies[0].x) - x_stop
         at_rest = _obj_speeds(world)[0] < 0.1
         moved = x_stop - xs[0] > 2.0
         results[shape] = {"moved": round(x_stop - xs[0], 3),
@@ -119,7 +119,7 @@ def probe_latch(c: PhysicsConstants) -> tuple:
     latched = world.latched_idx == 0
     for _ in range(10):
         world.step(np.array([0.0, 1.0, 1.0], dtype=np.float32))
-    z_carry = float(world.obj_bodies[0].position.y)
+    z_carry = float(world.engine.bodies[0].z)
     lifted = z_carry > rest_z("ball", c) + 5.0
     for _ in range(10):
         world.step(np.array([1.0, 0.0, 1.0], dtype=np.float32))
@@ -127,7 +127,7 @@ def probe_latch(c: PhysicsConstants) -> tuple:
     world.step(ZERO)  # grip released
     released = world.latched_idx is None
     _run_ctrl_seconds(world, 1.0, ZERO)
-    settled = abs(float(world.obj_bodies[0].position.y) - rest_z("ball", c)) < 1.0
+    settled = abs(float(world.engine.bodies[0].z) - rest_z("ball", c)) < 1.0
     ok = latched and lifted and still_latched and released and settled
     return ok, {"latched": latched, "z_carry": round(z_carry, 2),
                 "lifted": lifted, "released": released, "settled": settled}
