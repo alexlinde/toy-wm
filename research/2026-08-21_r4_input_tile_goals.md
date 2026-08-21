@@ -71,3 +71,37 @@ bits pixels cannot supply.
 - Rendering: tiles must be pixel-distinct from markers/objects at
   64×64; pick colors before suite generation, pin in constants v2.x
   with amendment.
+
+## Chained instructions (user addition, same discussion — later rung)
+
+"Put the green ball on the cube on the red tile": push cube to tile
+FIRST, then stack ball on cube. Distinct from R2 sequencing (two
+instances of one skill, independent goals): here **step 1 manufactures
+step 2's goal state** — different skills, real preconditions. This is
+genuine task decomposition, i.e. the strongest available retest of B3
+(hierarchy prior) if it survives its current formal notice: an HL
+prior that never pays even with cross-skill stages and parse-
+structured instructions is dead at toy scale.
+
+Keep TWO things separable as arms, not bundled:
+- **Plan execution**: policy receives the decomposed program (token
+  sequence `[push,cube,red-tile] → [place,ball,cube]`); measures
+  order-keeping, precondition respect, not destroying step-1 output.
+- **Parsing/decomposition**: policy receives only the nested
+  instruction; the gap to the execution arm is the measured price of
+  decomposition (marker-control trick, one level up).
+
+New measurable failure classes: wrong-order attempts (stack first,
+push loaded cube), goal-state destruction (knock ball off while
+adjusting cube), precondition skipping. Eval: R2 conjunctive tracker
+generalizes (ball-on-cube AND cube-on-tile, stage timestamps).
+
+Physics readiness (P8 probe in the adopting rung): ball-rests-on-cube
+and push-a-loaded-cube are new contact regimes for engine v2
+(rotation-frozen blocks avoid tipping; ball drag-under-friction during
+a loaded push needs verification).
+
+**Placement**: single-step channel-borne goals = R4 (with the tape);
+chaining = the rung after — first establish that one channel-borne
+command can be followed, then compose. Check SPEC R5 alignment when
+drafting.
