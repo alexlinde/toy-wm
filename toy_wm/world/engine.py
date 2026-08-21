@@ -219,7 +219,11 @@ class Engine:
         pen_top = top - b.z
         if pen_top <= 0.0 or pen_x <= 0.0:
             return
-        if pen_top < pen_x:
+        # top-resolve ONLY when the body arrived from above (its bottom is
+        # near/above the surface) — otherwise a side-jammed body pops up
+        # onto the pedestal (min-axis artifact)
+        from_above = (b.z - b.half) >= (self._ped_top() - 1.0)
+        if from_above and pen_top < pen_x:
             # resolve upward onto the top surface
             b.z = top
             if b.vz < 0.0:
@@ -259,7 +263,8 @@ class Engine:
             return
         pen_x = hw - adx
         pen_top = top - self.eff_z
-        if pen_top < pen_x:
+        from_above = (self.eff_z - c.effector_radius) >= (self._ped_top() - 1.0)
+        if from_above and pen_top < pen_x:
             self.eff_z = top
         elif dx > 0.0:
             self.eff_x = self.ped_x + hw

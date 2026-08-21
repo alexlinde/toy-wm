@@ -1,7 +1,7 @@
 {
  "suite_name": "f3_dev_v1",
  "world_version": 2,
- "constants_hash": "a89491568f429b29d38bf5b4aa165c49ecb37b94a8f977ca6f52817c95d8f2a1",
+ "constants_hash": "4700f530a191ade7880d034c9da01beb8d6fc5e17193e1e117d09ed8d4cec7ca",
  "task_family": "pick_place_v1",
  "bands": {
   "A": [
