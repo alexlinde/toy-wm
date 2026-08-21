@@ -46,11 +46,13 @@ def _box_mask(cx: float, cz: float, half: float, angle: float) -> np.ndarray:
 
 
 def draw_scene_256(c: PhysicsConstants, effector_xz: tuple, grip_closed: bool,
-                   objects: list, marker: dict) -> np.ndarray:
+                   objects: list, markers: list) -> np.ndarray:
     """Render one frame at 256x256.
 
     objects: list of dicts {shape, color_idx, x, z, angle} in draw order.
-    marker: {shape, color_idx, x, z} — hollow goal marker, drawn under bodies.
+    markers: list of {shape, color_idx, x, z} — hollow goal markers, drawn
+    under bodies in list order (multi-goal support, R2 amendment; a
+    single-goal scene passes a 1-list and renders byte-identically).
     """
     img = np.empty((HI, HI, 3), dtype=np.uint8)
     img[:] = np.array(COLOR_BG, dtype=np.uint8)
@@ -59,15 +61,16 @@ def draw_scene_256(c: PhysicsConstants, effector_xz: tuple, grip_closed: bool,
     _paint(img, _Z <= c.ground_z, COLOR_GROUND)
     _paint(img, (_X <= c.wall_x_lo) | (_X >= c.wall_x_hi), COLOR_GROUND)
 
-    # Goal marker: hollow outline in the target object's color.
-    mcol = OBJECT_COLORS[marker["color_idx"]]
-    if marker["shape"] == "ball":
-        ring = _circle_mask(marker["x"], marker["z"], 5.7) & ~_circle_mask(
-            marker["x"], marker["z"], 4.5)
-    else:
-        ring = _box_mask(marker["x"], marker["z"], 5.5, 0.0) & ~_box_mask(
-            marker["x"], marker["z"], 4.3, 0.0)
-    _paint(img, ring, mcol)
+    # Goal markers: hollow outlines in the target objects' colors.
+    for marker in markers:
+        mcol = OBJECT_COLORS[marker["color_idx"]]
+        if marker["shape"] == "ball":
+            ring = _circle_mask(marker["x"], marker["z"], 5.7) & ~_circle_mask(
+                marker["x"], marker["z"], 4.5)
+        else:
+            ring = _box_mask(marker["x"], marker["z"], 5.5, 0.0) & ~_box_mask(
+                marker["x"], marker["z"], 4.3, 0.0)
+        _paint(img, ring, mcol)
 
     for o in objects:
         col = OBJECT_COLORS[o["color_idx"]]

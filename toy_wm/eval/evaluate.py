@@ -11,6 +11,7 @@ from toy_wm.eval.truth import aggregate, scene_row
 from toy_wm.util import dep_versions, git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH
 from toy_wm.world.scenes import load_suite, scene_from_dict
+from toy_wm.world.scenes2 import scene2_from_dict
 
 
 def evaluate_suite(suite_path: str, policy_name: str, device: str) -> dict:
@@ -18,7 +19,8 @@ def evaluate_suite(suite_path: str, policy_name: str, device: str) -> dict:
     suite = load_suite(suite_path)
     rows = []
     for rec in suite["scenes"]:
-        scene = scene_from_dict(rec["scene"])
+        d = rec["scene"]
+        scene = scene2_from_dict(d) if d.get("v") == 2 else scene_from_dict(d)
         policy = make_policy(policy_name, scene.seed_path, device)
         res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False)
         rows.append(scene_row(rec["scene"], rec["scene_hash"], res))

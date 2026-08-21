@@ -1,7 +1,7 @@
 {
  "suite_name": "dev_v1",
  "world_version": 1,
- "constants_hash": "c2eb01dec2d0c19d300cfa6a0e1f2bbf022e2be326abfc9ee3d79be498c5a8f5",
+ "constants_hash": "5b8fccae1ad32ab6d7675f3a689375fba07d1a8ddff46d2f90e5f5affc2a4685",
  "bands": {
   "A": [
    8.0,

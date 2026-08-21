@@ -50,7 +50,8 @@ class PhysicsConstants:
     tol_success: float        # |x_target - goal_x| threshold, u
     v_settle: float           # |v_target| threshold, u/s
     hold_steps: int           # consecutive control steps at goal
-    t_max: int                # max control steps per episode
+    t_max: int                # max control steps, single-stage tasks
+    t_max_two_stage: int      # max control steps, two-stage tasks (R2 am.)
 
     def control_dt(self) -> float:
         return self.dt * self.substeps
@@ -94,6 +95,7 @@ CONSTANTS = PhysicsConstants(
     v_settle=0.5,
     hold_steps=10,
     t_max=150,
+    t_max_two_stage=300,
 )
 
 CONSTANTS_HASH = constants_hash(CONSTANTS)

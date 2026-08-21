@@ -19,24 +19,47 @@ from toy_wm.data.schema import SCHEMA_VERSION, write_episode
 from toy_wm.eval.truth import aggregate, scene_row
 from toy_wm.teachers.base import RandomPolicy
 from toy_wm.teachers.push import PushTeacher
+from toy_wm.teachers.push2 import Push2Teacher
 from toy_wm.util import dep_versions, git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION
 from toy_wm.world.scenes import (BANDS, demo_scene, load_suite, scene_from_dict,
                                  scene_hash, scene_to_dict)
+from toy_wm.world.scenes2 import (BANDS2, demo_scene2, scene2_from_dict,
+                                  scene2_hash, scene2_to_dict)
 
-TASK_FAMILY = "push_to_goal"
+
+def scene_dict_of(scene) -> dict:
+    return scene2_to_dict(scene) if hasattr(scene, "goals") \
+        else scene_to_dict(scene)
+
+
+def scene_hash_of(scene) -> str:
+    return scene2_hash(scene) if hasattr(scene, "goals") else scene_hash(scene)
+
+
+def any_scene_from_dict(d: dict):
+    return scene2_from_dict(d) if d.get("v") == 2 else scene_from_dict(d)
+
+def task_family_of(scene) -> str:
+    return "push_push_v1" if hasattr(scene, "goals") else "push_to_goal"
 
 
 def make_policy(name: str, seed_path: str, device: str):
     if name == "teacher:push_v1":
         return PushTeacher(CONSTANTS)
+    if name == "teacher:push2_color":
+        return Push2Teacher(CONSTANTS, "color", seed_path)
+    if name == "teacher:push2_seed":
+        return Push2Teacher(CONSTANTS, "seed", seed_path)
     if name == "random_v1":
         return RandomPolicy(seed_path)
-    if name.startswith("ckpt:"):
+    if name.startswith("ckpt:") or name.startswith("ckpt-oracle:"):
         if not device:
             raise ValueError("ckpt policies require an explicit --device")
         from toy_wm.train.policy import CheckpointPolicy
-        return CheckpointPolicy.from_file(name[len("ckpt:"):], device, seed_path)
+        mode = "oracle" if name.startswith("ckpt-oracle:") else "null"
+        path = name.split(":", 1)[1]
+        return CheckpointPolicy.from_file(path, device, seed_path, mode)
     raise ValueError(f"unknown policy {name!r}")
 
 
@@ -45,7 +68,7 @@ def collect_scene(scene, policy_name: str, action_noise: float, out_dir: str,
     policy = make_policy(policy_name, scene.seed_path, device)
     res = rollout(scene, policy, CONSTANTS, action_noise, scene.seed_path,
                   record_obs)
-    sh = scene_hash(scene)
+    sh = scene_hash_of(scene)
     meta = {
         "schema_version": SCHEMA_VERSION,
         "world_version": WORLD_VERSION,
@@ -53,8 +76,8 @@ def collect_scene(scene, policy_name: str, action_noise: float, out_dir: str,
         "code_git_sha": git_sha(os.path.dirname(os.path.dirname(os.path.dirname(
             os.path.abspath(__file__))))),
         "versions": dep_versions(),
-        "task_family": TASK_FAMILY,
-        "scene": scene_to_dict(scene),
+        "task_family": task_family_of(scene),
+        "scene": scene_dict_of(scene),
         "scene_hash": sh,
         "band": scene.band,
         "policy_id": policy_name,
@@ -67,23 +90,25 @@ def collect_scene(scene, policy_name: str, action_noise: float, out_dir: str,
         "final_dist": round(res.final_dist, 6),
         "initial_dist": round(res.initial_dist, 6),
         "progress": round(res.progress, 6),
+        "t_stage1": res.t_stage1,
         "created_at": datetime.datetime.now(datetime.UTC).isoformat(),
     }
     arrays = {"obs": res.obs, "proprio": res.proprio, "actions": res.actions,
-              "phase": res.phase, "priv_state": res.priv_state}
+              "phase": res.phase, "stage": res.stage,
+              "priv_state": res.priv_state}
     ep_id, path = write_episode(out_dir, arrays, meta)
     return ep_id, sh, res
 
 
 def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                    bands: list, policy_name: str, action_noise: float,
-                   out_dir: str, device: str) -> dict:
+                   out_dir: str, device: str, task: str) -> dict:
     os.makedirs(out_dir, exist_ok=True)
     scenes = []
     if mode == "suite":
         suite = load_suite(suite_path)
         for rec in suite["scenes"]:
-            scenes.append(scene_from_dict(rec["scene"]))
+            scenes.append(any_scene_from_dict(rec["scene"]))
         suite_hashes = frozenset(r["scene_hash"] for r in suite["scenes"])
     else:
         committed = set()
@@ -97,9 +122,10 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                         committed.update(
                             r["scene_hash"] for r in json.load(f)["scenes"])
         suite_hashes = frozenset(committed)
+        gen = demo_scene2 if task == "push2" else demo_scene
         for i in range(episodes):
             band = bands[i % len(bands)]
-            scenes.append(demo_scene(namespace, i, band, CONSTANTS, suite_hashes))
+            scenes.append(gen(namespace, i, band, CONSTANTS, suite_hashes))
 
     index_rows, truth_rows = [], []
     for scene in scenes:
@@ -110,7 +136,7 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
             "scene_hash": sh, "band": scene.band, "success": res.success,
             "termination": res.termination, "T": res.T,
         })
-        truth_rows.append(scene_row(scene_to_dict(scene), sh, res))
+        truth_rows.append(scene_row(scene_dict_of(scene), sh, res))
 
     index = {
         "argv": sys.argv,
@@ -143,6 +169,8 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--device", default="",
                    help="required for ckpt: policies (e.g. cpu, cuda:0)")
+    p.add_argument("--task", default="push", choices=["push", "push2"],
+                   help="demos-mode scene generator (suite mode auto-detects)")
     a = p.parse_args()
 
     if a.mode == "suite" and not a.suite:
@@ -152,15 +180,16 @@ def main():
             if getattr(a, arg) is None:
                 p.error(f"--{arg.replace('_', '-')} is required in mode=demos")
         bands = a.bands.split(",")
+        valid = BANDS2 if a.task == "push2" else BANDS
         for b in bands:
-            if b not in BANDS:
+            if b not in valid:
                 p.error(f"unknown band {b!r}")
     else:
         bands = []
 
     index = run_collection(a.mode, a.suite, a.episodes or 0,
                            a.seed_namespace or "", bands, a.policy,
-                           a.action_noise, a.out, a.device)
+                           a.action_noise, a.out, a.device, a.task)
     c = index["counts"]
     print(f"collected {c['total']} episodes ({c['successes']} successes) -> {a.out}")
 

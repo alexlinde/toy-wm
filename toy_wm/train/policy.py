@@ -16,23 +16,28 @@ MASK63 = (1 << 63) - 1
 
 class CheckpointPolicy(PixelPolicy):
     def __init__(self, model: PolicyModel, device: str, seed_path: str,
-                 exec_horizon: int):
+                 exec_horizon: int, stage_mode: str):
+        if stage_mode not in ("null", "oracle"):
+            raise ValueError(f"unknown stage_mode {stage_mode!r}")
         self.model = model.to(device).eval()
         self.device = device
         self.seed_path = seed_path
         self.exec_horizon = exec_horizon
+        self.stage_mode = stage_mode
         self.buffer = []
         self.prev_frame = None
         self.replan_count = 0
+        self._oracle = 255
 
     @classmethod
-    def from_file(cls, path: str, device: str, seed_path: str):
+    def from_file(cls, path: str, device: str, seed_path: str,
+                  stage_mode: str):
         ckpt = torch.load(path, map_location=device, weights_only=False)
         cfg = config_from_dict(ckpt["config"])
         model = PolicyModel(cfg)
         state_key = "ema_state" if ckpt.get("ema_state") is not None else "model_state"
         model.load_state_dict(ckpt[state_key])
-        return cls(model, device, seed_path, EXEC_HORIZON)
+        return cls(model, device, seed_path, EXEC_HORIZON, stage_mode)
 
     def _replan(self, frame: np.ndarray, proprio: np.ndarray) -> None:
         prev = self.prev_frame if self.prev_frame is not None else frame
@@ -42,12 +47,18 @@ class CheckpointPolicy(PixelPolicy):
         gen = torch.Generator(device=self.device)
         gen.manual_seed(seed_from_path(
             f"sample/{self.seed_path}/{self.replan_count}") & MASK63)
+        stage = None
+        if self.model.cfg.stage_token:
+            v = self._oracle if self.stage_mode == "oracle" else 255
+            stage = torch.tensor([v], dtype=torch.long, device=self.device)
         with torch.no_grad():
-            chunk = self.model.sample_chunk(obs_t, obs_tm1, prop, gen)
+            chunk = self.model.sample_chunk(obs_t, obs_tm1, prop, gen, stage)
         self.replan_count += 1
         self.buffer = [chunk[0, i].cpu().numpy() for i in range(self.exec_horizon)]
 
-    def act_pixels(self, frame: np.ndarray, proprio: np.ndarray) -> tuple:
+    def act_pixels(self, frame: np.ndarray, proprio: np.ndarray,
+                   oracle_stage: int) -> tuple:
+        self._oracle = oracle_stage
         if not self.buffer:
             self._replan(frame, proprio)
         self.prev_frame = frame

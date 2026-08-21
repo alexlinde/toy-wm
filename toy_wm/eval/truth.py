@@ -26,6 +26,9 @@ class SuccessTracker:
     def dist(self, priv: np.ndarray) -> float:
         return abs(float(priv[self.ix]) - self.goal_x)
 
+    def dists(self, priv: np.ndarray) -> list:
+        return [self.dist(priv)]
+
     def update(self, priv: np.ndarray) -> bool:
         """Feed the post-step priv state; True once hold_steps consecutive
         settled-at-goal steps have accumulated."""
@@ -35,6 +38,54 @@ class SuccessTracker:
         else:
             self.hold = 0
         return self.hold >= self.c.hold_steps
+
+
+class ConjunctiveTracker:
+    """R2 push_push truth: ALL targets at their goals AND settled,
+    simultaneously, for hold_steps consecutive steps. Also tracks
+    per-goal first-completion times (t_stage diagnostics)."""
+
+    def __init__(self, c: PhysicsConstants, goals: tuple):
+        self.c = c
+        self.goals = tuple(goals)          # ((target_idx, goal_x), ...)
+        self.slices = [target_slice(t) for t, _ in self.goals]
+        self.hold = 0
+        self.goal_hold = [0] * len(self.goals)
+        self.stage_done_t = [-1] * len(self.goals)
+        self._t = 0
+
+    def dists(self, priv: np.ndarray) -> list:
+        return [abs(float(priv[ix]) - gx)
+                for (ix, _, _), (_, gx) in zip(self.slices, self.goals)]
+
+    def dist(self, priv: np.ndarray) -> float:
+        return max(self.dists(priv))
+
+    def update(self, priv: np.ndarray) -> bool:
+        all_ok = True
+        for k, ((ix, ivx, ivz), (_, gx)) in enumerate(
+                zip(self.slices, self.goals)):
+            speed = float(np.hypot(priv[ivx], priv[ivz]))
+            ok = abs(float(priv[ix]) - gx) <= self.c.tol_success \
+                and speed <= self.c.v_settle
+            self.goal_hold[k] = self.goal_hold[k] + 1 if ok else 0
+            if self.goal_hold[k] >= self.c.hold_steps \
+                    and self.stage_done_t[k] < 0:
+                self.stage_done_t[k] = self._t
+            all_ok = all_ok and ok
+        self.hold = self.hold + 1 if all_ok else 0
+        self._t += 1
+        return self.hold >= self.c.hold_steps
+
+
+def make_tracker(c: PhysicsConstants, scene):
+    """The one truth factory: single-goal scenes get SuccessTracker,
+    multi-goal scenes get ConjunctiveTracker."""
+    from toy_wm.world.scenes2 import goals_of
+    goals = goals_of(scene)
+    if len(goals) == 1:
+        return SuccessTracker(c, goals[0][0], goals[0][1])
+    return ConjunctiveTracker(c, goals)
 
 
 def scene_row(scene_dict: dict, scene_hash: str, result) -> dict:
@@ -51,6 +102,7 @@ def scene_row(scene_dict: dict, scene_hash: str, result) -> dict:
         "final_dist": round(result.final_dist, 4),
         "progress": round(result.progress, 4),
         "margin": round(result.margin, 4),
+        "t_stage1": result.t_stage1,
     }
 
 

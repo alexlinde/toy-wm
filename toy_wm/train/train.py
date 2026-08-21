@@ -13,13 +13,14 @@ import torch
 
 from toy_wm.data.rollout import rollout
 from toy_wm.train.dataset import load_corpus
-from toy_wm.train.model import (EXEC_HORIZON, PolicyModel, config_for,
-                                config_to_dict)
+from toy_wm.train.model import (EXEC_HORIZON, HORIZON, PolicyModel,
+                                config_for, config_to_dict)
 from toy_wm.train.policy import CheckpointPolicy
 from toy_wm.util import dep_versions, git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH
 from toy_wm.world.rng import seed_from_path
 from toy_wm.world.scenes import load_suite, scene_from_dict
+from toy_wm.world.scenes2 import scene2_from_dict
 
 MASK63 = (1 << 63) - 1
 
@@ -51,9 +52,11 @@ def eval_model_bundle(model: PolicyModel, ema, device: str, suite_path: str,
     suite = load_suite(suite_path)
     succ = 0
     for rec in suite["scenes"]:
-        scene = scene_from_dict(rec["scene"])
+        d = rec["scene"]
+        scene = scene2_from_dict(d) if d.get("v") == 2 else scene_from_dict(d)
         policy = CheckpointPolicy(eval_model, device,
-                                  f"{tag}/{scene.seed_path}", EXEC_HORIZON)
+                                  f"{tag}/{scene.seed_path}", EXEC_HORIZON,
+                                  "null")
         res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False)
         succ += int(res.success)
     return {"suite": suite["suite_name"], "successes": succ,
@@ -88,6 +91,9 @@ def main():
     p.add_argument("--dev-suite", required=True)
     p.add_argument("--val-episodes", type=int, required=True)
     p.add_argument("--warmup", type=int, required=True)
+    p.add_argument("--stage-token", type=int, required=True,
+                   help="1 = pi0.7-form stage token input (l1 only)")
+    p.add_argument("--stage-dropout", type=float, required=True)
     a = p.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
@@ -96,12 +102,12 @@ def main():
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
 
-    train_ds, val_ds, report = load_corpus(a.demos, config_for(a.arm).horizon,
+    train_ds, val_ds, report = load_corpus(a.demos, HORIZON,
                                            a.val_episodes, a.device)
     print("VAL-SPLIT COMPOSITION (A8):", json.dumps(report, indent=1),
           flush=True)
 
-    cfg = config_for(a.arm)
+    cfg = config_for(a.arm, bool(a.stage_token), a.stage_dropout)
     model = PolicyModel(cfg).to(a.device)
     n_params = sum(p_.numel() for p_ in model.parameters())
     print(f"arm={a.arm} params={n_params/1e6:.2f}M train_samples="

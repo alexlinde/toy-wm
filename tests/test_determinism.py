@@ -13,7 +13,7 @@ from toy_wm.world.scenes import scene_from_dict
 def _collect(tmp_path, name):
     out = str(tmp_path / name)
     run_collection("demos", "", 3, "test_determinism", ["A", "B", "C"],
-                   "teacher:push_v1", 0.0, out, "")
+                   "teacher:push_v1", 0.0, out, "", "push")
     hashes = {}
     for p in sorted(glob.glob(os.path.join(out, "*.npz"))):
         _, meta = read_episode(p)

@@ -211,7 +211,7 @@ def main():
             y_lib = model.sample_chunk(
                 norm_pixels(torch.from_numpy(obs_t[None])),
                 norm_pixels(torch.from_numpy(obs_tm1[None])),
-                norm_proprio(torch.from_numpy(prop[None])), None).numpy()
+                norm_proprio(torch.from_numpy(prop[None])), None, None).numpy()
         max_delta = max(max_delta, float(np.abs(y_ort - y_t).max()),
                         float(np.abs(y_ort - y_lib).max()))
         io_rows.append({"obs_t_b64": b64(obs_t), "obs_tm1_b64": b64(obs_tm1),

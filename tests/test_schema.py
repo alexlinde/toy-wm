@@ -11,6 +11,7 @@ def _tiny(tmp_path):
         "proprio": np.zeros((3, 4), dtype=np.float32),
         "actions": np.zeros((2, 3), dtype=np.float32),
         "phase": np.zeros(2, dtype=np.uint8),
+        "stage": np.full(2, 255, dtype=np.uint8),
         "priv_state": np.zeros((3, 7), dtype=np.float32),
     }
     meta = {
@@ -21,7 +22,7 @@ def _tiny(tmp_path):
         "action_noise": 0.0, "seed_path": "t/0", "T": 2,
         "termination": "timeout", "success": False, "t_success": -1,
         "final_dist": 1.0, "initial_dist": 2.0, "progress": 0.5,
-        "created_at": "now",
+        "t_stage1": -1, "created_at": "now",
     }
     return arrays, meta
 
@@ -41,7 +42,7 @@ def test_roundtrip_and_hash_stability(tmp_path):
 
 def test_refuses_wrong_version(tmp_path):
     arrays, meta = _tiny(tmp_path)
-    meta["schema_version"] = 2
+    meta["schema_version"] = 3
     with pytest.raises(ValueError):
         write_episode(str(tmp_path), arrays, meta)
 

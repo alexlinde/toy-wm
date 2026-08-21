@@ -42,6 +42,7 @@ class ChunkDataset:
     proprio: torch.Tensor    # [S, 4] float32 raw (normalize at batch time)
     chunks: torch.Tensor     # [S, H, 3] float32
     valid: torch.Tensor      # [S, H] bool
+    stage: torch.Tensor      # [S] uint8 (255 = none; v1 episodes all-255)
     n_samples: int
 
     def batch(self, idx: torch.Tensor) -> dict:
@@ -51,6 +52,7 @@ class ChunkDataset:
             "proprio": norm_proprio(self.proprio[idx]),
             "chunks": self.chunks[idx],
             "valid": self.valid[idx],
+            "stage": self.stage[idx],
         }
 
 
@@ -67,7 +69,10 @@ def _episode_samples(arrays: dict, horizon: int) -> tuple:
         valid[t, :n] = True
     frame_t = np.arange(T)
     frame_tm1 = np.maximum(frame_t - 1, 0)           # t=0 duplicates frame 0
-    return obs[: T + 1], frame_t, frame_tm1, arrays["proprio"][:T], chunks, valid
+    stage = arrays["stage"][:T] if "stage" in arrays \
+        else np.full(T, 255, dtype=np.uint8)
+    return (obs[: T + 1], frame_t, frame_tm1, arrays["proprio"][:T], chunks,
+            valid, stage)
 
 
 def load_corpus(demos_dir: str, horizon: int, val_episodes: int,
@@ -85,18 +90,20 @@ def load_corpus(demos_dir: str, horizon: int, val_episodes: int,
              "val": kept[len(kept) - val_episodes:]}
 
     def build(split_rows):
-        frames_l, ft_l, ftm1_l, prop_l, ch_l, va_l = [], [], [], [], [], []
+        frames_l, ft_l, ftm1_l, prop_l, ch_l, va_l, st_l = \
+            [], [], [], [], [], [], []
         offset = 0
         for r in split_rows:
             arrays, meta = read_episode(
                 os.path.join(demos_dir, f"{r['episode_id']}.npz"))
-            obs, ft, ftm1, prop, ch, va = _episode_samples(arrays, horizon)
+            obs, ft, ftm1, prop, ch, va, st = _episode_samples(arrays, horizon)
             frames_l.append(obs)
             ft_l.append(ft + offset)
             ftm1_l.append(ftm1 + offset)
             prop_l.append(prop)
             ch_l.append(ch)
             va_l.append(va)
+            st_l.append(st)
             offset += obs.shape[0]
         return ChunkDataset(
             frames=torch.from_numpy(np.concatenate(frames_l)).to(device),
@@ -105,6 +112,7 @@ def load_corpus(demos_dir: str, horizon: int, val_episodes: int,
             proprio=torch.from_numpy(np.concatenate(prop_l)).to(device),
             chunks=torch.from_numpy(np.concatenate(ch_l)).to(device),
             valid=torch.from_numpy(np.concatenate(va_l)).to(device),
+            stage=torch.from_numpy(np.concatenate(st_l)).to(device),
             n_samples=int(sum(len(x) for x in ft_l)),
         )
 

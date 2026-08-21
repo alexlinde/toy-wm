@@ -12,22 +12,24 @@ import os
 
 import numpy as np
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2   # v2 (R2): adds the per-step `stage` array
 
-ARRAY_ORDER = ("obs", "proprio", "actions", "phase", "priv_state")
+ARRAY_ORDER = ("obs", "proprio", "actions", "phase", "stage", "priv_state")
+ARRAY_ORDER_V1 = ("obs", "proprio", "actions", "phase", "priv_state")
 
 REQUIRED_META = (
     "schema_version", "world_version", "constants_hash", "code_git_sha",
     "versions", "task_family", "scene", "scene_hash", "band", "policy_id",
     "action_noise", "seed_path", "T", "termination", "success", "t_success",
-    "final_dist", "initial_dist", "progress", "created_at",
+    "final_dist", "initial_dist", "progress", "t_stage1", "created_at",
 )
 HASH_EXCLUDED = ("created_at", "content_hash")
 
 
 def content_hash(arrays: dict, meta: dict) -> str:
-    h = hashlib.sha256(b"toy-wm-episode-v1")
-    for k in ARRAY_ORDER:
+    order = ARRAY_ORDER if meta["schema_version"] == 2 else ARRAY_ORDER_V1
+    h = hashlib.sha256(b"toy-wm-episode-v%d" % meta["schema_version"])
+    for k in order:
         a = np.ascontiguousarray(arrays[k])
         h.update(k.encode())
         h.update(str(a.dtype).encode())
@@ -39,14 +41,14 @@ def content_hash(arrays: dict, meta: dict) -> str:
 
 
 def write_episode(out_dir: str, arrays: dict, meta: dict) -> tuple:
+    if meta.get("schema_version") != SCHEMA_VERSION:
+        raise ValueError(f"schema_version must be {SCHEMA_VERSION}")
     for k in ARRAY_ORDER:
         if k not in arrays:
             raise KeyError(f"missing array {k!r}")
     for k in REQUIRED_META:
         if k not in meta:
             raise KeyError(f"missing meta field {k!r}")
-    if meta["schema_version"] != SCHEMA_VERSION:
-        raise ValueError(f"schema_version must be {SCHEMA_VERSION}")
     ch = content_hash(arrays, meta)
     meta = dict(meta)
     meta["content_hash"] = ch
@@ -63,9 +65,10 @@ def write_episode(out_dir: str, arrays: dict, meta: dict) -> tuple:
 def read_episode(path: str) -> tuple:
     with np.load(path, allow_pickle=False) as z:
         meta = json.loads(str(z["meta"]))
-        if meta["schema_version"] != SCHEMA_VERSION:
+        if meta["schema_version"] not in (1, 2):
             raise ValueError(
-                f"{path}: schema_version {meta['schema_version']} != {SCHEMA_VERSION}"
+                f"{path}: unknown schema_version {meta['schema_version']}"
             )
-        arrays = {k: z[k] for k in ARRAY_ORDER}
+        order = ARRAY_ORDER if meta["schema_version"] == 2 else ARRAY_ORDER_V1
+        arrays = {k: z[k] for k in order}
     return arrays, meta

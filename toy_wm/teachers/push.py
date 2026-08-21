@@ -54,11 +54,18 @@ class PushTeacher(Policy):
         tz = float(np.clip(tz, c.eff_z_lo, c.eff_z_hi))
         return self._emit(tx - s.effector_x, tz - s.effector_z)
 
+    def _blocked(self, s: ObservableState, x_from: float, x_to: float) -> bool:
+        """Any object horizontally inside the traverse span (with clearance)."""
+        lo, hi = min(x_from, x_to), max(x_from, x_to)
+        return any(lo - 1.0 - o.size <= o.x <= hi + 1.0 + o.size
+                   for o in s.objects)
+
     def act(self, s: ObservableState) -> tuple:
         c = self.c
         target = None
+        goal = s.goals[0]
         for o in s.objects:
-            if o.color_idx == s.goal.target_color_idx:
+            if o.color_idx == goal.target_color_idx:
                 target = o
                 break
         if target is None:
@@ -68,7 +75,7 @@ class PushTeacher(Policy):
         z_contact = c.ground_z + w_o
         hover_z = c.ground_z + 2.0 * max(c.ball_radius, c.block_half) \
             + c.effector_radius + HOVER_MARGIN
-        err = s.goal.goal_x - x_o
+        err = goal.goal_x - x_o
         adv = abs(err)
         x_e, z_e = s.effector_x, s.effector_z
 
@@ -76,6 +83,8 @@ class PushTeacher(Policy):
         if adv <= 0.8 * c.tol_success:
             s_ret = 1.0 if x_e >= x_o else -1.0
             tx = x_o + s_ret * (w_o + c.effector_radius + RETREAT_DIST)
+            if z_e < hover_z - 1.0 and self._blocked(s, x_e, tx):
+                return self._move(s, x_e, hover_z + 2.0), PHASE_RETREAT
             return self._move(s, tx, hover_z), PHASE_RETREAT
 
         sgn = 1.0 if err > 0 else -1.0
@@ -88,9 +97,17 @@ class PushTeacher(Policy):
         on_side = (x_a - x_e) * sgn >= -2.5
 
         if not on_side:
-            crosses = (min(x_e, x_a) - 1.0 <= x_o <= max(x_e, x_a) + 1.0)
-            if z_e < hover_z - 1.0 and crosses:
-                # climb straight up before traversing over the object
+            # climb-first if ANY object (not just the target — a parked
+            # stage-1 object counts, R2 fix) lies in the traverse span
+            if z_e < hover_z - 1.0 and self._blocked(s, x_e, x_a):
+                return self._move(s, x_e, hover_z + 2.0), PHASE_APPROACH
+            return self._move(s, x_a, hover_z), PHASE_APPROACH
+
+        if (x_a - x_e) * sgn > 6.0:
+            # on-side but far behind the approach point: come in HIGH
+            # (engaging from afar at contact height plows through anything
+            # in the span — R2 fix; benign for R1 single-corridor scenes)
+            if z_e < hover_z - 1.0 and self._blocked(s, x_e, x_a):
                 return self._move(s, x_e, hover_z + 2.0), PHASE_APPROACH
             return self._move(s, x_a, hover_z), PHASE_APPROACH
 

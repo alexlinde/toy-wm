@@ -38,20 +38,22 @@ class ObservableState:
     ideal reader. `prev` is the previous control step's snapshot (None at t=0)
     — parity with the student's 2-frame observation cap. Field additions
     require a design amendment arguing pixel-recoverability.
+    `goals`: one ObsGoal per rendered marker (R2 amendment — every marker
+    is visible in pixels; single-goal scenes carry a 1-tuple).
     """
     effector_x: float
     effector_z: float
     grip_cmd_prev: float
     latched: float
     objects: tuple        # tuple[ObsObject, ...]
-    goal: ObsGoal
+    goals: tuple          # tuple[ObsGoal, ...]
     prev: object          # ObservableState | None
 
 
 # Pinned allowlist for the §4 test.
 OBSERVABLE_STATE_FIELDS = (
     "effector_x", "effector_z", "grip_cmd_prev", "latched", "objects",
-    "goal", "prev",
+    "goals", "prev",
 )
 OBS_OBJECT_FIELDS = ("index", "shape", "color_idx", "x", "z", "size", "angle_obs")
 
@@ -204,16 +206,19 @@ class World:
                 size=object_half_width(spec.shape, self.c),
                 angle_obs=_angle_obs(spec.shape, float(body.angle)),
             ))
-        target = self.scene.objects[self.scene.target_idx]
+        from toy_wm.world.scenes2 import goals_of
+        goals = []
+        for tidx, gx in goals_of(self.scene):
+            t = self.scene.objects[tidx]
+            goals.append(ObsGoal(goal_x=gx, target_color_idx=t.color_idx,
+                                 marker_shape=t.shape))
         return ObservableState(
             effector_x=float(self.eff_body.position.x),
             effector_z=float(self.eff_body.position.y),
             grip_cmd_prev=self.grip_cmd_prev,
             latched=1.0 if self.latched_idx is not None else 0.0,
             objects=tuple(objs),
-            goal=ObsGoal(goal_x=self.scene.goal_x,
-                         target_color_idx=target.color_idx,
-                         marker_shape=target.shape),
+            goals=tuple(goals),
             prev=prev,
         )
 
@@ -236,9 +241,12 @@ class World:
         return np.array(out, dtype=np.float32)
 
     def render256(self) -> np.ndarray:
-        target = self.scene.objects[self.scene.target_idx]
-        marker = {"shape": target.shape, "color_idx": target.color_idx,
-                  "x": self.scene.goal_x, "z": rest_z(target.shape, self.c)}
+        from toy_wm.world.scenes2 import goals_of
+        markers = []
+        for tidx, gx in goals_of(self.scene):
+            t = self.scene.objects[tidx]
+            markers.append({"shape": t.shape, "color_idx": t.color_idx,
+                            "x": gx, "z": rest_z(t.shape, self.c)})
         objects = []
         for i, spec in enumerate(self.scene.objects):
             body = self.obj_bodies[i]
@@ -246,7 +254,7 @@ class World:
                             "x": float(body.position.x), "z": float(body.position.y),
                             "angle": float(body.angle)})
         return draw_scene_256(self.c, tuple(self.eff_body.position),
-                              self.grip_cmd_prev > 0.5, objects, marker)
+                              self.grip_cmd_prev > 0.5, objects, markers)
 
     def render_obs(self) -> np.ndarray:
         return downsample_to_obs(self.render256())
