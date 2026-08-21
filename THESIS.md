@@ -32,6 +32,14 @@ from ~10² demonstrations with an expressive action head.**
 - Parent evidence consistent: its dense policies (unimodal regression +
   CE grip) never ran an expressive head — the gap is untested there,
   which is exactly why R1 reproduces the literature recipe first.
+- **R1 annotation (2026-08-20, RESULTS R1):** scoped, not falsified.
+  With goal-in-pixels and a deterministic observability-clean scripted
+  teacher (zero demonstrator action-ambiguity by construction), a
+  unimodal chunked L1 head PASSED the R1 bar (34/29/31) and matched
+  the diffusion head (McNemar p=0.31). B1's mechanism claim concerns
+  demonstrator multimodality (human/stochastic demos) — absent here by
+  R0's own A7 design. The head question re-opens at R2 where
+  multimodality is structural (stage order/switching), per B2.
 
 **B2. The binding constraint at longer horizon is SEQUENCING, not
 perception or reactive control.** Parent, G2-(ii) + r2 (2026-08-13):

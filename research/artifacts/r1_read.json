@@ -1,0 +1,280 @@
+{
+ "verdict": {
+  "bar": ">= 29/36 on each of 3 seeds",
+  "arms_passing": [
+   "l1"
+  ],
+  "rung_pass": true
+ },
+ "arms": {
+  "dp": {
+   "per_seed_successes": [
+    28,
+    31,
+    29
+   ],
+   "per_seed_rate": [
+    0.7778,
+    0.8611,
+    0.8056
+   ],
+   "min_seed": 28,
+   "median_seed": 29,
+   "bar_pass_each_seed": false,
+   "mean_progress": [
+    0.7755,
+    0.8316,
+    0.8054
+   ],
+   "per_band": {
+    "0": {
+     "A": {
+      "n": 12,
+      "successes": 8,
+      "rate": 0.6667,
+      "mean_progress": 0.6712
+     },
+     "B": {
+      "n": 12,
+      "successes": 9,
+      "rate": 0.75,
+      "mean_progress": 0.7022
+     },
+     "C": {
+      "n": 12,
+      "successes": 11,
+      "rate": 0.9167,
+      "mean_progress": 0.9532
+     }
+    },
+    "1": {
+     "A": {
+      "n": 12,
+      "successes": 9,
+      "rate": 0.75,
+      "mean_progress": 0.6996
+     },
+     "B": {
+      "n": 12,
+      "successes": 11,
+      "rate": 0.9167,
+      "mean_progress": 0.8417
+     },
+     "C": {
+      "n": 12,
+      "successes": 11,
+      "rate": 0.9167,
+      "mean_progress": 0.9535
+     }
+    },
+    "2": {
+     "A": {
+      "n": 12,
+      "successes": 10,
+      "rate": 0.8333,
+      "mean_progress": 0.7037
+     },
+     "B": {
+      "n": 12,
+      "successes": 10,
+      "rate": 0.8333,
+      "mean_progress": 0.7614
+     },
+     "C": {
+      "n": 12,
+      "successes": 9,
+      "rate": 0.75,
+      "mean_progress": 0.9511
+     }
+    }
+   }
+  },
+  "act": {
+   "per_seed_successes": [
+    12,
+    14,
+    17
+   ],
+   "per_seed_rate": [
+    0.3333,
+    0.3889,
+    0.4722
+   ],
+   "min_seed": 12,
+   "median_seed": 14,
+   "bar_pass_each_seed": false,
+   "mean_progress": [
+    0.4051,
+    0.6539,
+    0.6225
+   ],
+   "per_band": {
+    "0": {
+     "A": {
+      "n": 12,
+      "successes": 5,
+      "rate": 0.4167,
+      "mean_progress": 0.4662
+     },
+     "B": {
+      "n": 12,
+      "successes": 2,
+      "rate": 0.1667,
+      "mean_progress": 0.1763
+     },
+     "C": {
+      "n": 12,
+      "successes": 5,
+      "rate": 0.4167,
+      "mean_progress": 0.5729
+     }
+    },
+    "1": {
+     "A": {
+      "n": 12,
+      "successes": 4,
+      "rate": 0.3333,
+      "mean_progress": 0.4316
+     },
+     "B": {
+      "n": 12,
+      "successes": 4,
+      "rate": 0.3333,
+      "mean_progress": 0.617
+     },
+     "C": {
+      "n": 12,
+      "successes": 6,
+      "rate": 0.5,
+      "mean_progress": 0.9131
+     }
+    },
+    "2": {
+     "A": {
+      "n": 12,
+      "successes": 6,
+      "rate": 0.5,
+      "mean_progress": 0.5093
+     },
+     "B": {
+      "n": 12,
+      "successes": 5,
+      "rate": 0.4167,
+      "mean_progress": 0.4752
+     },
+     "C": {
+      "n": 12,
+      "successes": 6,
+      "rate": 0.5,
+      "mean_progress": 0.883
+     }
+    }
+   }
+  },
+  "l1": {
+   "per_seed_successes": [
+    34,
+    29,
+    31
+   ],
+   "per_seed_rate": [
+    0.9444,
+    0.8056,
+    0.8611
+   ],
+   "min_seed": 29,
+   "median_seed": 31,
+   "bar_pass_each_seed": true,
+   "mean_progress": [
+    0.8665,
+    0.77,
+    0.8046
+   ],
+   "per_band": {
+    "0": {
+     "A": {
+      "n": 12,
+      "successes": 11,
+      "rate": 0.9167,
+      "mean_progress": 0.7946
+     },
+     "B": {
+      "n": 12,
+      "successes": 11,
+      "rate": 0.9167,
+      "mean_progress": 0.8488
+     },
+     "C": {
+      "n": 12,
+      "successes": 12,
+      "rate": 1.0,
+      "mean_progress": 0.9559
+     }
+    },
+    "1": {
+     "A": {
+      "n": 12,
+      "successes": 9,
+      "rate": 0.75,
+      "mean_progress": 0.6858
+     },
+     "B": {
+      "n": 12,
+      "successes": 8,
+      "rate": 0.6667,
+      "mean_progress": 0.6684
+     },
+     "C": {
+      "n": 12,
+      "successes": 12,
+      "rate": 1.0,
+      "mean_progress": 0.9559
+     }
+    },
+    "2": {
+     "A": {
+      "n": 12,
+      "successes": 10,
+      "rate": 0.8333,
+      "mean_progress": 0.771
+     },
+     "B": {
+      "n": 12,
+      "successes": 9,
+      "rate": 0.75,
+      "mean_progress": 0.6857
+     },
+     "C": {
+      "n": 12,
+      "successes": 12,
+      "rate": 1.0,
+      "mean_progress": 0.9572
+     }
+    }
+   }
+  }
+ },
+ "paired": {
+  "dp_vs_act": {
+   "dp_only": 50,
+   "act_only": 5,
+   "both": 38,
+   "neither": 15,
+   "p_mcnemar_exact": 0.0
+  },
+  "dp_vs_l1": {
+   "dp_only": 9,
+   "l1_only": 15,
+   "both": 79,
+   "neither": 5,
+   "p_mcnemar_exact": 0.30746
+  },
+  "act_vs_l1": {
+   "act_only": 3,
+   "l1_only": 54,
+   "both": 40,
+   "neither": 11,
+   "p_mcnemar_exact": 0.0
+  }
+ }
+}

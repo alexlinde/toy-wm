@@ -1,6 +1,61 @@
 # RESULTS — headline numbers per rung
 (created at R0 close, 2026-08-20, per SPEC §6)
 
+## R1 — the literature rung — **CLOSED, RUNG PASS** (2026-08-20)
+
+Design: research/2026-08-20_r1_design.md (+ amendment #1). Fidelity
+contract: research/2026-08-20_pseudocode_diff_r1_methods.md. Read:
+research/artifacts/r1_read.json. Corpus: 200 scripted demos (200/200
+success), noise 0.0. Bar: ≥29/36 on suite_r1_heldout_v1 on EACH of 3
+seeds. 60k steps, batch 64, final-checkpoint-only evaluation.
+
+| arm | heldout per seed | bar | vs l1 (paired exact McNemar, 108 trials) |
+|---|---|---|---|
+| **l1_mini** (deterministic chunked L1) | **34, 29, 31** | **PASS** | — |
+| dp_mini (DDPM-100) | 28, 31, 29 | miss (s0 by one scene) | p=0.31 — indistinguishable (9 vs 15 discordants) |
+| act_mini (CVAE+transformer) | 12, 14, 17 | miss | p≈0 — worse (3 vs 54 discordants) |
+
+**Headline finding (the B1 regime read):** with the goal rendered into
+pixels and a deterministic, observability-clean scripted teacher (zero
+demonstrator action-ambiguity by construction — the R0 A7 design), the
+parent's own unimodal head class under chunking + receding-horizon
+matches the diffusion head. Expressive heads compensate for
+DEMONSTRATOR ambiguity, not task difficulty; this corpus poses none.
+THESIS B1 is annotated (scoped to human/stochastic-demo settings), not
+rewritten. R2 re-poses the head question where multimodality is real
+(stage order/switching).
+
+- **dp_mini** is at-bar in all but the letter: min seed 28/36, one
+  scene short; its misses include a 3.8 u near-miss and stall/park
+  signatures. dp≈l1 statistically.
+- **act_mini** is a **scoped negative**: "our act-mini variant at the
+  named deltas" (chunk 16 vs 100 — D2; lr 1e-4/batch 64/d128 vs
+  1e-5/8/512 — D4), NOT "ACT fails." Pre-registered D3 fallback
+  (full-chunk open-loop deploy, ACT's own protocol) did not rescue:
+  11/20/16 vs 12/14/17 → execution exonerated, the trained policy
+  underperforms. Failure signature: systematic undershoot (pushes die
+  a few u short; d=3.4/3.6 just-outside-tol cases), worst on band C.
+  Same trunk as dp, so head/objective-specific.
+- **Eyes-pass** (all 324 heldout episodes sheeted; every failure of
+  bar-relevant runs + full l1_s0 read): l1 failures are color-binding
+  errors (wrong object into wrong marker), marker-poking, wrong-side
+  stalls, unrecovered overshoot — no freezing epidemic; successes
+  reproduce the teacher's full approach-descend-push-retreat shape.
+- Design §8 demo-scale read (N=50/100): ELIGIBLE (bar passed, spend
+  21% of cap) but deferred into R2's design, which needs its own
+  corpus sizing anyway. Head-regime read: done (the McNemar above).
+
+**Cost:** $5.30 (1×A100 us-east-1, 2 h 40 m incl. act fallback), vs
+cap $25. Wall-clock launch→teardown ≈ 2 h 45 m. GPU class A100 pinned
+for all reads. Artifacts: runs/r1 (local), truth tables in each run's
+heldout/index.json, sheets in runs/r1_sheets.
+
+**Web viewer** (instrument, research/2026-08-20_web_viewer_design.md):
+**https://toy-wm.vercel.app** — l1_s2 (median seed) exported to ONNX
+(torch↔ort parity 1.7e-06), scenes/rendering byte-exact TS ports,
+approximate tolerance-gated browser physics. Redeployed at each rung
+close with that rung's model.
+
 ## R0 — substrate + instruments — **CLOSED, GATE PASS** (2026-08-20)
 
 Design of record: research/2026-08-20_r0_design.md (amendments #1–#3).
