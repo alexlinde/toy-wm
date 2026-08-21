@@ -17,6 +17,9 @@ EXEC_HORIZON = 8   # T_a (diff D3)
 
 STAGE_NULL = 2       # embedding row for "no stage token" (pi0.7 form)
 STAGE_EMB_DIM = 16
+TASK_NULL = 3        # embedding row for "no task token" (R3)
+TASK_EMB_DIM = 16
+TASK_IDS = {"push_to_goal": 0, "push_push_v1": 1, "pick_place_v1": 2}
 
 
 @dataclass(frozen=True)
@@ -24,6 +27,7 @@ class ModelConfig:
     arm: str
     stage_token: bool
     stage_dropout: float
+    task_token: bool
     horizon: int
     act_dim: int
     num_kp: int
@@ -41,14 +45,14 @@ class ModelConfig:
 
 
 def config_for(arm: str, stage_token: bool, stage_dropout: float,
-               horizon: int) -> ModelConfig:
+               horizon: int, task_token: bool) -> ModelConfig:
     if arm not in ("dp", "act", "l1"):
         raise ValueError(f"unknown arm {arm!r}")
-    if stage_token and arm != "l1":
-        raise ValueError("stage_token is plumbed for the l1 carrier only "
-                         "(R2 design par.4 lever c)")
+    if stage_token and arm == "act":
+        raise ValueError("stage_token is not plumbed for the act arm")
     return ModelConfig(
         arm=arm, stage_token=stage_token, stage_dropout=stage_dropout,
+        task_token=task_token,
         horizon=horizon, act_dim=ACT_DIM, num_kp=32, cond_dim=128,
         dp_steps=100, dp_kernel=5, dp_time_dim=64,
         act_d_model=128, act_nhead=4, act_layers=2, act_ffn=256,
@@ -65,7 +69,10 @@ class PolicyModel(nn.Module):
         import torch
         self.stage_emb = nn.Embedding(3, STAGE_EMB_DIM) if cfg.stage_token \
             else None
-        head_cond = cfg.cond_dim + (STAGE_EMB_DIM if cfg.stage_token else 0)
+        self.task_emb = nn.Embedding(4, TASK_EMB_DIM) if cfg.task_token \
+            else None
+        head_cond = cfg.cond_dim + (STAGE_EMB_DIM if cfg.stage_token else 0) \
+            + (TASK_EMB_DIM if cfg.task_token else 0)
         if cfg.arm == "dp":
             self.head = DPHead(cfg.act_dim, cfg.horizon, head_cond,
                                cfg.dp_steps, cfg.dp_kernel, cfg.dp_time_dim)
@@ -77,9 +84,15 @@ class PolicyModel(nn.Module):
             self.head = L1Head(cfg.act_dim, cfg.horizon, head_cond,
                                cfg.l1_hidden)
 
-    def _cond(self, feats, stage, gen, train: bool):
+    def _cond(self, feats, stage, task, gen, train: bool):
         import torch
         cond = feats["cond"]
+        if self.cfg.task_token:
+            if task is None:
+                task = torch.full((cond.shape[0],), TASK_NULL,
+                                  dtype=torch.long, device=cond.device)
+            task = task.long().clamp(0, TASK_NULL)
+            cond = torch.cat([cond, self.task_emb(task)], dim=-1)
         if self.cfg.stage_token:
             if stage is None:
                 stage = torch.full((cond.shape[0],), STAGE_NULL,
@@ -95,7 +108,8 @@ class PolicyModel(nn.Module):
 
     def loss(self, batch: dict, gen) -> "torch.Tensor":
         feats = self.trunk(batch["obs_t"], batch["obs_tm1"], batch["proprio"])
-        cond = self._cond(feats, batch.get("stage"), gen, True)
+        cond = self._cond(feats, batch.get("stage"), batch.get("task"),
+                          gen, True)
         if self.cfg.arm == "dp":
             return self.head.loss(cond, batch["chunks"], batch["valid"], gen)
         if self.cfg.arm == "act":
@@ -103,9 +117,10 @@ class PolicyModel(nn.Module):
                                   batch["valid"], gen)
         return self.head.loss(cond, batch["chunks"], batch["valid"])
 
-    def sample_chunk(self, obs_t, obs_tm1, proprio, gen, stage) -> "torch.Tensor":
+    def sample_chunk(self, obs_t, obs_tm1, proprio, gen, stage,
+                     task) -> "torch.Tensor":
         feats = self.trunk(obs_t, obs_tm1, proprio)
-        cond = self._cond(feats, stage, gen, False)
+        cond = self._cond(feats, stage, task, gen, False)
         if self.cfg.arm == "dp":
             return self.head.sample(cond, gen)
         if self.cfg.arm == "act":
@@ -123,4 +138,6 @@ def config_from_dict(d: dict) -> ModelConfig:
     if "stage_token" not in d:
         d["stage_token"] = False
         d["stage_dropout"] = 0.0
+    if "task_token" not in d:
+        d["task_token"] = False
     return ModelConfig(**d)

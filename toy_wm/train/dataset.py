@@ -43,6 +43,7 @@ class ChunkDataset:
     chunks: torch.Tensor     # [S, H, 3] float32
     valid: torch.Tensor      # [S, H] bool
     stage: torch.Tensor      # [S] uint8 (255 = none; v1 episodes all-255)
+    task: torch.Tensor       # [S] uint8 family id (255 = none/NULL)
     n_samples: int
 
     def batch(self, idx: torch.Tensor) -> dict:
@@ -53,6 +54,7 @@ class ChunkDataset:
             "chunks": self.chunks[idx],
             "valid": self.valid[idx],
             "stage": self.stage[idx],
+            "task": self.task[idx],
         }
 
 
@@ -75,28 +77,43 @@ def _episode_samples(arrays: dict, horizon: int) -> tuple:
             valid, stage)
 
 
-def load_corpus(demos_dir: str, horizon: int, val_episodes: int,
+def load_corpus(demo_specs, horizon: int, val_episodes: int,
                 device: str) -> tuple:
-    """-> (train ChunkDataset, val ChunkDataset, report dict)."""
-    with open(os.path.join(demos_dir, "index.json")) as f:
-        index = json.load(f)
-    rows = index["episodes"]                          # collection order
-    kept, excluded = [], []
-    for r in rows:
-        (kept if r["success"] else excluded).append(r)
-    if len(kept) <= val_episodes:
-        raise ValueError("not enough successful episodes for the val split")
-    split = {"train": kept[: len(kept) - val_episodes],
-             "val": kept[len(kept) - val_episodes:]}
+    """demo_specs: list of (family_id, demos_dir) — a single-family corpus
+    is a 1-list. Val split = last `val_episodes` successful episodes PER
+    corpus (A8: composition printed by the trainer).
+    -> (train ChunkDataset, val ChunkDataset, report dict)."""
+    split = {"train": [], "val": []}
+    excluded_all = []
+    per_family = {}
+    for fam_id, demos_dir in demo_specs:
+        with open(os.path.join(demos_dir, "index.json")) as f:
+            index = json.load(f)
+        rows = index["episodes"]                      # collection order
+        kept, excluded = [], []
+        for r in rows:
+            rr = dict(r)
+            rr["_dir"] = demos_dir
+            rr["_fam"] = fam_id
+            (kept if r["success"] else excluded).append(rr)
+        if len(kept) <= val_episodes:
+            raise ValueError(f"{demos_dir}: not enough successes for val")
+        split["train"] += kept[: len(kept) - val_episodes]
+        split["val"] += kept[len(kept) - val_episodes:]
+        excluded_all += excluded
+        per_family[str(fam_id)] = {"dir": demos_dir, "total": len(rows),
+                                   "kept": len(kept),
+                                   "excluded": len(excluded)}
 
     def build(split_rows):
-        frames_l, ft_l, ftm1_l, prop_l, ch_l, va_l, st_l = \
-            [], [], [], [], [], [], []
+        frames_l, ft_l, ftm1_l, prop_l, ch_l, va_l, st_l, tk_l = \
+            [], [], [], [], [], [], [], []
         offset = 0
         for r in split_rows:
             arrays, meta = read_episode(
-                os.path.join(demos_dir, f"{r['episode_id']}.npz"))
+                os.path.join(r["_dir"], f"{r['episode_id']}.npz"))
             obs, ft, ftm1, prop, ch, va, st = _episode_samples(arrays, horizon)
+            tk_l.append(np.full(len(ft), r["_fam"], dtype=np.uint8))
             frames_l.append(obs)
             ft_l.append(ft + offset)
             ftm1_l.append(ftm1 + offset)
@@ -113,6 +130,7 @@ def load_corpus(demos_dir: str, horizon: int, val_episodes: int,
             chunks=torch.from_numpy(np.concatenate(ch_l)).to(device),
             valid=torch.from_numpy(np.concatenate(va_l)).to(device),
             stage=torch.from_numpy(np.concatenate(st_l)).to(device),
+            task=torch.from_numpy(np.concatenate(tk_l)).to(device),
             n_samples=int(sum(len(x) for x in ft_l)),
         )
 
@@ -123,11 +141,12 @@ def load_corpus(demos_dir: str, horizon: int, val_episodes: int,
         return dict(sorted(out.items()))
 
     report = {
-        "demos_dir": demos_dir,
-        "total_collected": len(rows),
-        "success_only_filter": {"kept": len(kept), "excluded": len(excluded),
-                                "excluded_ids": [r["episode_id"] for r in excluded]},
-        "val_split_rule": f"last {val_episodes} successful episodes by collection index",
+        "per_family": per_family,
+        "success_only_filter": {"excluded": len(excluded_all),
+                                "excluded_ids": [r["episode_id"]
+                                                 for r in excluded_all]},
+        "val_split_rule": f"last {val_episodes} successful episodes per "
+                          "corpus by collection index",
         "train_episodes": len(split["train"]),
         "val_episodes": len(split["val"]),
         "train_band_composition": comp(split["train"]),

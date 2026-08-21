@@ -73,18 +73,35 @@ def make_policy(name: str, seed_path: str, device: str):
         return PickPlaceTeacher(CONSTANTS)
     if name == "random_v1":
         return RandomPolicy(seed_path)
-    if name.startswith("ckpt:") or name.startswith("ckpt-oracle:"):
+    if name.startswith("ckpt"):
+        # forms: ckpt:PATH | ckpt-oracle:PATH | ckpt-tokK:PATH (K in
+        # 0,1,2,null — token-confusion diagnostic) | combinations
+        # e.g. ckpt-oracle-tok2:PATH. Default task id = the SCENE's family.
         if not device:
             raise ValueError("ckpt policies require an explicit --device")
+        from toy_wm.train.model import TASK_IDS, TASK_NULL
         from toy_wm.train.policy import CheckpointPolicy
-        mode = "oracle" if name.startswith("ckpt-oracle:") else "null"
-        path = name.split(":", 1)[1]
-        return CheckpointPolicy.from_file(path, device, seed_path, mode)
+        flags, path = name.split(":", 1)
+        mode = "oracle" if "-oracle" in flags else "null"
+        task_id = None
+        for part in flags.split("-"):
+            if part.startswith("tok"):
+                task_id = TASK_NULL if part == "toknull" else int(part[3:])
+        if task_id is None:
+            scene = _POLICY_SCENE.get("scene")
+            task_id = TASK_IDS.get(task_family_of(scene), TASK_NULL) \
+                if scene is not None else TASK_NULL
+        return CheckpointPolicy.from_file(path, device, seed_path, mode,
+                                          task_id)
     raise ValueError(f"unknown policy {name!r}")
+
+
+_POLICY_SCENE = {}
 
 
 def collect_scene(scene, policy_name: str, action_noise: float, out_dir: str,
                   record_obs: bool, device: str):
+    _POLICY_SCENE["scene"] = scene
     policy = make_policy(policy_name, scene.seed_path, device)
     res = rollout(scene, policy, CONSTANTS, action_noise, scene.seed_path,
                   record_obs)

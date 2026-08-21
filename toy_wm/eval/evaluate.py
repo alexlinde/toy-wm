@@ -17,9 +17,10 @@ def evaluate_suite(suite_path: str, policy_name: str, device: str) -> dict:
     from toy_wm.data.collect import make_policy
     suite = load_suite(suite_path)
     rows = []
-    from toy_wm.data.collect import any_scene_from_dict
+    from toy_wm.data.collect import _POLICY_SCENE, any_scene_from_dict
     for rec in suite["scenes"]:
         scene = any_scene_from_dict(rec["scene"])
+        _POLICY_SCENE["scene"] = scene
         policy = make_policy(policy_name, scene.seed_path, device)
         res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False)
         rows.append(scene_row(rec["scene"], rec["scene_hash"], res))

@@ -50,12 +50,14 @@ def eval_model_bundle(model: PolicyModel, ema, device: str, suite_path: str,
     eval_model.eval()
     suite = load_suite(suite_path)
     succ = 0
-    from toy_wm.data.collect import any_scene_from_dict
+    from toy_wm.data.collect import any_scene_from_dict, task_family_of
+    from toy_wm.train.model import TASK_IDS, TASK_NULL
     for rec in suite["scenes"]:
         scene = any_scene_from_dict(rec["scene"])
+        tid = TASK_IDS.get(task_family_of(scene), TASK_NULL)
         policy = CheckpointPolicy(eval_model, device,
                                   f"{tag}/{scene.seed_path}",
-                                  eval_model.cfg.horizon // 2, "null")
+                                  eval_model.cfg.horizon // 2, "null", tid)
         res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False)
         succ += int(res.success)
     return {"suite": suite["suite_name"], "successes": succ,
@@ -80,7 +82,8 @@ def val_loss(model: PolicyModel, val_ds, batch: int, device: str,
 def main():
     p = argparse.ArgumentParser(description="toy-wm R1 trainer")
     p.add_argument("--arm", required=True, choices=["dp", "act", "l1"])
-    p.add_argument("--demos", required=True)
+    p.add_argument("--demos", required=True,
+                   help="famId:dir[,famId:dir...] e.g. 0:runs/c_push,1:runs/c2")
     p.add_argument("--steps", type=int, required=True)
     p.add_argument("--batch", type=int, required=True)
     p.add_argument("--seed", type=int, required=True)
@@ -93,6 +96,8 @@ def main():
     p.add_argument("--stage-token", type=int, required=True,
                    help="1 = pi0.7-form stage token input (l1 only)")
     p.add_argument("--stage-dropout", type=float, required=True)
+    p.add_argument("--task-token", type=int, required=True,
+                   help="1 = task-token embedding (R3)")
     p.add_argument("--horizon", type=int, required=True,
                    help="T_p; deploy executes T_p/2 (chunk lever a)")
     a = p.parse_args()
@@ -103,13 +108,17 @@ def main():
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
 
-    train_ds, val_ds, report = load_corpus(a.demos, a.horizon,
+    demo_specs = []
+    for part in a.demos.split(","):
+        fam, d = part.split(":", 1)
+        demo_specs.append((int(fam), d))
+    train_ds, val_ds, report = load_corpus(demo_specs, a.horizon,
                                            a.val_episodes, a.device)
     print("VAL-SPLIT COMPOSITION (A8):", json.dumps(report, indent=1),
           flush=True)
 
     cfg = config_for(a.arm, bool(a.stage_token), a.stage_dropout,
-                     a.horizon)
+                     a.horizon, bool(a.task_token))
     model = PolicyModel(cfg).to(a.device)
     n_params = sum(p_.numel() for p_ in model.parameters())
     print(f"arm={a.arm} params={n_params/1e6:.2f}M train_samples="
