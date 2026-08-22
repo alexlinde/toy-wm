@@ -1,6 +1,20 @@
 # RESULTS — headline numbers per rung
 (created at R0 close, 2026-08-20, per SPEC §6)
 
+## R5 — the step-up memo — **CLOSED: THE LADDER IS COMPLETE**
+   (2026-08-22)
+
+research/2026-08-22_r5_stepup_memo.md — the written recipe (trunk
+with attribute-reconstruction aux as the non-negotiable ingredient;
+head by demonstrator-ambiguity regime; goal-in-pixels with a
+success-template cue; 10² pure-teacher demos; the instrument pair as
+standing method), the seven measured boundaries, the frontier map as
+this ladder reads it, and the pre-registered w2 step-up design
+(S1 probes → S2 minimal flat retry with a ≥60%-where-G2-measured-0
+bar → S3 compressed ladder). Program: ~$72 of $150–200; 2 falsifiers
+fired, 1 resolved positive; every negative priced. R5 closes the
+project per SPEC §2.
+
 ## R4.5 — the binding ladder — **CLOSED: B10 SUPPORTED (revised form)
    — supervised binding transforms variable binding (p≈0, +45 median
    scenes, clears R4's floor); availability alone is NULL; mechanism
