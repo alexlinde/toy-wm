@@ -41,8 +41,12 @@ export const C = {
   tMaxTwoStage: 300,
   gravity: 120.0,
   dt: 1.0 / 120.0,
-  substeps: 12,
+  substeps: 8,
   latchGap: 0.5,
+  pedHalfW: 6.0,
+  pedHeight: 6.0,
+  ballMass: 1.0,
+  blockMass: 1.4,
 };
 
 export interface ObjectSpec {

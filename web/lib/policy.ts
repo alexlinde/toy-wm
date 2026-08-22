@@ -32,12 +32,17 @@ interface ManifestModel {
   heldout: string;
   ckpt: string;
   schedule?: DPSchedule;
+  task_input?: boolean;
 }
 
 export interface Manifest {
   code_git_sha: string;
   models: Record<string, ManifestModel>;
+  tasks?: Record<string, string[]>;
+  task_ids?: Record<string, number>;
 }
+
+export const TASK_NULL = 3;
 
 function gauss(rng: SceneRandom): number {
   const u1 = rng.uniform01();
@@ -52,6 +57,8 @@ export class PolicyRunner {
   private buffer: number[][] = [];
   private prevFrame: Uint8Array | null = null;
   private noise = new SceneRandom(BigInt(12345));
+  /** united-model task token (0=push, 1=push_push, 2=pick, 3=NULL). */
+  taskId = 0;
 
   async loadManifest(baseUrl: string): Promise<Manifest> {
     ort.env.wasm.wasmPaths = "/ort/";
@@ -99,11 +106,16 @@ export class PolicyRunner {
       for (let i = 0; i < u8.length; i++) out[i] = u8[i];
       return out;
     };
-    return {
+    const feeds: Record<string, ort.Tensor> = {
       obs_t: new ort.Tensor("float32", f32(frame), [1, 64, 64, 3]),
       obs_tm1: new ort.Tensor("float32", f32(prev), [1, 64, 64, 3]),
       proprio: new ort.Tensor("float32", proprio, [1, 4]),
     };
+    if (this.manifest?.models[this.arm]?.task_input) {
+      feeds.task = new ort.Tensor(
+        "int64", BigInt64Array.from([BigInt(this.taskId)]), [1]);
+    }
+    return feeds;
   }
 
   /** dp sampling. Full mode = DDPM-100 ancestral (heads/dp.py sample(),

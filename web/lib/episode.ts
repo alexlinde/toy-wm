@@ -1,13 +1,15 @@
 /**
- * Closed-loop episode driver: TS physics + TS raster + ONNX policy,
- * mirroring the Python rollout loop (obs BEFORE step; success-hold
- * terminator; T <= tMax).
+ * Closed-loop episode driver on the BIT-EXACT engine (world v2):
+ * TS engine twin + TS raster + ONNX policy, mirroring the Python
+ * rollout loop (obs BEFORE step; success-hold terminator; T <= tMax).
+ * Physics is bit-identical to the lab; policy rollouts can diverge at
+ * NN-inference float level (ORT-wasm vs torch, ~1e-6/call).
  */
 
+import { Engine } from "./engine";
 import { PolicyRunner } from "./policy";
-import { C } from "./scenes";
-import { AnyScene, goalsOf } from "./scenes2";
-import { SuccessTracker, WorldState, initWorld, proprio, step } from "./physics";
+import { C, objectHalfWidth, restZ } from "./scenes";
+import { AnyScene, goalsOf, pedXOf } from "./scenes2";
 import { DrawObject, downsampleToObs, drawScene256, markersFor } from "./raster";
 
 export interface EpisodeStatus {
@@ -17,44 +19,105 @@ export interface EpisodeStatus {
   success: boolean;
 }
 
+/** The one success predicate (eval/truth.py mirror): every goal at
+ * tolerance AND settled — plus, for the pedestal goal, resting ON the
+ * pedestal (min-z) — held holdSteps consecutive control steps. */
+export class SuccessTracker {
+  private hold = 0;
+  private goals: [number, number][];
+  private minZ: number | null;
+
+  constructor(scene: AnyScene) {
+    this.goals = goalsOf(scene);
+    const pedX = pedXOf(scene);
+    if (pedX !== null) {
+      const t = scene.objects[this.goals[0][0]];
+      this.minZ = C.groundZ + C.pedHeight + objectHalfWidth(t.shape) - 0.5;
+    } else {
+      this.minZ = null;
+    }
+  }
+
+  update(eng: Engine): boolean {
+    let allOk = true;
+    for (const [ti, gx] of this.goals) {
+      const b = eng.bodies[ti];
+      const speed = Math.hypot(b.vx, b.vz);
+      let ok = Math.abs(b.x - gx) <= C.tolSuccess && speed <= C.vSettle;
+      if (this.minZ !== null) ok = ok && b.z >= this.minZ;
+      allOk = allOk && ok;
+    }
+    if (allOk) this.hold += 1; else this.hold = 0;
+    return this.hold >= C.holdSteps;
+  }
+
+  dist(eng: Engine): number {
+    let d = 0;
+    for (const [ti, gx] of this.goals) {
+      d = Math.max(d, Math.abs(eng.bodies[ti].x - gx));
+    }
+    return d;
+  }
+}
+
 export class Episode {
-  world: WorldState;
+  engine: Engine;
   tracker: SuccessTracker;
   status: EpisodeStatus;
   private scene: AnyScene;
   private tMax: number;
+  private gripPrev = false;
+  private t = 0;
 
   constructor(scene: AnyScene) {
     this.scene = scene;
-    this.world = initWorld(scene);
+    this.engine = new Engine(
+      scene.objects.map((o) => [
+        o.shape, objectHalfWidth(o.shape),
+        o.shape === "ball" ? C.ballMass : C.blockMass,
+        o.x0, restZ(o.shape),
+      ] as [string, number, number, number, number]),
+      scene.effX0, scene.effZ0, pedXOf(scene));
     this.tracker = new SuccessTracker(scene);
     this.tMax = goalsOf(scene).length > 1 ? C.tMaxTwoStage : C.tMax;
-    this.status = { t: 0, dist: this.tracker.dist(this.world), done: false,
+    this.status = { t: 0, dist: this.tracker.dist(this.engine), done: false,
                     success: false };
   }
 
   drawObjects(): DrawObject[] {
-    return this.world.objects.map((o) => ({
-      shape: o.shape, colorIdx: o.colorIdx, x: o.x, z: o.z, angle: o.angle,
+    return this.engine.bodies.map((b, i) => ({
+      shape: b.shape, colorIdx: this.scene.objects[i].colorIdx,
+      x: b.x, z: b.z, angle: 0,
     }));
   }
 
   render256(): Uint8Array {
-    return drawScene256(this.world.effX, this.world.effZ,
-      this.world.gripPrev > 0.5, this.drawObjects(), markersFor(this.scene));
+    return drawScene256(this.engine.effX, this.engine.effZ, this.gripPrev,
+      this.drawObjects(), markersFor(this.scene), pedXOf(this.scene));
+  }
+
+  proprio(): Float32Array {
+    return new Float32Array([
+      this.engine.effX, this.engine.effZ, this.gripPrev ? 1 : 0,
+      this.engine.latchedIdx !== null ? 1 : 0,
+    ]);
   }
 
   async tick(policy: PolicyRunner): Promise<EpisodeStatus> {
     if (this.status.done) return this.status;
     const obs = downsampleToObs(this.render256());
-    const action = await policy.act(obs, proprio(this.world));
-    step(this.world, action);
-    const success = this.tracker.update(this.world);
-    const t = this.world.t;
+    const action = await policy.act(obs, this.proprio());
+    const clip = (v: number) => Math.max(-1, Math.min(1, v));
+    const grip = action[2] > 0.5;
+    this.engine.controlStep(clip(action[0]) * C.maxStep,
+                            clip(action[1]) * C.maxStep, grip);
+    this.gripPrev = grip;
+    this.t += 1;
+    const success = this.tracker.update(this.engine);
     this.status = {
-      t,
-      dist: this.tracker.dist(this.world),
-      done: success || t >= this.tMax,
+      t: this.t,
+      dist: this.tracker.dist(this.engine),
+      done: success || this.t >= this.tMax,
       success,
     };
     return this.status;

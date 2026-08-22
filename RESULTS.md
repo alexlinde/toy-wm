@@ -81,6 +81,12 @@ delegation mechanism note (redundant channels capture control).
 as two concurrent chains — see RUNBOOK). Cap $50 (raised from $40
 mid-flight, amendment #2). Program spend to date ≈ $35.
 
+**Web:** https://toy-wm.vercel.app rebuilt for v2 — v1/R2 models
+deleted (user directive); bit-exact TS engine replaces the approximate
+browser physics; united dp (seed 1, median) + l1 (seed 2, median)
+selectable across all three families; a token-override control
+reproduces the delegation finding live in the browser.
+
 ## R2 — the sequencing rung — **CLOSED: bar missed, decisive ingredient
    read** (2026-08-21)
 

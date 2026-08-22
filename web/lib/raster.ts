@@ -5,7 +5,7 @@
  * Golden fixtures: web/fixtures/frames.json (byte-exact t=0 obs).
  */
 
-import { C, Shape, restZ } from "./scenes";
+import { C, Shape, objectHalfWidth, restZ } from "./scenes";
 
 export const SCALE = 4;
 export const HI = 64 * SCALE;
@@ -138,7 +138,7 @@ function paintBoxOutline(
 /** Render one frame at 256x256 RGB (Uint8Array length HI*HI*3). */
 export function drawScene256(
   effectorX: number, effectorZ: number, gripClosed: boolean,
-  objects: DrawObject[], markers: Marker[],
+  objects: DrawObject[], markers: Marker[], pedX: number | null,
 ): Uint8Array {
   const img = new Uint8Array(HI * HI * 3);
   // background
@@ -146,12 +146,14 @@ export function drawScene256(
     const o = i * 3;
     img[o] = COLOR_BG[0]; img[o + 1] = COLOR_BG[1]; img[o + 2] = COLOR_BG[2];
   }
-  // ground (Z <= groundZ) and walls (X <= lo | X >= hi)
+  // ground (Z <= groundZ), walls (X <= lo | X >= hi), pedestal (v2)
   for (let row = 0; row < HI; row++) {
     const z = worldZ(row);
     for (let col = 0; col < HI; col++) {
       const x = worldX(col);
-      if (z <= C.groundZ || x <= C.wallXLo || x >= C.wallXHi) {
+      const ped = pedX !== null && z <= C.groundZ + C.pedHeight &&
+        Math.abs(x - pedX) <= C.pedHalfW;
+      if (z <= C.groundZ || x <= C.wallXLo || x >= C.wallXHi || ped) {
         const o = (row * HI + col) * 3;
         img[o] = COLOR_GROUND[0]; img[o + 1] = COLOR_GROUND[1];
         img[o + 2] = COLOR_GROUND[2];
@@ -212,11 +214,17 @@ export function markersFor(scene: {
   goals?: [number, number][];
   targetIdx?: number;
   goalX?: number;
+  pedX?: number;
 }): Marker[] {
   const goals: [number, number][] = scene.goals ??
     [[scene.targetIdx as number, scene.goalX as number]];
   return goals.map(([ti, gx]) => {
     const t = scene.objects[ti];
-    return { shape: t.shape, colorIdx: t.colorIdx, x: gx, z: restZ(t.shape) };
+    // pedestal goal: marker floats at the placed object's rest height
+    // (world.py render256 contract)
+    const z = scene.pedX !== undefined && gx === scene.pedX
+      ? C.groundZ + C.pedHeight + objectHalfWidth(t.shape)
+      : restZ(t.shape);
+    return { shape: t.shape, colorIdx: t.colorIdx, x: gx, z };
   });
 }

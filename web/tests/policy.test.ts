@@ -12,30 +12,28 @@ const f32 = (u: Uint8Array) => {
 };
 
 function obsFeeds(row: { obs_t_b64: string; obs_tm1_b64: string;
-                         proprio: number[] }) {
+                         proprio: number[]; task: number }) {
   return {
     obs_t: new ort.Tensor("float32", f32(u8(row.obs_t_b64)), [1, 64, 64, 3]),
     obs_tm1: new ort.Tensor("float32", f32(u8(row.obs_tm1_b64)),
                             [1, 64, 64, 3]),
     proprio: new ort.Tensor("float32", Float32Array.from(row.proprio), [1, 4]),
+    task: new ort.Tensor("int64", BigInt64Array.from([BigInt(row.task)]), [1]),
   };
 }
 
 describe("ONNX parity per arm (onnxruntime-node vs export goldens)", () => {
-  for (const arm of ["l1", "act"]) {
-    it(`${arm}: chunk outputs within 1e-3`, async () => {
-      const sess = await ort.InferenceSession.create(
-        `public/model/${arm}.onnx`);
-      for (const row of fx[arm]) {
-        const out = await sess.run(obsFeeds(row));
-        const chunk = out["chunk"].data as Float32Array;
-        const golden = (row.chunk as number[][]).flat();
-        for (let i = 0; i < golden.length; i++) {
-          expect(Math.abs(chunk[i] - golden[i])).toBeLessThan(1e-3);
-        }
+  it("l1: chunk outputs within 1e-3", async () => {
+    const sess = await ort.InferenceSession.create("public/model/l1.onnx");
+    for (const row of fx.l1) {
+      const out = await sess.run(obsFeeds(row));
+      const chunk = out["chunk"].data as Float32Array;
+      const golden = (row.chunk as number[][]).flat();
+      for (let i = 0; i < golden.length; i++) {
+        expect(Math.abs(chunk[i] - golden[i])).toBeLessThan(1e-3);
       }
-    });
-  }
+    }
+  });
 
   it("dp: cond + eps within 1e-3", async () => {
     const sc = await ort.InferenceSession.create("public/model/dp_cond.onnx");
@@ -44,6 +42,7 @@ describe("ONNX parity per arm (onnxruntime-node vs export goldens)", () => {
       const condOut = await sc.run(obsFeeds(row));
       const cond = condOut["cond"].data as Float32Array;
       const goldenCond = row.cond as number[];
+      expect(cond.length).toBe(goldenCond.length);
       for (let i = 0; i < goldenCond.length; i++) {
         expect(Math.abs(cond[i] - goldenCond[i])).toBeLessThan(1e-3);
       }
@@ -54,7 +53,7 @@ describe("ONNX parity per arm (onnxruntime-node vs export goldens)", () => {
         x: new ort.Tensor("float32", x, [1, 3, 16]),
         t: new ort.Tensor("int64", BigInt64Array.from([BigInt(row.k)]), [1]),
         cond: new ort.Tensor("float32", Float32Array.from(goldenCond),
-                             [1, 128]),
+                             [1, goldenCond.length]),
       }))["eps"].data as Float32Array;
       const goldenEps = (row.eps as number[][]).flat();
       for (let i = 0; i < goldenEps.length; i++) {

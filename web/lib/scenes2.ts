@@ -30,11 +30,16 @@ export interface Scene2Spec {
   effZ0: number;
 }
 
-export type AnyScene = Scene2Spec | import("./scenes").SceneSpec;
+export type AnyScene = Scene2Spec | import("./scenes").SceneSpec |
+  import("./scenes3").Scene3Spec;
 
 export function goalsOf(scene: AnyScene): [number, number][] {
   if ("goals" in scene) return scene.goals;
   return [[scene.targetIdx, scene.goalX]];
+}
+
+export function pedXOf(scene: AnyScene): number | null {
+  return "pedX" in scene ? scene.pedX : null;
 }
 
 export async function generateScene2(
