@@ -17,7 +17,6 @@ import sys
 from toy_wm.data.rollout import rollout
 from toy_wm.data.schema import SCHEMA_VERSION, write_episode
 from toy_wm.eval.truth import aggregate, scene_row
-from toy_wm.teachers.base import RandomPolicy
 from toy_wm.teachers.push import PushTeacher
 from toy_wm.teachers.push2 import Push2Teacher
 from toy_wm.util import dep_versions, git_sha
@@ -121,8 +120,6 @@ def make_policy(name: str, seed_path: str, device: str):
                       if i != scene.target_idx)
         return PickPlaceTeacher(CONSTANTS, CONSTANTS.ground_z) if blocked \
             else PushTeacher(CONSTANTS)
-    if name == "random_v1":
-        return RandomPolicy(seed_path)
     if name.startswith("ckpt"):
         # forms: ckpt:PATH | ckpt-oracle:PATH | ckpt-tokK:PATH (K in
         # 0,1,2,null — R3 token-confusion diagnostic) | ckpt-instrK:PATH

@@ -175,7 +175,7 @@ def load_corpus(demo_specs, horizon: int, val_episodes: int,
             gl_l.append(np.full(len(ft), goal, dtype=np.uint8))
             sep_l.append(np.full(len(ft), e, dtype=np.int64))
             aux = np.zeros(8, dtype=np.float32)
-            sc = meta.get("scene", {})
+            sc = meta["scene"]   # fail loudly: every episode carries its scene
             if "objects" in sc and "obj_slot" in sc and "goals" not in sc:
                 # F4 bound instruction (Task4Spec dict): the commanded
                 # slot's goal from its goal_slot; other slot goal-less

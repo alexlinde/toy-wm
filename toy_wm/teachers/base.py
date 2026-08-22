@@ -39,21 +39,3 @@ class PixelPolicy(Policy):
 
     def act(self, s: ObservableState) -> tuple:
         raise RuntimeError("PixelPolicy must be called via act_pixels")
-
-
-class RandomPolicy(Policy):
-    """random_v1 — physics-stress arm for the video protocol. Stateful rng
-    is fine here; the purity rule is for teachers. Uses the in-repo PCG32
-    (non-contract float helper) so the whole project has one generator."""
-
-    def __init__(self, seed_path: str):
-        from toy_wm.world.rng import rng_for
-        self.rng = rng_for("policy/random_v1/" + seed_path)
-
-    def act(self, s: ObservableState) -> tuple:
-        a = np.array([
-            2.0 * self.rng.uniform01() - 1.0,
-            2.0 * self.rng.uniform01() - 1.0,
-            1.0 if self.rng.randbelow(100) < 15 else 0.0,
-        ], dtype=np.float32)
-        return a, PHASE_NONE
