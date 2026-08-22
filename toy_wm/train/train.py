@@ -117,6 +117,9 @@ def main():
                    help="T_p; deploy executes T_p/2 (chunk lever a)")
     p.add_argument("--tape-lib", default="",
                    help="tape-library demos dir (required for channel=tape)")
+    p.add_argument("--trunk", default="ssm",
+                   choices=["ssm", "ssm_feat", "ssm_aux"],
+                   help="R4.5 trunk variant (design §3)")
     a = p.parse_args()
     if a.channel == "tape" and not a.tape_lib:
         p.error("--tape-lib is required for --channel tape")
@@ -138,7 +141,7 @@ def main():
 
     cfg = config_for(a.arm, bool(a.stage_token), a.stage_dropout,
                      a.horizon, bool(a.task_token), a.channel,
-                     a.channel_dropout)
+                     a.channel_dropout, a.trunk)
     model = PolicyModel(cfg).to(a.device)
     n_params = sum(p_.numel() for p_ in model.parameters())
     print(f"arm={a.arm} params={n_params/1e6:.2f}M train_samples="

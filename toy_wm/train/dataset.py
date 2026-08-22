@@ -48,6 +48,9 @@ class ChunkDataset:
     instr: torch.Tensor      # [S] uint8 flat instruction id 0-5
     obj_slot: torch.Tensor   # [S] uint8 0-1
     goal_slot: torch.Tensor  # [S] uint8 0-2
+    aux: torch.Tensor        # [S, 8] float32 per-slot (present, x0n,
+    # goaln, shape) — ssm_aux reconstruction targets (R4.5); zeros when
+    # the scene carries no slot/goal structure
     # tape sampling metadata (CPU tensors; built for F4 corpora)
     sample_ep: torch.Tensor  # [S] long: episode index per sample
     ep_frame_off: torch.Tensor   # [E] long: first frame of episode
@@ -68,6 +71,7 @@ class ChunkDataset:
             "instr": self.instr[idx],
             "obj_slot": self.obj_slot[idx],
             "goal_slot": self.goal_slot[idx],
+            "aux": self.aux[idx],
         }
 
     def batch_with_tapes(self, idx: torch.Tensor, gen: torch.Generator,
@@ -148,7 +152,7 @@ def load_corpus(demo_specs, horizon: int, val_episodes: int,
     def build(split_rows):
         frames_l, ft_l, ftm1_l, prop_l, ch_l, va_l, st_l, tk_l = \
             [], [], [], [], [], [], [], []
-        in_l, ob_l, gl_l, sep_l = [], [], [], []
+        in_l, ob_l, gl_l, sep_l, aux_l = [], [], [], [], []
         ep_foff, ep_soff, ep_T, ep_instr = [], [], [], []
         offset = 0
         s_offset = 0
@@ -170,6 +174,29 @@ def load_corpus(demo_specs, horizon: int, val_episodes: int,
             ob_l.append(np.full(len(ft), obj, dtype=np.uint8))
             gl_l.append(np.full(len(ft), goal, dtype=np.uint8))
             sep_l.append(np.full(len(ft), e, dtype=np.int64))
+            aux = np.zeros(8, dtype=np.float32)
+            sc = meta.get("scene", {})
+            if "objects" in sc and "obj_slot" in sc and "goals" not in sc:
+                # F4 bound instruction (Task4Spec dict): the commanded
+                # slot's goal from its goal_slot; other slot goal-less
+                gx = {"tile_a": sc.get("tile_xa"),
+                      "tile_b": sc.get("tile_xb"),
+                      "ped": sc.get("ped_x")}[sc["goal_slot"]]
+                sc = dict(sc)
+                sc["goals"] = [[sc["obj_slot"], gx]]
+            if "objects" in sc and "goals" in sc:
+                goals = {g[0]: g[1] for g in sc["goals"]} \
+                    if isinstance(sc["goals"][0], list) else {}
+                for slot, ospec in enumerate(sc["objects"][:2]):
+                    base_i = slot * 4
+                    aux[base_i] = 1.0
+                    aux[base_i + 1] = ospec["x0"] / 32.0 - 1.0
+                    gx = goals.get(slot)
+                    aux[base_i + 2] = (gx / 32.0 - 1.0) if gx is not None \
+                        else 0.0
+                    aux[base_i + 3] = 1.0 if ospec["shape"] == "block" \
+                        else 0.0
+            aux_l.append(np.tile(aux, (len(ft), 1)))
             ep_foff.append(offset)
             ep_soff.append(s_offset)
             ep_T.append(len(ft))
@@ -195,6 +222,7 @@ def load_corpus(demo_specs, horizon: int, val_episodes: int,
             instr=torch.from_numpy(np.concatenate(in_l)).to(device),
             obj_slot=torch.from_numpy(np.concatenate(ob_l)).to(device),
             goal_slot=torch.from_numpy(np.concatenate(gl_l)).to(device),
+            aux=torch.from_numpy(np.concatenate(aux_l)).to(device),
             sample_ep=torch.from_numpy(np.concatenate(sep_l)),
             ep_frame_off=torch.tensor(ep_foff, dtype=torch.long),
             ep_sample_off=torch.tensor(ep_soff, dtype=torch.long),

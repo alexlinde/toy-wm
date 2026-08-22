@@ -96,7 +96,15 @@ class PushTeacher(Policy):
         sgn_pre = 1.0 if err > 0 else -1.0
         in_contact = abs(x_e - (x_o - sgn_pre * (w_o + c.effector_radius))) \
             < 1.5 and abs(z_e - (c.ground_z + w_o)) < 1.5
-        stalled_ok = adv <= c.tol_success and in_contact \
+        # Narrowed to the TRUE train-jam (R4.5 §2b(b)): another body in
+        # contact ahead of the target on the goal side — the spring-back
+        # case where pressing on breaks settle-hold. A free near-miss
+        # gets RE-ENGAGED instead (the demonstrated go-back-and-nudge).
+        train_jam = any(
+            (o.x - x_o) * sgn_pre > 0.0
+            and abs(o.x - x_o) < w_o + o.size + 1.0
+            for o in s.objects if o.color_idx != target.color_idx)
+        stalled_ok = adv <= c.tol_success and in_contact and train_jam \
             and s.prev is not None and v_now * sgn_pre < 0.05
 
         # RETREAT: object at the goal (or jammed inside tolerance) —

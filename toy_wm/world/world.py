@@ -165,9 +165,15 @@ class World:
             objects.append({"shape": spec.shape, "color_idx": spec.color_idx,
                             "x": b.x, "z": b.z, "angle": 0.0})
         tiles = None
-        if getattr(self.scene, "tile_xa", None) is not None:
-            tiles = [(self.scene.tile_xa, self.c.tile_color_a),
-                     (self.scene.tile_xb, self.c.tile_color_b)]
+        if hasattr(self.scene, "tile_xa"):
+            tiles = [(tx, col) for tx, col in
+                     ((getattr(self.scene, "tile_xa", None),
+                       self.c.tile_color_a),
+                      (getattr(self.scene, "tile_xb", None),
+                       self.c.tile_color_b))
+                     if tx is not None]
+            if not tiles:
+                tiles = None
         return draw_scene_256(self.c, (self.engine.eff_x, self.engine.eff_z),
                               self.grip_cmd_prev > 0.5, objects, markers,
                               ped_x, tiles)

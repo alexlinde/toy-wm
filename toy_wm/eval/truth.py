@@ -107,6 +107,8 @@ def make_tracker(c: PhysicsConstants, scene):
     # a pedestal, so dispatch must follow the INSTRUCTION, not the scene.
     kind = getattr(scene, "goal_kind", None)
     if kind == "tile":
+        if len(goals) > 1:
+            return ConjunctiveTracker(c, goals)
         return SuccessTracker(c, goals[0][0], goals[0][1])
     if kind == "ped":
         tidx = goals[0][0]

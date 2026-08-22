@@ -30,6 +30,7 @@ GOAL_NULL = 3        # comp goal slot: 3 + NULL
 CHANNEL_EMB_DIM = 16
 TAPE_DIM = 32
 TAPE_K = 8           # (obs, action) pairs per tape
+AUX_W = 0.1          # ssm_aux reconstruction weight (R4.5 §3, pinned)
 
 
 @dataclass(frozen=True)
@@ -40,6 +41,7 @@ class ModelConfig:
     task_token: bool
     channel: str
     channel_dropout: float
+    trunk: str
     horizon: int
     act_dim: int
     num_kp: int
@@ -58,7 +60,7 @@ class ModelConfig:
 
 def config_for(arm: str, stage_token: bool, stage_dropout: float,
                horizon: int, task_token: bool, channel: str,
-               channel_dropout: float) -> ModelConfig:
+               channel_dropout: float, trunk: str) -> ModelConfig:
     if arm not in ("dp", "act", "l1"):
         raise ValueError(f"unknown arm {arm!r}")
     if stage_token and arm == "act":
@@ -67,10 +69,12 @@ def config_for(arm: str, stage_token: bool, stage_dropout: float,
         raise ValueError(f"unknown channel {channel!r}")
     if channel != "none" and (arm == "act" or task_token):
         raise ValueError("R4 channels require arm in (dp, l1), no task token")
+    if trunk not in ("ssm", "ssm_feat", "ssm_aux"):
+        raise ValueError(f"unknown trunk {trunk!r}")
     return ModelConfig(
         arm=arm, stage_token=stage_token, stage_dropout=stage_dropout,
         task_token=task_token, channel=channel,
-        channel_dropout=channel_dropout,
+        channel_dropout=channel_dropout, trunk=trunk,
         horizon=horizon, act_dim=ACT_DIM, num_kp=32, cond_dim=128,
         dp_steps=100, dp_kernel=5, dp_time_dim=64,
         act_d_model=128, act_nhead=4, act_layers=2, act_ffn=256,
@@ -83,7 +87,15 @@ class PolicyModel(nn.Module):
     def __init__(self, cfg: ModelConfig):
         super().__init__()
         self.cfg = cfg
-        self.trunk = Trunk(num_kp=cfg.num_kp, cond_dim=cfg.cond_dim)
+        self.trunk = Trunk(num_kp=cfg.num_kp, cond_dim=cfg.cond_dim,
+                           variant="ssm_feat" if cfg.trunk == "ssm_feat"
+                           else "ssm")
+        # ssm_aux (R4.5 B10 candidate b): attribute-reconstruction head
+        # on the cond vector, trained jointly (weight AUX_W), discarded
+        # at deploy. Targets per slot: present, x0, goal_x, shape.
+        self.aux_head = nn.Sequential(
+            nn.Linear(cfg.cond_dim, 64), nn.ReLU(), nn.Linear(64, 8)) \
+            if cfg.trunk == "ssm_aux" else None
         import torch
         self.stage_emb = nn.Embedding(3, STAGE_EMB_DIM) if cfg.stage_token \
             else None
@@ -203,15 +215,28 @@ class PolicyModel(nn.Module):
         return {"tape_obs": batch["tape_obs"], "tape_act": batch["tape_act"]}
 
     def loss(self, batch: dict, gen) -> "torch.Tensor":
+        import torch
         feats = self.trunk(batch["obs_t"], batch["obs_tm1"], batch["proprio"])
         cond = self._cond(feats, batch.get("stage"), batch.get("task"),
                           self._chan_from_batch(batch), gen, True)
         if self.cfg.arm == "dp":
-            return self.head.loss(cond, batch["chunks"], batch["valid"], gen)
-        if self.cfg.arm == "act":
-            return self.head.loss(feats, batch["proprio"], batch["chunks"],
+            main = self.head.loss(cond, batch["chunks"], batch["valid"], gen)
+        elif self.cfg.arm == "act":
+            main = self.head.loss(feats, batch["proprio"], batch["chunks"],
                                   batch["valid"], gen)
-        return self.head.loss(cond, batch["chunks"], batch["valid"])
+        else:
+            main = self.head.loss(cond, batch["chunks"], batch["valid"])
+        if self.aux_head is not None and "aux" in batch:
+            tgt = batch["aux"]                       # [B, 8]
+            pred = self.aux_head(feats["cond"])
+            present = tgt[:, 0::4]                   # [B, 2]
+            l1 = ((pred[:, 1::4] - tgt[:, 1::4]).abs()
+                  + (pred[:, 2::4] - tgt[:, 2::4]).abs()) * present
+            bce = torch.nn.functional.binary_cross_entropy_with_logits(
+                pred[:, 3::4], tgt[:, 3::4], reduction="none") * present
+            denom = present.sum().clamp(min=1.0)
+            main = main + AUX_W * ((l1.sum() + bce.sum()) / denom)
+        return main
 
     def sample_chunk(self, obs_t, obs_tm1, proprio, gen, stage, task,
                      chan) -> "torch.Tensor":
@@ -239,4 +264,6 @@ def config_from_dict(d: dict) -> ModelConfig:
     if "channel" not in d:
         d["channel"] = "none"
         d["channel_dropout"] = 0.0
+    if "trunk" not in d:
+        d["trunk"] = "ssm"
     return ModelConfig(**d)
