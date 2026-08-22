@@ -139,6 +139,7 @@ function paintBoxOutline(
 export function drawScene256(
   effectorX: number, effectorZ: number, gripClosed: boolean,
   objects: DrawObject[], markers: Marker[], pedX: number | null,
+  tiles: [number, readonly number[]][] | null,
 ): Uint8Array {
   const img = new Uint8Array(HI * HI * 3);
   // background
@@ -157,6 +158,15 @@ export function drawScene256(
         const o = (row * HI + col) * 3;
         img[o] = COLOR_GROUND[0]; img[o + 1] = COLOR_GROUND[1];
         img[o + 2] = COLOR_GROUND[2];
+      }
+      // tiles: colored ground columns (world v3; raster.py contract)
+      if (tiles !== null && z <= C.groundZ) {
+        for (const [tx, tcol] of tiles) {
+          if (Math.abs(x - tx) <= C.tileHalfW) {
+            const o = (row * HI + col) * 3;
+            img[o] = tcol[0]; img[o + 1] = tcol[1]; img[o + 2] = tcol[2];
+          }
+        }
       }
     }
   }

@@ -14,16 +14,23 @@ import { Manifest, PolicyRunner, TASK_NULL } from "../lib/policy";
 import { BANDS, generateScene } from "../lib/scenes";
 import { AnyScene, BANDS2, generateScene2 } from "../lib/scenes2";
 import { BANDS3, generateScene3 } from "../lib/scenes3";
+import { GOALS4, Goal4, bindInstruction, generateScene4 } from "../lib/scenes4";
 import { HI } from "../lib/raster";
 
-type Task = "push" | "push_push" | "pick_place";
+type Task = "push" | "push_push" | "pick_place" | "commanded_marker";
+
+const CELLS4 = ["o0_tile_a", "o0_tile_b", "o0_ped",
+                "o1_tile_a", "o1_tile_b", "o1_ped"];
 
 const ARM_BLURB: Record<string, string> = {
   dp: "united Diffusion Policy (one model, all 3 tasks) — DDIM-10 by default; untick fast for lab-faithful DDPM-100 (slow on phones)",
   l1: "united deterministic L1 head — matches dp at multi-task (R3), 3× cheaper to train",
+  marker_ssm: "R4-form trunk (64% — position-only keypoints): watch it deliver the WRONG object with the marker in plain sight",
+  marker_aux: "binding-SUPERVISED trunk (87%, R4.5): same data, +0.01M params of train-time scene-report — the wrong-object class is gone",
 };
 const TASK_META: Record<Task, {
-  label: string; bands: Record<string, [number, number]>; goal: string;
+  label: string; bands: Record<string, [number, number]> | string[];
+  goal: string;
 }> = {
   push: { label: "F1 push", bands: BANDS,
           goal: "push the object into its hollow marker" },
@@ -31,6 +38,10 @@ const TASK_META: Record<Task, {
                goal: "push BOTH objects into their markers (either order)" },
   pick_place: { label: "F3 pick-place", bands: BANDS3,
                 goal: "grip, carry and place the object ON the pedestal" },
+  commanded_marker: { label: "F4 binding (R4.5)", bands: CELLS4,
+                      goal: "deliver the COMMANDED object (see its marker) "
+                        + "to its goal — tiles are pushed onto, the "
+                        + "pedestal is placed onto" },
 };
 const TOKEN_LABELS = ["push", "push-push", "pick", "NULL"];
 
@@ -41,7 +52,7 @@ export default function Home() {
   const runningRef = useRef(false);
 
   const [seedInput, setSeedInput] = useState("1234");
-  const [band, setBand] = useState("B");
+  const [band, setBand] = useState("B");   // doubles as the F4 instruction cell
   const [task, setTask] = useState<Task>("push");
   const [arm, setArm] = useState("dp");
   const [tokenOverride, setTokenOverride] = useState<number>(-1); // -1 = auto
@@ -52,7 +63,9 @@ export default function Home() {
   const [manifest, setManifest] = useState<Manifest | null>(null);
 
   const taskIdOf = useCallback((tk: Task, m: Manifest | null): number =>
-    m?.task_ids?.[tk] ?? { push: 0, push_push: 1, pick_place: 2 }[tk], []);
+    m?.task_ids?.[tk]
+    ?? ({ push: 0, push_push: 1, pick_place: 2,
+          commanded_marker: 0 } as Record<Task, number>)[tk], []);
 
   const applyToken = useCallback((tk: Task, override: number) => {
     const runner = policyRef.current;
@@ -87,9 +100,17 @@ export default function Home() {
                                        tk?: Task) => {
     stop();
     const t = tk ?? task;
-    const gen = t === "push_push" ? generateScene2
-      : t === "pick_place" ? generateScene3 : generateScene;
-    const s = await gen(seedPath, b);
+    let s: AnyScene;
+    if (t === "commanded_marker") {
+      const base = await generateScene4(seedPath.replace(/\/[A-Za-z_0-9]+\/0$/, ""));
+      const objSlot = Number(b[1]);
+      const goalSlot = b.slice(3) as Goal4;
+      s = bindInstruction(base, objSlot, goalSlot, true);
+    } else {
+      const gen = t === "push_push" ? generateScene2
+        : t === "pick_place" ? generateScene3 : generateScene;
+      s = await gen(seedPath, b);
+    }
     setScene(s);
     const ep = new Episode(s);
     episodeRef.current = ep;
@@ -152,9 +173,10 @@ export default function Home() {
 
   const switchTask = useCallback((tk: Task) => {
     setTask(tk);
-    setBand("B");
+    const b0 = tk === "commanded_marker" ? "o0_tile_a" : "B";
+    setBand(b0);
     setTokenOverride(-1);
-    loadScene(`web/${seedInput}/B/0`, "B", tk);
+    loadScene(`web/${seedInput}/${b0}/0`, b0, tk);
   }, [loadScene, seedInput]);
 
   const switchToken = useCallback((v: number) => {
@@ -177,7 +199,7 @@ export default function Home() {
   return (
     <main style={{ fontFamily: "monospace", maxWidth: 620, margin: "2rem auto",
                    padding: "0 1rem" }}>
-      <h1 style={{ fontSize: "1.3rem" }}>toy-wm — united policy viewer (R3)</h1>
+      <h1 style={{ fontSize: "1.3rem" }}>toy-wm — policy viewer (R3–R4.5)</h1>
       <p style={{ fontSize: "0.8rem", opacity: 0.75 }}>
         Scenes, rendering <b>and physics</b> are bit-exact with the Python
         lab (owned engine v2, PCG32 seed contract). Policy rollouts can
@@ -200,7 +222,9 @@ export default function Home() {
           style={{ width: 100 }} /></label>
         <label>band <select value={band}
           onChange={(e) => setBand(e.target.value)}>
-          {Object.keys(TASK_META[task].bands).map((b) =>
+          {(Array.isArray(TASK_META[task].bands)
+            ? TASK_META[task].bands as string[]
+            : Object.keys(TASK_META[task].bands)).map((b) =>
             <option key={b}>{b}</option>)}
         </select></label>
         <button onClick={() => loadScene(`web/${seedInput}/${band}/0`, band)}>

@@ -12,14 +12,18 @@ const f32 = (u: Uint8Array) => {
 };
 
 function obsFeeds(row: { obs_t_b64: string; obs_tm1_b64: string;
-                         proprio: number[]; task: number }) {
-  return {
+                         proprio: number[]; task?: number }) {
+  const feeds: Record<string, ort.Tensor> = {
     obs_t: new ort.Tensor("float32", f32(u8(row.obs_t_b64)), [1, 64, 64, 3]),
     obs_tm1: new ort.Tensor("float32", f32(u8(row.obs_tm1_b64)),
                             [1, 64, 64, 3]),
     proprio: new ort.Tensor("float32", Float32Array.from(row.proprio), [1, 4]),
-    task: new ort.Tensor("int64", BigInt64Array.from([BigInt(row.task)]), [1]),
   };
+  if (row.task !== undefined) {
+    feeds.task = new ort.Tensor("int64",
+                                BigInt64Array.from([BigInt(row.task)]), [1]);
+  }
+  return feeds;
 }
 
 describe("ONNX parity per arm (onnxruntime-node vs export goldens)", () => {
@@ -35,10 +39,13 @@ describe("ONNX parity per arm (onnxruntime-node vs export goldens)", () => {
     }
   });
 
-  it("dp: cond + eps within 1e-3", async () => {
-    const sc = await ort.InferenceSession.create("public/model/dp_cond.onnx");
-    const se = await ort.InferenceSession.create("public/model/dp_eps.onnx");
-    for (const row of fx.dp_eps) {
+  for (const arm of ["dp", "marker_ssm", "marker_aux"]) {
+  it(`${arm}: cond + eps within 1e-3`, async () => {
+    const sc = await ort.InferenceSession.create(
+      `public/model/${arm}_cond.onnx`);
+    const se = await ort.InferenceSession.create(
+      `public/model/${arm}_eps.onnx`);
+    for (const row of fx[`${arm}_eps`]) {
       const condOut = await sc.run(obsFeeds(row));
       const cond = condOut["cond"].data as Float32Array;
       const goldenCond = row.cond as number[];
@@ -61,4 +68,5 @@ describe("ONNX parity per arm (onnxruntime-node vs export goldens)", () => {
       }
     }
   });
+  }
 });

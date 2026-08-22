@@ -37,6 +37,8 @@ from toy_wm.world.rng import SceneRandom, seed_from_path
 from toy_wm.world.scenes import BANDS, generate_scene, scene_to_dict
 from toy_wm.world.scenes2 import BANDS2, generate_scene2, scene2_to_dict
 from toy_wm.world.scenes3 import BANDS3, generate_scene3, scene3_to_dict
+from toy_wm.world.scenes4 import (INSTRUCTIONS4, bind_instruction,
+                                  generate_scene4, scene4_to_dict)
 from toy_wm.world.world import World
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -97,6 +99,17 @@ class FullPolicy(CondNet):
 class DPCond(CondNet):
     def forward(self, obs_t, obs_tm1, proprio, task):
         return self.cond(obs_t, obs_tm1, proprio, task)
+
+
+class DPCondPlain(CondNet):
+    """No-token models (R4.5 marker trunks): obs/proprio only."""
+
+    def forward(self, obs_t, obs_tm1, proprio):
+        pt = (obs_t / 255.0).permute(0, 3, 1, 2)
+        ptm1 = (obs_tm1 / 255.0).permute(0, 3, 1, 2)
+        prop = proprio * self.p_scale + self.p_shift
+        feats = self.model.trunk(pt, ptm1, prop)
+        return self.model._cond(feats, None, None, None, None, False)
 
 
 class DPEps(torch.nn.Module):
@@ -300,10 +313,106 @@ def fixtures_r3(out_dir: str) -> None:
         json.dump(frames, f, indent=1)
 
 
+def sample_policy_inputs_f4(n: int):
+    """Mid-rollout rows from F4 marker teacher episodes (no task)."""
+    from toy_wm.data.collect import _POLICY_SCENE, make_policy
+    out = []
+    for i in range(n):
+        base = generate_scene4(f"webio4/{i}", CONSTANTS)
+        o, g = INSTRUCTIONS4[i % 6]
+        t4 = bind_instruction(base, o, g, True)
+        _POLICY_SCENE["scene"] = t4
+        pol = make_policy("teacher:auto4", t4.seed_path, "")
+        res = rollout(t4, pol, CONSTANTS, 0.0, t4.seed_path, True)
+        t = min(5 + 19 * (i + 1), res.T - 1)
+        out.append((res.obs[t], res.obs[max(t - 1, 0)], res.proprio[t]))
+    return out
+
+
+def feeds_plain(ex_row):
+    obs_t, obs_tm1, prop = ex_row
+    return {"obs_t": obs_t[None].astype(np.float32),
+            "obs_tm1": obs_tm1[None].astype(np.float32),
+            "proprio": prop[None].astype(np.float32)}
+
+
+def export_dp_plain(model, out_dir: str, ex, prefix: str) -> tuple:
+    import onnxruntime as ort
+    cond_net = DPCondPlain(model).eval()
+    eps_net = DPEps(model).eval()
+    cond_path = os.path.join(out_dir, f"{prefix}_cond.onnx")
+    eps_path = os.path.join(out_dir, f"{prefix}_eps.onnx")
+    f0 = feeds_plain(ex[0])
+    args0 = (torch.from_numpy(f0["obs_t"]), torch.from_numpy(f0["obs_tm1"]),
+             torch.from_numpy(f0["proprio"]))
+    torch.onnx.export(cond_net, args0, cond_path,
+                      input_names=["obs_t", "obs_tm1", "proprio"],
+                      output_names=["cond"], opset_version=17, dynamo=False)
+    with torch.no_grad():
+        cond_dim = cond_net(*args0).shape[-1]
+    x0 = torch.zeros(1, 3, model.cfg.horizon)
+    t0 = torch.tensor([50], dtype=torch.long)
+    c0 = torch.zeros(1, cond_dim)
+    torch.onnx.export(eps_net, (x0, t0, c0), eps_path,
+                      input_names=["x", "t", "cond"], output_names=["eps"],
+                      opset_version=17, dynamo=False)
+    sc = ort.InferenceSession(cond_path)
+    se = ort.InferenceSession(eps_path)
+    rows, max_d = [], 0.0
+    rng = np.random.default_rng(11)
+    for row in ex:
+        f = feeds_plain(row)
+        cond = sc.run(["cond"], f)[0]
+        x = rng.standard_normal((1, 3, model.cfg.horizon)).astype(np.float32)
+        eps = None
+        for k in (99, 50, 3):
+            eps = se.run(["eps"], {"x": x, "t": np.array([k], dtype=np.int64),
+                                   "cond": cond})[0]
+            with torch.no_grad():
+                e_t = eps_net(torch.from_numpy(x),
+                              torch.tensor([k], dtype=torch.long),
+                              torch.from_numpy(cond)).numpy()
+            max_d = max(max_d, float(np.abs(eps - e_t).max()))
+        rows.append({"obs_t_b64": b64(row[0]), "obs_tm1_b64": b64(row[1]),
+                     "proprio": row[2].tolist(), "cond": cond[0].tolist(),
+                     "x_b64": b64(x), "k": 3, "eps": eps[0].tolist()})
+    if max_d >= 1e-4:
+        raise SystemExit(f"PARITY FAIL {prefix}: {max_d}")
+    print(f"{prefix} parity ok ({max_d:.2e})")
+    head = model.head
+    schedule = {
+        "n_steps": head.n_steps,
+        "betas": [float(v) for v in head.betas],
+        "alphas": [float(v) for v in head.alphas],
+        "abar": [float(v) for v in head.abar],
+        "abar_prev": [float(v) for v in head.abar_prev],
+    }
+    return rows, schedule
+
+
+def fixtures_r4marker(out_dir: str) -> None:
+    scenes, frames = [], []
+    for i in range(12):
+        base = generate_scene4(f"webfix4/{i}", CONSTANTS)
+        o, g = INSTRUCTIONS4[i % 6]
+        t4 = bind_instruction(base, o, g, True)
+        scenes.append({"seed_path": t4.seed_path, "instr": [o, g],
+                       "scene": scene4_to_dict(t4)})
+        if i % 4 == 0:
+            frames.append({"seed_path": t4.seed_path, "instr": [o, g],
+                           "obs_b64": b64(World(t4, CONSTANTS).render_obs())})
+    with open(os.path.join(out_dir, "scenes4.json"), "w") as f:
+        json.dump(scenes, f, indent=1)
+    with open(os.path.join(out_dir, "frames4.json"), "w") as f:
+        json.dump(frames, f, indent=1)
+
+
 def main():
     p = argparse.ArgumentParser(description="united multi-task web export")
     p.add_argument("--dp-ckpt", required=True)
     p.add_argument("--l1-ckpt", required=True)
+    p.add_argument("--f4-ssm-ckpt", required=True)
+    p.add_argument("--f4-aux-ckpt", required=True)
     p.add_argument("--heldout-note", required=True,
                    help='JSON: {"dp": "F1 30 F2 16 F3 31 /36 (seed 1)", ...}')
     p.add_argument("--out-model-dir", required=True)
@@ -340,6 +449,21 @@ def main():
         "ckpt": os.path.basename(a.dp_ckpt), "step": ckpt.get("step"),
         "heldout": notes.get("dp", "?"), "schedule": schedule,
     }
+
+    ex4 = sample_policy_inputs_f4(6)
+    for arm, ck in (("marker_ssm", a.f4_ssm_ckpt),
+                    ("marker_aux", a.f4_aux_ckpt)):
+        model, ckpt = load_model(ck)
+        rows, schedule = export_dp_plain(model, a.out_model_dir, ex4, arm)
+        io_fix[f"{arm}_eps"] = rows
+        manifest["models"][arm] = {
+            "kind": "ddpm", "cond_file": f"{arm}_cond.onnx",
+            "eps_file": f"{arm}_eps.onnx", "task_input": False,
+            "ckpt": os.path.basename(ck), "step": ckpt.get("step"),
+            "heldout": notes.get(arm, "?"), "schedule": schedule,
+        }
+    manifest["tasks"]["commanded_marker"] = ["marker_aux", "marker_ssm"]
+    fixtures_r4marker(a.out_fixtures_dir)
 
     with open(os.path.join(a.out_fixtures_dir, "policy_io.json"), "w") as f:
         json.dump(io_fix, f)
