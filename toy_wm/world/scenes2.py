@@ -9,6 +9,8 @@ feasibility checks, effector x, effector z.
 
 import hashlib
 import json
+
+import numpy as np
 from dataclasses import asdict, dataclass
 
 from toy_wm.world.constants import PhysicsConstants
@@ -198,4 +200,44 @@ def demo_scene2(namespace: str, index: int, band: str, c: PhysicsConstants,
     s = generate_scene2(f"{namespace}/{band}/{index}", band, c)
     if scene2_hash(s) in suite_hashes:
         raise RuntimeError(f"demo scene {s.seed_path} collides with a suite")
+    return s
+
+
+def recovery_scene2(namespace: str, index: int, band: str,
+                    c: PhysicsConstants,
+                    suite_hashes: frozenset) -> Scene2Spec:
+    """R3 amendment #4a: a boundary-state spawn — one object already AT
+    its goal, the other 3-8 u short of its own. Teacher demos from these
+    states cover the 'finish the last nudge / re-engage' region that
+    clean demos leave thin (71% of R3 F2 failure mass). Extra contract
+    draws AFTER the base scene: done-slot, offset, side."""
+    if namespace.startswith("suite"):
+        raise ValueError("demo namespaces must not start with 'suite'")
+    from dataclasses import replace
+    from toy_wm.world.scenes import object_half_width
+    seed_path = f"{namespace}/{band}/{index}"
+    base = generate_scene2(seed_path, band, c)
+    rng = rng_for(seed_path + "/recovery")
+    done = rng.randbelow(2)
+    short = 1 - done
+    offset = grid_uniform(rng, 3.0, 8.25)
+    side = rng.choice((1, -1))
+    goal = dict(base.goals)
+    x_done = goal[done]
+    x_short = goal[short] + side * offset
+    w_d = object_half_width(base.objects[done].shape, c)
+    w_s = object_half_width(base.objects[short].shape, c)
+    if abs(x_done - x_short) < w_d + w_s + 1.0:
+        x_short = goal[short] - side * offset
+    x_short = float(np.clip(x_short, c.wall_x_lo + w_s + 1.0,
+                            c.wall_x_hi - w_s - 1.0))
+    objs = list(base.objects)
+    objs[done] = replace(objs[done], x0=x_done)
+    objs[short] = replace(objs[short], x0=x_short)
+    s = Scene2Spec(scene_id=base.scene_id + "_rec",
+                   seed_path=seed_path, objects=tuple(objs),
+                   goals=base.goals, band=band,
+                   eff_x0=base.eff_x0, eff_z0=base.eff_z0)
+    if scene2_hash(s) in suite_hashes:
+        raise RuntimeError(f"recovery scene {seed_path} collides with a suite")
     return s

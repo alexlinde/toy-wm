@@ -111,24 +111,40 @@ def make_policy(name: str, seed_path: str, device: str):
         return RandomPolicy(seed_path)
     if name.startswith("ckpt"):
         # forms: ckpt:PATH | ckpt-oracle:PATH | ckpt-tokK:PATH (K in
-        # 0,1,2,null — token-confusion diagnostic) | combinations
-        # e.g. ckpt-oracle-tok2:PATH. Default task id = the SCENE's family.
+        # 0,1,2,null — R3 token-confusion diagnostic) | ckpt-instrK:PATH
+        # (K in 0..5,null — R4 channel-confusion diagnostic) |
+        # combinations. Default task id = the SCENE's family; default
+        # instruction = the SCENE's bound instruction (F4).
         if not device:
             raise ValueError("ckpt policies require an explicit --device")
         from toy_wm.train.model import TASK_IDS, TASK_NULL
-        from toy_wm.train.policy import CheckpointPolicy
+        from toy_wm.train.policy import (CheckpointPolicy, TapeLibrary,
+                                         instr_of_scene)
         flags, path = name.split(":", 1)
         mode = "oracle" if "-oracle" in flags else "null"
+        scene = _POLICY_SCENE.get("scene")
         task_id = None
+        instr = instr_of_scene(scene) if scene is not None else None
         for part in flags.split("-"):
             if part.startswith("tok"):
                 task_id = TASK_NULL if part == "toknull" else int(part[3:])
+            elif part.startswith("instr"):
+                instr = None if part == "instrnull" else \
+                    (int(part[5:]) // 3, int(part[5:]) % 3)
         if task_id is None:
-            scene = _POLICY_SCENE.get("scene")
             task_id = TASK_IDS.get(task_family_of(scene), TASK_NULL) \
                 if scene is not None else TASK_NULL
+        tape = None
+        tape_lib = _POLICY_SCENE.get("tape_lib")
+        if tape_lib:
+            lib = _POLICY_SCENE.get("_lib")
+            if lib is None or lib.dir != tape_lib:
+                lib = TapeLibrary(tape_lib)
+                _POLICY_SCENE["_lib"] = lib
+            if instr is not None:
+                tape = lib.sample(instr, seed_path)
         return CheckpointPolicy.from_file(path, device, seed_path, mode,
-                                          task_id)
+                                          task_id, instr, tape)
     raise ValueError(f"unknown policy {name!r}")
 
 
@@ -204,8 +220,9 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                 scenes.append(bind_instruction(base, slot, goal,
                                                bool(marker)))
         else:
+            from toy_wm.world.scenes2 import recovery_scene2
             gen = {"push": demo_scene, "push2": demo_scene2,
-                   "pick": demo_scene3}[task]
+                   "pick": demo_scene3, "recovery2": recovery_scene2}[task]
             for i in range(episodes):
                 band = bands[i % len(bands)]
                 scenes.append(gen(namespace, i, band, CONSTANTS,
@@ -254,11 +271,14 @@ def main():
     p.add_argument("--device", default="",
                    help="required for ckpt: policies (e.g. cpu, cuda:0)")
     p.add_argument("--task", default="push",
-                   choices=["push", "push2", "pick", "commanded"],
+                   choices=["push", "push2", "pick", "commanded",
+                            "recovery2"],
                    help="demos-mode scene generator (suite mode auto-detects)")
     p.add_argument("--marker", type=int, default=0, choices=[0, 1],
                    help="task=commanded demos: render the goal marker "
                         "(marker-arm corpora) or not (channel-arm corpora)")
+    p.add_argument("--tape-lib", default="",
+                   help="tape-library demos dir (tape-channel ckpt evals)")
     a = p.parse_args()
 
     if a.mode == "suite" and not a.suite:
@@ -269,13 +289,14 @@ def main():
                 p.error(f"--{arg.replace('_', '-')} is required in mode=demos")
         bands = a.bands.split(",")
         valid = {"push": BANDS, "push2": BANDS2, "pick": BANDS3,
-                 "commanded": CELLS4}[a.task]
+                 "commanded": CELLS4, "recovery2": BANDS2}[a.task]
         for b in bands:
             if b not in valid:
                 p.error(f"unknown band {b!r}")
     else:
         bands = []
 
+    _POLICY_SCENE["tape_lib"] = a.tape_lib
     index = run_collection(a.mode, a.suite, a.episodes or 0,
                            a.seed_namespace or "", bands, a.policy,
                            a.action_noise, a.out, a.device, a.task, a.marker)

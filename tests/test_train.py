@@ -54,7 +54,7 @@ def test_norms():
 def test_head_forward_backward(arm, corpus):
     train_ds, _, _ = load_corpus([(0, corpus)], 16, 2, "cpu")
     torch.manual_seed(0)
-    model = PolicyModel(config_for(arm, False, 0.0, 16, False))
+    model = PolicyModel(config_for(arm, False, 0.0, 16, False, "none", 0.0))
     gen = torch.Generator().manual_seed(1)
     b = train_ds.batch(torch.arange(4))
     loss = model.loss(b, gen)
@@ -63,20 +63,20 @@ def test_head_forward_backward(arm, corpus):
     grads = [p.grad for p in model.parameters() if p.grad is not None]
     assert grads and all(torch.isfinite(g).all() for g in grads)
     chunk = model.sample_chunk(b["obs_t"][:2], b["obs_tm1"][:2],
-                               b["proprio"][:2], gen, None, None)
+                               b["proprio"][:2], gen, None, None, None)
     assert chunk.shape == (2, 16, 3)
     assert float(chunk.abs().max()) <= 1.0
 
 
 def test_checkpoint_roundtrip_and_rollout(tmp_path):
     torch.manual_seed(0)
-    model = PolicyModel(config_for("l1", False, 0.0, 16, False))
+    model = PolicyModel(config_for("l1", False, 0.0, 16, False, "none", 0.0))
     from toy_wm.train.model import config_to_dict
     path = str(tmp_path / "ckpt.pt")
     torch.save({"arm": "l1", "config": config_to_dict(model.cfg),
                 "model_state": model.state_dict(), "ema_state": None},
                path)
-    policy = CheckpointPolicy.from_file(path, "cpu", "test/ckpt", "null", 3)
+    policy = CheckpointPolicy.from_file(path, "cpu", "test/ckpt", "null", 3, None, None)
     scene = generate_scene("test/ckpt_rollout/A/0", "A", CONSTANTS)
     res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False)
     assert res.T > 0 and res.actions.shape[1] == 3

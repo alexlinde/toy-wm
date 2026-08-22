@@ -44,6 +44,16 @@ class ChunkDataset:
     valid: torch.Tensor      # [S, H] bool
     stage: torch.Tensor      # [S] uint8 (255 = none; v1 episodes all-255)
     task: torch.Tensor       # [S] uint8 family id (255 = none/NULL)
+    # R4 instruction fields (255 = not an F4 episode)
+    instr: torch.Tensor      # [S] uint8 flat instruction id 0-5
+    obj_slot: torch.Tensor   # [S] uint8 0-1
+    goal_slot: torch.Tensor  # [S] uint8 0-2
+    # tape sampling metadata (CPU tensors; built for F4 corpora)
+    sample_ep: torch.Tensor  # [S] long: episode index per sample
+    ep_frame_off: torch.Tensor   # [E] long: first frame of episode
+    ep_sample_off: torch.Tensor  # [E] long: first sample of episode
+    ep_T: torch.Tensor           # [E] long
+    ep_instr: torch.Tensor       # [E] long (-1 = not F4)
     n_samples: int
 
     def batch(self, idx: torch.Tensor) -> dict:
@@ -55,7 +65,37 @@ class ChunkDataset:
             "valid": self.valid[idx],
             "stage": self.stage[idx],
             "task": self.task[idx],
+            "instr": self.instr[idx],
+            "obj_slot": self.obj_slot[idx],
+            "goal_slot": self.goal_slot[idx],
         }
+
+    def batch_with_tapes(self, idx: torch.Tensor, gen: torch.Generator,
+                         k: int) -> dict:
+        """batch() + a same-instruction tape per sample: k stride-spaced
+        (obs, action) pairs from a DIFFERENT episode of the same cell
+        (falls back to the own episode when the cell has only one)."""
+        out = self.batch(idx)
+        dev = self.frames.device
+        idx_cpu = idx.detach().cpu()
+        cells = {}
+        for e, ins in enumerate(self.ep_instr.tolist()):
+            cells.setdefault(ins, []).append(e)
+        f_idx = torch.empty((len(idx_cpu), k), dtype=torch.long)
+        a_idx = torch.empty((len(idx_cpu), k), dtype=torch.long)
+        for row, s in enumerate(idx_cpu.tolist()):
+            own = int(self.sample_ep[s])
+            ins = int(self.ep_instr[own])
+            cand = [e for e in cells[ins] if e != own] or [own]
+            pick = cand[int(torch.randint(len(cand), (1,),
+                                          generator=gen))]
+            T = int(self.ep_T[pick])
+            ts = torch.linspace(0, T - 1, k).round().long()
+            f_idx[row] = self.ep_frame_off[pick] + ts
+            a_idx[row] = self.ep_sample_off[pick] + ts
+        out["tape_obs"] = norm_pixels(self.frames[f_idx.to(dev)])
+        out["tape_act"] = self.chunks[a_idx.to(dev), 0, :]
+        return out
 
 
 def _episode_samples(arrays: dict, horizon: int) -> tuple:
@@ -108,12 +148,32 @@ def load_corpus(demo_specs, horizon: int, val_episodes: int,
     def build(split_rows):
         frames_l, ft_l, ftm1_l, prop_l, ch_l, va_l, st_l, tk_l = \
             [], [], [], [], [], [], [], []
+        in_l, ob_l, gl_l, sep_l = [], [], [], []
+        ep_foff, ep_soff, ep_T, ep_instr = [], [], [], []
         offset = 0
-        for r in split_rows:
+        s_offset = 0
+        for e, r in enumerate(split_rows):
             arrays, meta = read_episode(
                 os.path.join(r["_dir"], f"{r['episode_id']}.npz"))
             obs, ft, ftm1, prop, ch, va, st = _episode_samples(arrays, horizon)
-            tk_l.append(np.full(len(ft), r["_fam"], dtype=np.uint8))
+            fam = r["_fam"]
+            if fam == "instr":
+                sc = meta["scene"]
+                obj, goal = int(sc["obj_slot"]), \
+                    ("tile_a", "tile_b", "ped").index(sc["goal_slot"])
+                ins = obj * 3 + goal
+                tk_l.append(np.full(len(ft), 255, dtype=np.uint8))
+            else:
+                obj = goal = ins = 255
+                tk_l.append(np.full(len(ft), fam, dtype=np.uint8))
+            in_l.append(np.full(len(ft), ins, dtype=np.uint8))
+            ob_l.append(np.full(len(ft), obj, dtype=np.uint8))
+            gl_l.append(np.full(len(ft), goal, dtype=np.uint8))
+            sep_l.append(np.full(len(ft), e, dtype=np.int64))
+            ep_foff.append(offset)
+            ep_soff.append(s_offset)
+            ep_T.append(len(ft))
+            ep_instr.append(ins if ins != 255 else -1)
             frames_l.append(obs)
             ft_l.append(ft + offset)
             ftm1_l.append(ftm1 + offset)
@@ -122,6 +182,7 @@ def load_corpus(demo_specs, horizon: int, val_episodes: int,
             va_l.append(va)
             st_l.append(st)
             offset += obs.shape[0]
+            s_offset += len(ft)
         return ChunkDataset(
             frames=torch.from_numpy(np.concatenate(frames_l)).to(device),
             frame_t=torch.from_numpy(np.concatenate(ft_l)).long().to(device),
@@ -131,6 +192,14 @@ def load_corpus(demo_specs, horizon: int, val_episodes: int,
             valid=torch.from_numpy(np.concatenate(va_l)).to(device),
             stage=torch.from_numpy(np.concatenate(st_l)).to(device),
             task=torch.from_numpy(np.concatenate(tk_l)).to(device),
+            instr=torch.from_numpy(np.concatenate(in_l)).to(device),
+            obj_slot=torch.from_numpy(np.concatenate(ob_l)).to(device),
+            goal_slot=torch.from_numpy(np.concatenate(gl_l)).to(device),
+            sample_ep=torch.from_numpy(np.concatenate(sep_l)),
+            ep_frame_off=torch.tensor(ep_foff, dtype=torch.long),
+            ep_sample_off=torch.tensor(ep_soff, dtype=torch.long),
+            ep_T=torch.tensor(ep_T, dtype=torch.long),
+            ep_instr=torch.tensor(ep_instr, dtype=torch.long),
             n_samples=int(sum(len(x) for x in ft_l)),
         )
 

@@ -83,7 +83,7 @@ class CondNet(torch.nn.Module):
         ptm1 = (obs_tm1 / 255.0).permute(0, 3, 1, 2)
         prop = proprio * self.p_scale + self.p_shift
         feats = self.model.trunk(pt, ptm1, prop)
-        return self.model._cond(feats, None, task, None, False)
+        return self.model._cond(feats, None, task, None, None, False)
 
 
 class FullPolicy(CondNet):
