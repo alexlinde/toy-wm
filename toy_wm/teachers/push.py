@@ -26,6 +26,10 @@ PUSH_CAP = 0.6         # u/ctrl while SLOW_DIST < adv <= FAR_DIST
 TRAIL_GAP = 2.0        # u behind contact while trailing a coasting object
 COAST_V = 0.45         # u/ctrl object speed toward goal that triggers trailing
 ENGAGE_PEN = 0.3       # u of commanded engagement past the contact line
+STALL_PEN = 1.2        # extra engagement when the object train stalls
+# (world v3, F4: pushing the target into a parked second object jams —
+# 0.3 u of engagement cannot creep a double-friction pair; observable
+# v_est ~ 0 while mid-push triggers a deeper press until it moves)
 RETREAT_DIST = 14.0    # u behind the object on retreat
 DESCEND_SLOW = 6.0     # u: decelerating final descent (teacher v2)
 MIN_CMD = 0.10         # normalized: anti-idle floor on emitted motion
@@ -80,8 +84,24 @@ class PushTeacher(Policy):
         adv = abs(err)
         x_e, z_e = s.effector_x, s.effector_z
 
-        # RETREAT: object is at the goal — back away and let success-hold run.
-        if adv <= 0.8 * c.tol_success:
+        # Stalled-within-tolerance (world v3, F4): a jammed object train
+        # can bottom out anywhere inside tol — pressing on forever just
+        # breaks the settle-hold. Observable: in contact, object still.
+        v_now = 0.0
+        if s.prev is not None:
+            for po in s.prev.objects:
+                if po.color_idx == target.color_idx:
+                    v_now = x_o - po.x
+                    break
+        sgn_pre = 1.0 if err > 0 else -1.0
+        in_contact = abs(x_e - (x_o - sgn_pre * (w_o + c.effector_radius))) \
+            < 1.5 and abs(z_e - (c.ground_z + w_o)) < 1.5
+        stalled_ok = adv <= c.tol_success and in_contact \
+            and s.prev is not None and v_now * sgn_pre < 0.05
+
+        # RETREAT: object at the goal (or jammed inside tolerance) —
+        # back away and let success-hold run.
+        if adv <= 0.8 * c.tol_success or stalled_ok:
             s_ret = 1.0 if x_e >= x_o else -1.0
             tx = x_o + s_ret * (w_o + c.effector_radius + RETREAT_DIST)
             if z_e < hover_z - 1.0 and self._blocked(s, x_e, tx):
@@ -92,6 +112,16 @@ class PushTeacher(Policy):
         contact_dist = w_o + c.effector_radius
         x_a = float(np.clip(x_o - sgn * (contact_dist + APPROACH_CLEAR),
                             c.eff_x_lo, c.eff_x_hi))
+        # Pedestal-aware descend point (world v3): a shadowed approach
+        # point means the push direction faces AWAY from the pedestal,
+        # so clamping to the near edge at worst nudges the object toward
+        # the goal during the decelerating descent — benign.
+        if s.ped_x is not None:
+            shadow = c.ped_half_w + c.effector_radius + 0.5
+            if abs(x_a - s.ped_x) < shadow:
+                side = 1.0 if x_o >= s.ped_x else -1.0
+                x_a = float(np.clip(s.ped_x + side * shadow,
+                                    c.eff_x_lo, c.eff_x_hi))
         # Slack must exceed the max PUSH engagement depth past x_a
         # (APPROACH_CLEAR + ENGAGE_PEN + solver penetration), or the first
         # push step flips on_side and the teacher limit-cycles at contact.
@@ -138,7 +168,15 @@ class PushTeacher(Policy):
             tx = x_o - sgn * (contact_dist + TRAIL_GAP)
             cap = PUSH_CAP_FAR
         else:
-            tx = x_o - sgn * (contact_dist - ENGAGE_PEN)
+            pen = ENGAGE_PEN
+            if s.prev is not None \
+                    and abs(x_e - (x_o - sgn * contact_dist)) < 1.5:
+                # CONTINUOUS stall press (a binary press flaps: deep ->
+                # creep -> shallow -> stall): full STALL_PEN at zero
+                # creep, fading out by 0.4 u/step of observed motion.
+                creep = max(0.0, v_est * sgn)
+                pen += STALL_PEN * max(0.0, 1.0 - creep / 0.4)
+            tx = x_o - sgn * (contact_dist - pen)
             if adv > FAR_DIST:
                 cap = PUSH_CAP_FAR
             elif adv > SLOW_DIST:

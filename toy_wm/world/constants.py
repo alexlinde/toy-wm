@@ -11,7 +11,7 @@ import hashlib
 import json
 from dataclasses import asdict, dataclass
 
-WORLD_VERSION = 2
+WORLD_VERSION = 3
 
 
 @dataclass(frozen=True)
@@ -40,6 +40,11 @@ class PhysicsConstants:
     # -- pedestal (F3 pick_place static; x is per-scene) --
     ped_half_w: float         # pedestal half-width
     ped_height: float         # pedestal height above ground
+    # -- tiles (world v3, R4 design §1: visual-only ground paint;
+    #    ZERO physics — the engine never sees them) --
+    tile_half_w: float        # tile half-width, u
+    tile_color_a: tuple       # RGB, tile A ("yellow")
+    tile_color_b: tuple       # RGB, tile B ("magenta")
     # -- arena --
     arena_size: int           # units == render px (64)
     ground_z: float           # top of ground slab
@@ -82,6 +87,9 @@ CONSTANTS = PhysicsConstants(
     v_max_object=20.0,
     ped_half_w=6.0,
     ped_height=6.0,
+    tile_half_w=5.0,
+    tile_color_a=(230, 200, 60),
+    tile_color_b=(200, 70, 200),
     effector_radius=3.0,
     ball_radius=4.0,
     block_half=4.0,

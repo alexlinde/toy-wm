@@ -46,13 +46,16 @@ def _box_mask(cx: float, cz: float, half: float, angle: float) -> np.ndarray:
 
 
 def draw_scene_256(c: PhysicsConstants, effector_xz: tuple, grip_closed: bool,
-                   objects: list, markers: list, ped_x) -> np.ndarray:
+                   objects: list, markers: list, ped_x,
+                   tiles) -> np.ndarray:
     """Render one frame at 256x256.
 
     objects: list of dicts {shape, color_idx, x, z, angle} in draw order.
     markers: list of {shape, color_idx, x, z} — hollow goal markers, drawn
     under bodies in list order (multi-goal support, R2 amendment; a
     single-goal scene passes a 1-list and renders byte-identically).
+    tiles: list of (x, rgb) ground-paint columns (world v3; visual only —
+    the engine never sees them), or None.
     """
     img = np.empty((HI, HI, 3), dtype=np.uint8)
     img[:] = np.array(COLOR_BG, dtype=np.uint8)
@@ -64,6 +67,11 @@ def draw_scene_256(c: PhysicsConstants, effector_xz: tuple, grip_closed: bool,
     if ped_x is not None:
         _paint(img, (_Z <= c.ground_z + c.ped_height) &
                (np.abs(_X - ped_x) <= c.ped_half_w), COLOR_GROUND)
+    # Tiles: full-depth colored columns inside the ground band.
+    if tiles is not None:
+        for tx, tcol in tiles:
+            _paint(img, (_Z <= c.ground_z) &
+                   (np.abs(_X - tx) <= c.tile_half_w), tuple(tcol))
 
     # Goal markers: hollow outlines in the target objects' colors.
     for marker in markers:

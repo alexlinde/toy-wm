@@ -1,0 +1,218 @@
+"""F4 commanded scenes (R4 design §2): 2 objects + 2 tiles + pedestal,
+ALL candidate goals visible, task specified only by a bound instruction
+(object slot x goal slot = 6 per scene). Contract draw order (web twin):
+shapes(2), tile_xa, tile_xb, ped_x, obj_x0, obj_x1, eff_x, eff_z, each
+with pinned rejection rules. Object slot IS color: 0 = red, 1 = green.
+"""
+
+import hashlib
+import json
+from dataclasses import asdict, dataclass
+
+from toy_wm.world.constants import PhysicsConstants
+from toy_wm.world.rng import grid_uniform, rng_for
+from toy_wm.world.scenes import (MIN_GAP, SHAPES, ObjectSpec,
+                                 object_half_width)
+
+GOALS4 = ("tile_a", "tile_b", "ped")      # goal-slot order (token ids)
+INSTRUCTIONS4 = tuple((o, g) for o in (0, 1) for g in GOALS4)
+# the held-out combination (R4 design §2): green -> magenta tile
+HELDOUT_COMBO = (1, "tile_b")
+
+TILE_MIN_SEP = 13.0          # centers; half_w 5 -> >=3 u edge gap
+TILE_PED_SEP = 14.0          # ped_half + tile_half + 3
+PED_FLANK = (14.0, 20.0)     # pedestal takes a FLANK slot (mirrored):
+# a middle pedestal leaves no legal object zone (yield ~0.3%); flanked,
+# yield is ~54%. Push approach zones then always face away from it.
+OBJ_X_LO, OBJ_X_HI = 9.0, 55.0
+OBJ_TILE_CLEAR = 6.0         # object start clear of tile centers
+OBJ_PED_CLEAR = 13.0         # object start clear of pedestal center
+OBJ_MUTUAL_GAP = 17.0        # centers: approach offset (8) + contact
+# reach (7) + margin — guarantees the ped-away pick approach point is
+# always clear of the other object (the scenes3 CLEAR rule, restored)
+
+
+@dataclass(frozen=True)
+class Scene4Spec:
+    scene_id: str
+    seed_path: str
+    objects: tuple            # 2 ObjectSpec; slot i has color_idx i
+    tile_xa: float
+    tile_xb: float
+    ped_x: float
+    eff_x0: float
+    eff_z0: float
+
+
+@dataclass(frozen=True)
+class Task4Spec:
+    """A Scene4 with one bound instruction — what collect/eval run on."""
+    scene_id: str
+    seed_path: str
+    objects: tuple
+    tile_xa: float
+    tile_xb: float
+    ped_x: float
+    eff_x0: float
+    eff_z0: float
+    obj_slot: int             # 0 | 1
+    goal_slot: str            # tile_a | tile_b | ped
+    marker: bool              # marker-arm rendering (goal in pixels)
+
+    @property
+    def target_idx(self) -> int:
+        return self.obj_slot
+
+    @property
+    def goal_kind(self) -> str:
+        return "ped" if self.goal_slot == "ped" else "tile"
+
+    @property
+    def goal_x(self) -> float:
+        if self.goal_slot == "tile_a":
+            return self.tile_xa
+        if self.goal_slot == "tile_b":
+            return self.tile_xb
+        return self.ped_x
+
+    @property
+    def goals(self) -> tuple:
+        return ((self.obj_slot, self.goal_x),)
+
+    @property
+    def instr_id(self) -> int:
+        return self.obj_slot * 3 + GOALS4.index(self.goal_slot)
+
+    @property
+    def band(self) -> str:
+        """Stratum label = the instruction cell (replaces distance bands
+        for F4; per-cell aggregates come free through truth tables)."""
+        return f"o{self.obj_slot}_{self.goal_slot}"
+
+
+def bind_instruction(s: Scene4Spec, obj_slot: int, goal_slot: str,
+                     marker: bool) -> Task4Spec:
+    if obj_slot not in (0, 1) or goal_slot not in GOALS4:
+        raise ValueError(f"bad instruction ({obj_slot}, {goal_slot})")
+    return Task4Spec(
+        scene_id=f"{s.scene_id}__{obj_slot}_{goal_slot}",
+        seed_path=s.seed_path, objects=s.objects, tile_xa=s.tile_xa,
+        tile_xb=s.tile_xb, ped_x=s.ped_x, eff_x0=s.eff_x0,
+        eff_z0=s.eff_z0, obj_slot=obj_slot, goal_slot=goal_slot,
+        marker=marker)
+
+
+def scene4_to_dict(s) -> dict:
+    d = asdict(s)
+    d["objects"] = [asdict(o) for o in s.objects]
+    d["v"] = 4
+    if hasattr(s, "band"):
+        d["band"] = s.band
+    return d
+
+
+def scene4_from_dict(d: dict) -> "Scene4Spec | Task4Spec":
+    objs = tuple(ObjectSpec(**o) for o in d["objects"])
+    base = dict(scene_id=d["scene_id"], seed_path=d["seed_path"],
+                objects=objs, tile_xa=d["tile_xa"], tile_xb=d["tile_xb"],
+                ped_x=d["ped_x"], eff_x0=d["eff_x0"], eff_z0=d["eff_z0"])
+    if "obj_slot" in d:
+        return Task4Spec(**base, obj_slot=d["obj_slot"],
+                         goal_slot=d["goal_slot"], marker=d["marker"])
+    return Scene4Spec(**base)
+
+
+def scene4_hash(s) -> str:
+    blob = json.dumps(scene4_to_dict(s), sort_keys=True,
+                      separators=(",", ":"))
+    return hashlib.sha256(blob.encode()).hexdigest()
+
+
+def generate_scene4(seed_path: str, c: PhysicsConstants) -> Scene4Spec:
+    """Feasibility for ALL SIX instructions by construction (§2).
+    Contract draw order: shapes(2), side, ped_x, tile_lo, tile_hi,
+    tile swap bit, obj_x0, obj_x1 (50-try rejection each), eff_x, eff_z.
+    """
+    rng = rng_for(seed_path)
+    for _attempt in range(300):
+        shapes = (rng.choice(SHAPES), rng.choice(SHAPES))
+        side = rng.choice((1, -1))          # 1 = pedestal on the left
+        if side == 1:
+            ped_x = grid_uniform(rng, PED_FLANK[0], PED_FLANK[1] + 0.25)
+            t_lo, t_hi = ped_x + TILE_PED_SEP, 52.0
+        else:
+            ped_x = grid_uniform(rng, 64.0 - PED_FLANK[1],
+                                 64.0 - PED_FLANK[0] + 0.25)
+            t_lo, t_hi = 12.0, ped_x - TILE_PED_SEP
+        tile_lo = grid_uniform(rng, t_lo, t_hi - TILE_MIN_SEP + 0.25)
+        tile_hi = grid_uniform(rng, tile_lo + TILE_MIN_SEP, t_hi + 0.25)
+        swap = rng.randbelow(2) == 1
+        tile_xa, tile_xb = (tile_hi, tile_lo) if swap else (tile_lo, tile_hi)
+        if side == 1:
+            o_lo, o_hi = max(OBJ_X_LO, ped_x + OBJ_PED_CLEAR), OBJ_X_HI
+        else:
+            o_lo, o_hi = OBJ_X_LO, min(OBJ_X_HI, ped_x - OBJ_PED_CLEAR)
+        xs = []
+        ok = True
+        for i in range(2):
+            w = object_half_width(shapes[i], c)
+            placed = False
+            for _try in range(50):
+                x = grid_uniform(rng, o_lo, o_hi + 0.25)
+                if abs(x - tile_xa) < OBJ_TILE_CLEAR:
+                    continue
+                if abs(x - tile_xb) < OBJ_TILE_CLEAR:
+                    continue
+                if xs and abs(x - xs[0]) < OBJ_MUTUAL_GAP:
+                    continue
+                xs.append(x)
+                placed = True
+                break
+            if not placed:
+                ok = False
+                break
+        if not ok:
+            continue
+        eff_x0 = grid_uniform(rng, c.eff_x_lo + 2, c.eff_x_hi - 2)
+        eff_z0 = grid_uniform(rng, 28.0, 44.0)
+        return Scene4Spec(
+            scene_id=seed_path.replace("/", "_"),
+            seed_path=seed_path,
+            objects=(ObjectSpec(shape=shapes[0], color_idx=0, x0=xs[0]),
+                     ObjectSpec(shape=shapes[1], color_idx=1, x0=xs[1])),
+            tile_xa=tile_xa, tile_xb=tile_xb, ped_x=ped_x,
+            eff_x0=eff_x0, eff_z0=eff_z0)
+    raise RuntimeError(f"scene4 generation failed for {seed_path}")
+
+
+def build_suite4(name: str, n_scenes: int, marker: bool,
+                 c: PhysicsConstants) -> dict:
+    """Census = scene x instruction (all 6 per scene)."""
+    from toy_wm.world.constants import CONSTANTS_HASH, WORLD_VERSION
+    rows = []
+    for i in range(n_scenes):
+        sp = f"suite/{name}/{i}"
+        base = generate_scene4(sp, c)
+        for (o, g) in INSTRUCTIONS4:
+            t = bind_instruction(base, o, g, marker)
+            rows.append({"scene": scene4_to_dict(t),
+                         "scene_hash": scene4_hash(t)})
+    suite_hash = hashlib.sha256(
+        json.dumps([r["scene_hash"] for r in rows]).encode()).hexdigest()
+    return {
+        "suite_name": name, "world_version": WORLD_VERSION,
+        "constants_hash": CONSTANTS_HASH, "task_family": "commanded_v1",
+        "marker": marker, "n_scenes": n_scenes,
+        "instructions": [[o, g] for o, g in INSTRUCTIONS4],
+        "scenes": rows, "suite_hash": suite_hash,
+    }
+
+
+def demo_scene4(namespace: str, index: int, c: PhysicsConstants,
+                suite_hashes: frozenset) -> Scene4Spec:
+    if namespace.startswith("suite"):
+        raise ValueError("demo namespaces must not start with 'suite'")
+    s = generate_scene4(f"{namespace}/{index}", c)
+    if scene4_hash(s) in suite_hashes:
+        raise RuntimeError(f"demo scene {s.seed_path} collides with a suite")
+    return s

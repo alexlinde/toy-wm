@@ -66,7 +66,7 @@ def main():
     rows["push2"] = run_scenario(s2, Push2Teacher(c, "color", s2.seed_path),
                                  c, 160)
     s3 = generate_scene3("golden/pick/B/0", "B", c)
-    rows["pick"] = run_scenario(s3, PickPlaceTeacher(c), c, 120)
+    rows["pick"] = run_scenario(s3, PickPlaceTeacher(c, c.ground_z + c.ped_height), c, 120)
     with open(a.out, "w") as f:
         json.dump(rows, f)
     print(f"goldens -> {a.out}",

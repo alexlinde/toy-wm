@@ -131,7 +131,7 @@ def sample_policy_inputs():
         ("push_push", BANDS2, generate_scene2,
          lambda s: Push2Teacher(CONSTANTS, "color", s.seed_path)),
         ("pick_place", BANDS3, generate_scene3,
-         lambda s: PickPlaceTeacher(CONSTANTS)),
+         lambda s: PickPlaceTeacher(CONSTANTS, CONSTANTS.ground_z + CONSTANTS.ped_height)),
     ]
     for fam, bands, gen, mk in fams:
         for i in range(2):

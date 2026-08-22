@@ -103,6 +103,16 @@ def make_tracker(c: PhysicsConstants, scene):
     from toy_wm.world.scenes import object_half_width
     from toy_wm.world.scenes2 import goals_of
     goals = goals_of(scene)
+    # World-v3 bound instructions carry goal_kind: F4 scenes always have
+    # a pedestal, so dispatch must follow the INSTRUCTION, not the scene.
+    kind = getattr(scene, "goal_kind", None)
+    if kind == "tile":
+        return SuccessTracker(c, goals[0][0], goals[0][1])
+    if kind == "ped":
+        tidx = goals[0][0]
+        half = object_half_width(scene.objects[tidx].shape, c)
+        min_z = c.ground_z + c.ped_height + half - 0.5
+        return PlaceTracker(c, tidx, scene.ped_x, min_z)
     ped_x = getattr(scene, "ped_x", None)
     if ped_x is not None:
         tidx = goals[0][0]

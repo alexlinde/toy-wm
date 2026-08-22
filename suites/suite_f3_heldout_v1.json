@@ -1,7 +1,7 @@
 {
  "suite_name": "f3_heldout_v1",
- "world_version": 2,
- "constants_hash": "4700f530a191ade7880d034c9da01beb8d6fc5e17193e1e117d09ed8d4cec7ca",
+ "world_version": 3,
+ "constants_hash": "dbd36da99bb91044899f05489e29fb4e595ad85842a4303005c22f6f58dc942d",
  "task_family": "pick_place_v1",
  "bands": {
   "A": [

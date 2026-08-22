@@ -87,7 +87,7 @@ def p5_teachers(c) -> dict:
         ("push", BANDS, generate_scene, lambda sp: PushTeacher(c)),
         ("push2", BANDS2, generate_scene2,
          lambda sp: Push2Teacher(c, "color", sp)),
-        ("pick", BANDS3, generate_scene3, lambda sp: PickPlaceTeacher(c)),
+        ("pick", BANDS3, generate_scene3, lambda sp: PickPlaceTeacher(c, c.ground_z + c.ped_height)),
     ):
         s_f = n_f = 0
         for band in sorted(bands):

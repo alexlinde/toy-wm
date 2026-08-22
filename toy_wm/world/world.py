@@ -48,13 +48,16 @@ class ObservableState:
     latched: float
     objects: tuple        # tuple[ObsObject, ...]
     goals: tuple          # tuple[ObsGoal, ...]
+    ped_x: object         # float | None — pedestal center (world v3
+    # amendment: a 12x12 u gray static is trivially pixel-recoverable;
+    # teachers need it to clamp descend points out of its shadow)
     prev: object          # ObservableState | None
 
 
 # Pinned allowlist for the §4 test.
 OBSERVABLE_STATE_FIELDS = (
     "effector_x", "effector_z", "grip_cmd_prev", "latched", "objects",
-    "goals", "prev",
+    "goals", "ped_x", "prev",
 )
 OBS_OBJECT_FIELDS = ("index", "shape", "color_idx", "x", "z", "size",
                      "angle_obs")
@@ -120,6 +123,7 @@ class World:
             latched=1.0 if self.engine.latched_idx is not None else 0.0,
             objects=tuple(objs),
             goals=tuple(goals),
+            ped_x=getattr(self.scene, "ped_x", None),
             prev=prev,
         )
 
@@ -144,22 +148,29 @@ class World:
         from toy_wm.world.scenes2 import goals_of
         ped_x = getattr(self.scene, "ped_x", None)
         markers = []
-        for tidx, gx in goals_of(self.scene):
-            t = self.scene.objects[tidx]
-            mz = rest_z(t.shape, self.c)
-            if ped_x is not None and gx == ped_x:
-                mz = self.c.ground_z + self.c.ped_height \
-                    + object_half_width(t.shape, self.c)
-            markers.append({"shape": t.shape, "color_idx": t.color_idx,
-                            "x": gx, "z": mz})
+        # Channel-arm scenes (world v3, marker=False) carry NO goal
+        # marker — the task is specified only by the channel.
+        if getattr(self.scene, "marker", True):
+            for tidx, gx in goals_of(self.scene):
+                t = self.scene.objects[tidx]
+                mz = rest_z(t.shape, self.c)
+                if ped_x is not None and gx == ped_x:
+                    mz = self.c.ground_z + self.c.ped_height \
+                        + object_half_width(t.shape, self.c)
+                markers.append({"shape": t.shape, "color_idx": t.color_idx,
+                                "x": gx, "z": mz})
         objects = []
         for i, spec in enumerate(self.scene.objects):
             b = self.engine.bodies[i]
             objects.append({"shape": spec.shape, "color_idx": spec.color_idx,
                             "x": b.x, "z": b.z, "angle": 0.0})
+        tiles = None
+        if getattr(self.scene, "tile_xa", None) is not None:
+            tiles = [(self.scene.tile_xa, self.c.tile_color_a),
+                     (self.scene.tile_xb, self.c.tile_color_b)]
         return draw_scene_256(self.c, (self.engine.eff_x, self.engine.eff_z),
                               self.grip_cmd_prev > 0.5, objects, markers,
-                              getattr(self.scene, "ped_x", None))
+                              ped_x, tiles)
 
     def render_obs(self) -> np.ndarray:
         return downsample_to_obs(self.render256())

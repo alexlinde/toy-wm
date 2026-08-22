@@ -22,7 +22,7 @@ from toy_wm.world.scenes import generate_scene  # noqa: E402
 def corpus(tmp_path_factory):
     out = str(tmp_path_factory.mktemp("corpus"))
     run_collection("demos", "", 6, "test_train_corpus", ["A", "B", "C"],
-                   "teacher:push_v1", 0.0, out, "", "push")
+                   "teacher:push_v1", 0.0, out, "", "push", 0)
     return out
 
 

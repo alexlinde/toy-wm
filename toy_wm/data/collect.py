@@ -28,9 +28,17 @@ from toy_wm.world.scenes2 import (BANDS2, demo_scene2, scene2_from_dict,
                                   scene2_hash, scene2_to_dict)
 from toy_wm.world.scenes3 import (BANDS3, demo_scene3, scene3_from_dict,
                                   scene3_hash, scene3_to_dict)
+from toy_wm.world.scenes4 import (INSTRUCTIONS4, bind_instruction,
+                                  demo_scene4, scene4_from_dict, scene4_hash,
+                                  scene4_to_dict)
+
+# F4 instruction cells, as the demos-mode "bands" vocabulary
+CELLS4 = tuple(f"o{o}_{g}" for o, g in INSTRUCTIONS4)
 
 
 def scene_dict_of(scene) -> dict:
+    if hasattr(scene, "tile_xa"):
+        return scene4_to_dict(scene)
     if hasattr(scene, "ped_x"):
         return scene3_to_dict(scene)
     if hasattr(scene, "goals"):
@@ -39,6 +47,8 @@ def scene_dict_of(scene) -> dict:
 
 
 def scene_hash_of(scene) -> str:
+    if hasattr(scene, "tile_xa"):
+        return scene4_hash(scene)
     if hasattr(scene, "ped_x"):
         return scene3_hash(scene)
     if hasattr(scene, "goals"):
@@ -47,6 +57,8 @@ def scene_hash_of(scene) -> str:
 
 
 def any_scene_from_dict(d: dict):
+    if d.get("v") == 4:
+        return scene4_from_dict(d)
     if d.get("v") == 3:
         return scene3_from_dict(d)
     if d.get("v") == 2:
@@ -54,6 +66,8 @@ def any_scene_from_dict(d: dict):
     return scene_from_dict(d)
 
 def task_family_of(scene) -> str:
+    if hasattr(scene, "tile_xa"):
+        return "commanded_v1"
     if hasattr(scene, "ped_x"):
         return "pick_place_v1"
     if hasattr(scene, "goals") and len(scene.goals) > 1:
@@ -70,7 +84,29 @@ def make_policy(name: str, seed_path: str, device: str):
         return Push2Teacher(CONSTANTS, "seed", seed_path)
     if name == "teacher:pick_place":
         from toy_wm.teachers.pick_place import PickPlaceTeacher
-        return PickPlaceTeacher(CONSTANTS)
+        return PickPlaceTeacher(CONSTANTS,
+                                CONSTANTS.ground_z + CONSTANTS.ped_height)
+    if name == "teacher:auto4":
+        # F4 (world v3): per-scene dispatch by the bound instruction —
+        # ped goal -> place; tile goal -> push, EXCEPT when the other
+        # object blocks the push corridor (train delivery is unreliable
+        # near tolerance: solver spring-back), where the demonstrator
+        # CARRIES to the tile. Method is a pure function of initial
+        # geometry — no demonstrator ambiguity is introduced.
+        from toy_wm.teachers.pick_place import PickPlaceTeacher
+        scene = _POLICY_SCENE.get("scene")
+        if scene is None or not hasattr(scene, "goal_kind"):
+            raise ValueError("teacher:auto4 requires a bound F4 scene")
+        if scene.goal_kind == "ped":
+            return PickPlaceTeacher(CONSTANTS,
+                                    CONSTANTS.ground_z + CONSTANTS.ped_height)
+        tgt = scene.objects[scene.target_idx]
+        lo = min(tgt.x0, scene.goal_x) - 2.0
+        hi = max(tgt.x0, scene.goal_x) + 2.0
+        blocked = any(lo <= o.x0 <= hi for i, o in enumerate(scene.objects)
+                      if i != scene.target_idx)
+        return PickPlaceTeacher(CONSTANTS, CONSTANTS.ground_z) if blocked \
+            else PushTeacher(CONSTANTS)
     if name == "random_v1":
         return RandomPolicy(seed_path)
     if name.startswith("ckpt"):
@@ -139,7 +175,7 @@ def collect_scene(scene, policy_name: str, action_noise: float, out_dir: str,
 
 def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                    bands: list, policy_name: str, action_noise: float,
-                   out_dir: str, device: str, task: str) -> dict:
+                   out_dir: str, device: str, task: str, marker: int) -> dict:
     os.makedirs(out_dir, exist_ok=True)
     scenes = []
     if mode == "suite":
@@ -159,11 +195,21 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                         committed.update(
                             r["scene_hash"] for r in json.load(f)["scenes"])
         suite_hashes = frozenset(committed)
-        gen = {"push": demo_scene, "push2": demo_scene2,
-               "pick": demo_scene3}[task]
-        for i in range(episodes):
-            band = bands[i % len(bands)]
-            scenes.append(gen(namespace, i, band, CONSTANTS, suite_hashes))
+        if task == "commanded":
+            # "bands" entries are instruction cells (CELLS4 vocabulary)
+            for i in range(episodes):
+                cell = bands[i % len(bands)]
+                slot, goal = int(cell[1]), cell[3:]
+                base = demo_scene4(namespace, i, CONSTANTS, suite_hashes)
+                scenes.append(bind_instruction(base, slot, goal,
+                                               bool(marker)))
+        else:
+            gen = {"push": demo_scene, "push2": demo_scene2,
+                   "pick": demo_scene3}[task]
+            for i in range(episodes):
+                band = bands[i % len(bands)]
+                scenes.append(gen(namespace, i, band, CONSTANTS,
+                                  suite_hashes))
 
     index_rows, truth_rows = [], []
     for scene in scenes:
@@ -207,8 +253,12 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--device", default="",
                    help="required for ckpt: policies (e.g. cpu, cuda:0)")
-    p.add_argument("--task", default="push", choices=["push", "push2", "pick"],
+    p.add_argument("--task", default="push",
+                   choices=["push", "push2", "pick", "commanded"],
                    help="demos-mode scene generator (suite mode auto-detects)")
+    p.add_argument("--marker", type=int, default=0, choices=[0, 1],
+                   help="task=commanded demos: render the goal marker "
+                        "(marker-arm corpora) or not (channel-arm corpora)")
     a = p.parse_args()
 
     if a.mode == "suite" and not a.suite:
@@ -218,7 +268,8 @@ def main():
             if getattr(a, arg) is None:
                 p.error(f"--{arg.replace('_', '-')} is required in mode=demos")
         bands = a.bands.split(",")
-        valid = {"push": BANDS, "push2": BANDS2, "pick": BANDS3}[a.task]
+        valid = {"push": BANDS, "push2": BANDS2, "pick": BANDS3,
+                 "commanded": CELLS4}[a.task]
         for b in bands:
             if b not in valid:
                 p.error(f"unknown band {b!r}")
@@ -227,7 +278,7 @@ def main():
 
     index = run_collection(a.mode, a.suite, a.episodes or 0,
                            a.seed_namespace or "", bands, a.policy,
-                           a.action_noise, a.out, a.device, a.task)
+                           a.action_noise, a.out, a.device, a.task, a.marker)
     c = index["counts"]
     print(f"collected {c['total']} episodes ({c['successes']} successes) -> {a.out}")
 

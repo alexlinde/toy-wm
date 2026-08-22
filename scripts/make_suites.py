@@ -1,5 +1,9 @@
-"""Generate the committed R0 suites (design §6). Deterministic; the gate
-(G3) and the test suite verify regeneration reproduces committed hashes."""
+"""Generate ALL committed suites (R0 design §6; extended per rung).
+Deterministic; gates and the test suite verify regeneration reproduces
+committed hashes. World v3 (R4): every suite re-stamped under the v3
+constants hash (scene content invariant — tile constants do not enter
+scenes1-3 generation); F4 suites added, in marker=0 (channel arms) and
+marker=1 (marker ceiling arm) variants over IDENTICAL scenes."""
 
 import argparse
 import json
@@ -7,8 +11,9 @@ import os
 
 from toy_wm.world.constants import CONSTANTS
 from toy_wm.world.scenes import build_suite
-
-SUITES = (("dev_v1", 8), ("r1_heldout_v1", 12))
+from toy_wm.world.scenes2 import build_suite2
+from toy_wm.world.scenes3 import build_suite3
+from toy_wm.world.scenes4 import build_suite4
 
 
 def main():
@@ -16,9 +21,28 @@ def main():
     p.add_argument("--out-dir", required=True)
     a = p.parse_args()
     os.makedirs(a.out_dir, exist_ok=True)
-    for name, per_band in SUITES:
-        suite = build_suite(name, per_band, CONSTANTS)
-        path = os.path.join(a.out_dir, f"suite_{name}.json")
+    builds = [
+        ("dev_v1", lambda: build_suite("dev_v1", 8, CONSTANTS)),
+        ("r1_heldout_v1", lambda: build_suite("r1_heldout_v1", 12,
+                                              CONSTANTS)),
+        ("r2_dev_v1", lambda: build_suite2("r2_dev_v1", 8, CONSTANTS)),
+        ("r2_heldout_v1", lambda: build_suite2("r2_heldout_v1", 12,
+                                               CONSTANTS)),
+        ("f3_dev_v1", lambda: build_suite3("f3_dev_v1", 8, CONSTANTS)),
+        ("f3_heldout_v1", lambda: build_suite3("f3_heldout_v1", 12,
+                                               CONSTANTS)),
+        ("f4_dev_v1", lambda: build_suite4("f4_dev_v1", 24, False,
+                                           CONSTANTS)),
+        ("f4_heldout_v1", lambda: build_suite4("f4_heldout_v1", 36, False,
+                                               CONSTANTS)),
+        ("f4_dev_marker_v1", lambda: build_suite4("f4_dev_v1", 24, True,
+                                                  CONSTANTS)),
+        ("f4_heldout_marker_v1", lambda: build_suite4("f4_heldout_v1", 36,
+                                                      True, CONSTANTS)),
+    ]
+    for fname, fn in builds:
+        suite = fn()
+        path = os.path.join(a.out_dir, f"suite_{fname}.json")
         with open(path, "w") as f:
             json.dump(suite, f, indent=1)
         print(f"{path}: {len(suite['scenes'])} scenes, "
