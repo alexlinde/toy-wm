@@ -15,6 +15,7 @@ Rent a GPU only when a rung's training grid warrants it:
 | R0 substrate, teachers, suites, videos | local |
 | Single training run (R1-scale, 64px, small nets) | local if <~30 min, else 1×A100 |
 | Seed grids / lever grids (R2+) | 1×A100 first; 4×/8× flat-rate only when the grid is wide (width is free per GPU-h — the parent's rule) |
+| Independent arms on one card | RUN CONCURRENTLY (paid for at R3: our nets use ~40% GPU / 1.3 GB VRAM / one CPU core per run — serial chains waste half the card. Two nohup chains with separate logs, e.g. `R3_W2_ARMS=x` per shell, halved wave-2 wall-clock and cost at zero science change. Author future chain scripts arm-parallel by default.) |
 | Anything reproduction-bearing | pin the GPU CLASS in the read's record (the parent measured A100-vs-H100 trajectory divergence; class is scope) |
 
 ## Lambda Cloud

@@ -1,6 +1,86 @@
 # RESULTS — headline numbers per rung
 (created at R0 close, 2026-08-20, per SPEC §6)
 
+## R3 — the breadth rung — **CLOSED: F2 floor missed; B5 CHALLENGED;
+   first positive implicit-HL read; token-delegation finding**
+   (2026-08-22)
+
+Design: research/2026-08-21_r3_design.md (+ amendments). Read:
+research/artifacts/r3_read.json. World v2 (owned bit-exact engine,
+pymunk deleted — amendment #1). Families: F1 push / F2 push-push /
+F3 pick-place, per-family heldout censuses (36 each). Corpora: 200
+demos/family (plain + σ=0.05 noise sets). 24 runs across two waves
+(dp carrier; l1 + noise arms wave 2). Carrier-arm cells, successes/36
+(seeds 0/1/2, median bold in read JSON):
+
+| cell | F1 | F2 | F3 |
+|---|---|---|---|
+| united-token (dp) | 33,30,34 · med 33 | 22,16,12 · med 16 | 34,31,31 · med 31 |
+| specialists (dp) | 30,31,33 · med 31 | 25,20,22 · med 22 | 35,36,36 · med 36 |
+| united no-token | 34,33,32 · med 33 | 23,20,19 · med 20 | 32,33,33 · med 33 |
+| united iHL (null) | 32,34,31 · med 32 | 24,22,20 · med 22 | 35,33,33 · med 33 |
+| united iHL (oracle) | 33,34,31 | 23,19,22 | 35,32,32 |
+| l1-united | 35,33,34 · med 34 | 21,18,19 · med 19 | 30,32,32 · med 32 |
+| united on noise corpora | 30,31,29 · med 30 | 20,17,22 · med 20 | 33,34,33 · med 33 |
+
+**Findings (paired exact McNemar, 108 trials/contrast):**
+1. **B5 CHALLENGED (Q1): specialists superior on 2 of 3 families at
+   matched content.** F2: spec +32/−15 (p=0.019); F3: spec +12/−1
+   (p=0.003, specialists near-ceiling 35–36/36); F1 parity (p=0.45).
+   Breadth is NOT free at 600 demos / fixed capacity+steps —
+   opposite sign to the parent's G1-(f). Underfit signature: united
+   train loss ~0.0105 vs ~0.0066 single-family. Eyes localize the
+   breadth tax: F2 = post-boundary idle/perseveration, incl. observed
+   cross-family leakage (a LIFT at the stage boundary); F3 =
+   place-point endgame fumbles (off-center release → re-grab
+   oscillation). The tax lands on decision points and precision
+   endgames, not on nominal-path control.
+2. **Floors: F1 92% ✓, F2 44% ✗ (< 50%), F3 86% ✓.** No rung kill
+   (no family < 40%). F2 remains the program's hard family — even
+   specialists sit at 61%.
+3. **First positive implicit-HL read (Q2):** iHL-null beats plain
+   united on F2 +33/−17 (p=0.033); oracle ≈ null (p=0.86) → the gain
+   is a TRAINING-TIME scaffold effect (π0.7 form: supervise stages,
+   deploy null), not runtime stage information. Nil on F1/F3
+   (p=1.0/0.30). Where R2 (2 stages, single task) measured nil, R3's
+   richer stage structure pays on exactly the sequencing family —
+   consistent with the structure-depth hypothesis. Modest
+   significance; single family; B3 comes off notice but is not
+   confirmed.
+4. **The task token is redundant but TRUSTED (Q3 + confusion):**
+   correct-token vs no-token ≈ parity everywhere (p≥0.11; no-token
+   trends better on F2). But the confusion diagnostic shows
+   delegation: wrong token collapses F2 to 2/36 (p=1e-05) and F3 to
+   5/36 (p≈3e-09); eyes confirm right-skill-wrong-task in BOTH
+   directions (push-servos into the pedestal base under tok0;
+   latch-lift-hover on push scenes under tok2). F1 is immune (push =
+   default behavior). Null-token cells are confounded — no task-token
+   dropout was trained, so the NULL row is an untrained embedding
+   (F3 0/36 overstates). Design rule exported to R4: channel dropout
+   at train time is mandatory, or delegation is built in.
+5. **Head regimes converge at multitask:** l1-united ≈ dp-united on
+   all families (p≥0.18), with l1 far more stable on F2 ({21,18,19}
+   vs {22,16,12}) and ~3× cheaper to train. R2's decisive dp lever
+   does not transfer to the v2-world + teacher-v2 + pooled regime;
+   attribution (capacity split vs reduced demo multimodality)
+   unresolved — flagged as an open question, not a reversal of R2's
+   within-regime record.
+6. **DART noise lever (σ=0.05): nil everywhere** (p≥0.14) — the
+   funded lever prices out as a clean negative at this scale.
+7. **Stage-1 completion 31–35/36 across every F2 cell** — the failure
+   mass stays post-boundary; multitasking did not change R2's
+   mechanism, only its rate.
+
+**THESIS consequences:** B5 annotated CHALLENGED at toy scale (the
+central surprise of the rung); B3 annotated with its first positive
+(training-time scaffold, structure-proportional); B1 gains the R3
+regime-dependence wrinkle (l1 ≈ dp at multitask); B6 gains the
+delegation mechanism note (redundant channels capture control).
+
+**Cost:** ≈ $20.50 (1×A100 us-east-1, ~10.3 h, both waves; wave 2 run
+as two concurrent chains — see RUNBOOK). Cap $50 (raised from $40
+mid-flight, amendment #2). Program spend to date ≈ $35.
+
 ## R2 — the sequencing rung — **CLOSED: bar missed, decisive ingredient
    read** (2026-08-21)
 

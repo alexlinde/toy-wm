@@ -40,6 +40,12 @@ from ~10² demonstrations with an expressive action head.**
   demonstrator multimodality (human/stochastic demos) — absent here by
   R0's own A7 design. The head question re-opens at R2 where
   multimodality is structural (stage order/switching), per B2.
+- **R3 wrinkle (2026-08-22):** at pooled multitask under world v2 +
+  teacher v2, l1-united ≈ dp-united on every family (p≥0.18), with l1
+  markedly more seed-stable on the sequencing family. R2's decisive
+  dp advantage is regime-dependent; whether the pooled capacity split
+  hurts dp specifically, or teacher-v2 reduced demo multimodality, is
+  an open attribution (RESULTS R3 #5).
 
 **B2. The binding constraint at longer horizon is SEQUENCING, not
 perception or reactive control.**
@@ -62,12 +68,21 @@ protocol — not runtime decision content.
 
 **B3. Implicit hierarchy — subtask supervision at training time, null
 at runtime — is the transferable form of the frontier's HL/LL split.**
+- **R3 annotation (2026-08-22, RESULTS R3): FIRST POSITIVE, off
+  notice.** iHL (dp carrier, stage token dropout 0.3, 3 families)
+  beat plain united on the sequencing family F2 +33/−17 (p=0.033);
+  oracle ≈ null (p=0.86) — a pure TRAINING-TIME scaffold effect,
+  exactly the π0.7/Ln form. Nil on F1/F3. Where R2's 2-stage single
+  task read nil, richer stage structure pays where sequencing lives —
+  the structure-depth hypothesis survives its first test. Modest p,
+  one family: supported-not-confirmed; R4+ should retest where stage
+  structure deepens further (chained instructions).
 - **R2 annotation (2026-08-21, RESULTS R2): NOT reproduced at this
   scale/form.** The π0.7-form stage token (l1 carrier, dropout 0.3,
   200 demos, 2 stages) measured nil: null ≈ plain (p=0.51), oracle ≈
   null (p=0.12/0.80). Scoped, not falsified — the parent's Ln ran at
-  w2 scale on richer stage structure; the belief is on notice pending
-  R3's multi-task setting.
+  w2 scale on richer stage structure; the belief was on notice pending
+  R3's multi-task setting (resolved above).
 - π0.5 (Physical Intelligence, 2025): joint training with high-level
   subtask prediction; the deployed low-level consumes its own implicit
   decomposition.
@@ -93,6 +108,18 @@ runtime.**
   kill) — a cheap standing lever here.
 
 **B5. Data breadth beats specialist depth at matched content.**
+- **R3 annotation (2026-08-22, RESULTS R3): CHALLENGED at toy scale.**
+  United vs matched-content specialists, end-to-end, fixed
+  capacity/steps: specialists superior on F2 (p=0.019) and F3
+  (p=0.003, near-ceiling); parity on F1. The breadth tax concentrates
+  at decision points (stage boundaries, incl. observed cross-family
+  mode leakage) and precision endgames — the places capacity
+  shortage shows first (united train loss 0.0105 vs 0.0066
+  single-family). Opposite sign to the parent's G1-(f), whose united
+  arm ran under the plan scaffold (decision points externalized) —
+  consistent with, not contradicting, the scaffold story. Standing
+  falsifier: does the tax vanish with capacity/steps scaling (the B7
+  shape question)? Untested here; candidate R4+ rider.
 - Parent, G1-(f) (2026-08-12): the united demos-only multitask arm beat
   matched-content specialists on every seed-pair (knock 16 vs 7, pile
   26 vs 1 medians, McNemar decisive).
@@ -102,6 +129,15 @@ runtime.**
   did not survive our own measurement.
 
 **B6. Distillation does not absorb a population; conditioning might.**
+- **R3 mechanism note (2026-08-22): redundant channels capture
+  control.** The R3 task token added nothing over pixels when correct
+  (p≥0.11) yet a wrong token collapsed F2/F3 to 2/36 and 5/36
+  (p≤1e-05) — right skill, wrong task, both directions, confirmed by
+  eyes. A conditioning channel trained always-present is TRUSTED even
+  when redundant; the model delegates task identification to it.
+  Design rule for R4 tapes/tokens: train-time channel dropout is
+  mandatory, or delegation is built in (and the deploy-time channel
+  becomes a single point of failure).
 Parent: seven excluded mechanisms across off-policy distillation
 (e3b→p5, six) and on-policy DAgger-style relabel (G4, the seventh —
 audited step-exact and still lost stable-but-worse). The untested third
