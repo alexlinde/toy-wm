@@ -14,6 +14,53 @@ collapse (G2-(ii): every flat arm ≈0 while the same checkpoints under
 plan-driven sequencing held 16/16). The literature proves the positive
 half at small scale (see B1). The open question is the boundary between
 them — that boundary is this project's subject.
+- **R0–R4 annotation (2026-08-22): the boundary is LOCATED, and it is
+  not where the folklore puts it.** End-to-end BC works at 64 px from
+  10²–10³ demos for every task whose goal and arguments are carried by
+  POSITION (R1 92%, R3 86–92%, even two-stage R2/F2 at ~65%+ with the
+  right head). It fails — killed, pre-registered — the moment task
+  identity must be carried by ATTRIBUTE BINDING (R4: two
+  interchangeable objects bound by color-matching). The probes acquit
+  perception (0.15 u readout) and convict the REPRESENTATION: action
+  gradients never install the binding (pixels 100% decodable, trained
+  trunk at chance). Not data (3× priced), not the head (dp banked),
+  not resolution. See B10.
+
+## The 2026-08-22 revision — rethinking the frontier map
+
+With perception measured good and the trunk convicted, the frontier
+stacks read differently than they did at founding:
+
+1. **Why every VLA rides a pretrained vision(-language) backbone**
+   (π0/PaliGemma, OpenVLA/Prismatic, GEN-0 multimodal): the standard
+   story is semantics/instructions. Our ladder suggests a lower-level
+   reading — the backbone SUPPLIES ATTRIBUTE BINDING that BC action
+   gradients cannot install from scratch. A from-scratch toy trunk is
+   the ablation of that choice, and it fails exactly on binding. This
+   is now our sharpest transferable claim, and it is testable at toy
+   scale (B10 falsifier).
+2. **GEN-1.5's one-shot prompt**: at trainable scale the tape
+   collapsed into ordinary conditioning (B6 falsifier, R4). Their
+   emergence story lives or dies at pretraining scale; nothing about
+   the MECHANISM survives miniaturization. What does survive:
+   compositional structure generalizes where enumeration cannot (R4
+   Q3) — slots, not examples, are the transferable part of task
+   specification.
+3. **π0.5's hierarchy**: reproduced only as a training-time scaffold,
+   only where sequencing structure exists (R3 F2, p=0.033), never as
+   runtime decision content — consistent with the parent's G2.
+4. **The generalist claim (G1-(f), Octo/π0 folklore)**: breadth was
+   NOT free at fixed capacity (R3, specialists superior on 2/3
+   families) — capacity/optimization budgets are part of any honest
+   breadth claim.
+5. **What the frontier's machinery is FOR, per this ladder**:
+   expressive heads answer demonstrator ambiguity (R2 sequencing, R4
+   method choice — and nothing else); conditioning channels answer
+   scene ambiguity (inert until ambiguity was constructed, then
+   load-bearing but expensive); hierarchy answers deep stage
+   structure at train time; pretrained backbones answer binding. Each
+   mechanism has now been caught earning its keep against its
+   specific ambiguity — or measured inert without it.
 
 ## Beliefs, with sources
 
@@ -104,6 +151,12 @@ at runtime — is the transferable form of the frontier's HL/LL split.**
 
 **B4. Predict the future as a training objective; act reactively at
 runtime.**
+- **R4 sharpening (2026-08-22): re-motivated as a REPRESENTATION
+  shaper.** The binding probe gives B4 its precise toy-scale job:
+  a future-prediction (or attribute-reconstruction) auxiliary should
+  force the trunk to RETAIN what action gradients discard. The
+  standing lever now has a measurable target — trunk binding
+  decodability — and belongs in the tile-rerun phase's arm grid.
 - DYNA-2 (2026; see research/2026-08-18_pseudocode_diff_dyna2.md):
   ablations show joint future-prediction training beats action-only at
   every data scale, while the deployed policy never consumes a
@@ -185,6 +238,21 @@ line). Design consequence: R0's scripted teachers must act only on
 information the student's observation carries, or the gap is designed
 in from day one.
 
+**B10. Action gradients do not install task-relevant perception;
+binding must be SUPPLIED.** (New, 2026-08-22 — the ladder's own
+finding.) Evidence: R4 probe pair — object x readable to 0.15 u and
+the commanded object 100%-decodable from pixels, yet the trained
+trunk's conditioning vector holds binding at chance; meanwhile the
+same trunk supports 90%+ control wherever position proxies exist.
+Supply candidates, in expected order of toy-scale cost: (a)
+architecture (attribute-preserving features — e.g. per-keypoint
+channel descriptors alongside coordinates), (b) auxiliary objectives
+(B4's future-prediction / attribute reconstruction), (c) pretrained
+backbones (the frontier's answer — see the 2026-08-22 revision §1).
+Falsifier: an attribute-preserving trunk fails to lift the F4 marker
+ceiling above the position-proxy regime → the binding diagnosis is
+wrong or incomplete. This belief is the tile-rerun phase's subject.
+
 **B9. Measurement is the product.** Per-scene truth tables, paired
 dominance reads, pre-registered bars/kills, and eyes-on-video are what
 made every parent negative a FINDING instead of a vibe. The entire
@@ -199,9 +267,12 @@ at reduced scale, not reduced rigor.
 - R2 solved by expressive heads + chunking ALONE → B2's sequencing
   story was an artifact of the parent's unimodal heads; the scaffold
   finding gets re-read.
-- R4 prompt-conditioning matching R3's token form at equal data → B6's
-  third family collapses into ordinary conditioning; the GEN-1.5
-  "physical prompt" framing adds nothing at trainable scale.
+- ~~R4 prompt-conditioning matching R3's token form at equal data →
+  B6's third family collapses into ordinary conditioning~~ **FIRED
+  2026-08-22** (RESULTS R4 #3): tape ≈ flat token, loses to comp.
+- Tile-rerun phase: an attribute-preserving trunk failing to lift the
+  binding ceiling → B10 is wrong or incomplete, and the frontier-
+  backbone reading in the 2026-08-22 revision §1 falls with it.
 
 ## Reference index (full reads live in research/)
 
