@@ -39,6 +39,12 @@ def main():
                                                   CONSTANTS)),
         ("f4_heldout_marker_v1", lambda: build_suite4("f4_heldout_v1", 36,
                                                       True, CONSTANTS)),
+        # small dev censuses (R4 amendment #3): dp training monitors 3
+        # checkpoints; a 144-cell DDPM dev eval would cost ~50 min/run
+        ("f4_dev_small_v1", lambda: build_suite4("f4_dev_small_v1", 4,
+                                                 False, CONSTANTS)),
+        ("f4_dev_small_marker_v1", lambda: build_suite4("f4_dev_small_v1",
+                                                        4, True, CONSTANTS)),
     ]
     for fname, fn in builds:
         suite = fn()
