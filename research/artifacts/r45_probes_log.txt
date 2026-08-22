@@ -1,0 +1,93 @@
+/home/alexlinde/dev/toy-wm/scripts/perception_probes.py:187: UserWarning: Converting a tensor with requires_grad=True to a scalar may lead to unexpected behavior.
+Consider using tensor.detach() first. (Triggered internally at /__w/pytorch/pytorch/torch/csrc/autograd/generated/python_variable_methods.cpp:822.)
+  print(f"  binding-cnn step {step+1} ce={float(loss):.4f}")
+  binding-cnn step 500 ce=0.0002
+  binding-cnn step 1000 ce=0.0000
+  binding-cnn step 1500 ce=0.0000
+  binding-cnn step 2000 ce=0.0000
+  binding-trunk step 500 ce=0.6664
+  binding-trunk step 1000 ce=0.6671
+  binding-trunk step 1500 ce=0.6121
+  binding-trunk step 2000 ce=0.6285
+PROBE 2 (binding decodability): {"n_train": 1200, "n_val": 300, "val_majority_frac": 0.6, "pixel_cnn_acc": 1.0, "frozen_trunk_linear_acc": 0.623}
+ssm_s0: trunk_acc=0.623
+  binding-cnn step 500 ce=0.0002
+  binding-cnn step 1000 ce=0.0000
+  binding-cnn step 1500 ce=0.0000
+  binding-cnn step 2000 ce=0.0000
+  binding-trunk step 500 ce=0.6458
+  binding-trunk step 1000 ce=0.6599
+  binding-trunk step 1500 ce=0.6405
+  binding-trunk step 2000 ce=0.6287
+PROBE 2 (binding decodability): {"n_train": 1200, "n_val": 300, "val_majority_frac": 0.6, "pixel_cnn_acc": 1.0, "frozen_trunk_linear_acc": 0.613}
+ssm_s1: trunk_acc=0.613
+  binding-cnn step 500 ce=0.0002
+  binding-cnn step 1000 ce=0.0000
+  binding-cnn step 1500 ce=0.0000
+  binding-cnn step 2000 ce=0.0000
+  binding-trunk step 500 ce=0.6470
+  binding-trunk step 1000 ce=0.6545
+  binding-trunk step 1500 ce=0.6207
+  binding-trunk step 2000 ce=0.6344
+PROBE 2 (binding decodability): {"n_train": 1200, "n_val": 300, "val_majority_frac": 0.6, "pixel_cnn_acc": 1.0, "frozen_trunk_linear_acc": 0.593}
+ssm_s2: trunk_acc=0.593
+  binding-cnn step 500 ce=0.0002
+  binding-cnn step 1000 ce=0.0000
+  binding-cnn step 1500 ce=0.0000
+  binding-cnn step 2000 ce=0.0000
+  binding-trunk step 500 ce=0.6233
+  binding-trunk step 1000 ce=0.5607
+  binding-trunk step 1500 ce=0.5185
+  binding-trunk step 2000 ce=0.5954
+PROBE 2 (binding decodability): {"n_train": 1200, "n_val": 300, "val_majority_frac": 0.6, "pixel_cnn_acc": 1.0, "frozen_trunk_linear_acc": 0.62}
+ssm_feat_s0: trunk_acc=0.62
+  binding-cnn step 500 ce=0.0002
+  binding-cnn step 1000 ce=0.0000
+  binding-cnn step 1500 ce=0.0000
+  binding-cnn step 2000 ce=0.0000
+  binding-trunk step 500 ce=0.6049
+  binding-trunk step 1000 ce=0.5702
+  binding-trunk step 1500 ce=0.5901
+  binding-trunk step 2000 ce=0.5751
+PROBE 2 (binding decodability): {"n_train": 1200, "n_val": 300, "val_majority_frac": 0.6, "pixel_cnn_acc": 1.0, "frozen_trunk_linear_acc": 0.64}
+ssm_feat_s1: trunk_acc=0.64
+  binding-cnn step 500 ce=0.0002
+  binding-cnn step 1000 ce=0.0000
+  binding-cnn step 1500 ce=0.0000
+  binding-cnn step 2000 ce=0.0000
+  binding-trunk step 500 ce=0.6322
+  binding-trunk step 1000 ce=0.6116
+  binding-trunk step 1500 ce=0.5424
+  binding-trunk step 2000 ce=0.5838
+PROBE 2 (binding decodability): {"n_train": 1200, "n_val": 300, "val_majority_frac": 0.6, "pixel_cnn_acc": 1.0, "frozen_trunk_linear_acc": 0.68}
+ssm_feat_s2: trunk_acc=0.68
+  binding-cnn step 500 ce=0.0002
+  binding-cnn step 1000 ce=0.0000
+  binding-cnn step 1500 ce=0.0000
+  binding-cnn step 2000 ce=0.0000
+  binding-trunk step 500 ce=0.0615
+  binding-trunk step 1000 ce=0.0230
+  binding-trunk step 1500 ce=0.0135
+  binding-trunk step 2000 ce=0.0080
+PROBE 2 (binding decodability): {"n_train": 1200, "n_val": 300, "val_majority_frac": 0.6, "pixel_cnn_acc": 1.0, "frozen_trunk_linear_acc": 1.0}
+ssm_aux_s0: trunk_acc=1.0
+  binding-cnn step 500 ce=0.0002
+  binding-cnn step 1000 ce=0.0000
+  binding-cnn step 1500 ce=0.0000
+  binding-cnn step 2000 ce=0.0000
+  binding-trunk step 500 ce=0.0693
+  binding-trunk step 1000 ce=0.0277
+  binding-trunk step 1500 ce=0.0135
+  binding-trunk step 2000 ce=0.0089
+PROBE 2 (binding decodability): {"n_train": 1200, "n_val": 300, "val_majority_frac": 0.6, "pixel_cnn_acc": 1.0, "frozen_trunk_linear_acc": 1.0}
+ssm_aux_s1: trunk_acc=1.0
+  binding-cnn step 500 ce=0.0002
+  binding-cnn step 1000 ce=0.0000
+  binding-cnn step 1500 ce=0.0000
+  binding-cnn step 2000 ce=0.0000
+  binding-trunk step 500 ce=0.0721
+  binding-trunk step 1000 ce=0.0267
+  binding-trunk step 1500 ce=0.0146
+  binding-trunk step 2000 ce=0.0085
+PROBE 2 (binding decodability): {"n_train": 1200, "n_val": 300, "val_majority_frac": 0.6, "pixel_cnn_acc": 1.0, "frozen_trunk_linear_acc": 1.0}
+ssm_aux_s2: trunk_acc=1.0

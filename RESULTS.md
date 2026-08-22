@@ -1,6 +1,77 @@
 # RESULTS — headline numbers per rung
 (created at R0 close, 2026-08-20, per SPEC §6)
 
+## R4.5 — the binding ladder — **CLOSED: B10 SUPPORTED (revised form)
+   — supervised binding transforms variable binding (p≈0, +45 median
+   scenes, clears R4's floor); availability alone is NULL; mechanism
+   confirmed by the decodability instrument** (2026-08-22)
+
+Design: research/2026-08-22_r45_design.md (+ amendments). Read:
+research/artifacts/r45_read.json; probes: r45_probes.json. 27 dp runs:
+{ssm control, ssm_feat (+0.13M per-keypoint descriptors), ssm_aux
+(+0.01M attribute-reconstruction head, weight 0.1, discarded at
+deploy)} x {T1 landmark, T2 static-convention, T3 = R4's marker task
+on the SAME XL corpus} x 3 seeds. Teacher v3 (composite push/carry
+with wall-pinned grab-and-move and near-miss re-engage; 72/72 smoke;
+15% recovery-state spawns in T1/T2 corpora).
+
+| cell (med) | T1 /36 | T2 /36 | T3 trained /180 | T3 held-out /36 |
+|---|---|---|---|---|
+| ssm | 25 | 28 | 113 (63%) | 18,29,26 |
+| ssm_feat | 27 | 24 | 113 (63%) | 29,27,27 |
+| **ssm_aux** | 27 | 23 | **158 (88%)** | 32,25,6 |
+
+**Findings (paired exact McNemar, pooled 3 seeds):**
+1. **The auxiliary transforms variable binding:** T3 aux vs control
+   +194/−49 (p≈0); aux vs feat +184/−54 (p≈0); trained-cell medians
+   63% → 88%, every aux seed 87–94% — clearing the 80% floor that
+   killed R4, with 0.01M params discarded at deploy. Eyes: the
+   wrong-object class is GONE; residue = near-misses + carry-stalls.
+2. **Availability is NULL:** feat vs control p=0.32 on T3 despite the
+   attributes sitting in its input descriptors. B10's verb is wrong as
+   drafted — binding must be SUPERVISED, not merely supplied: action
+   gradients do not select available information.
+3. **The instrument confirms the mechanism exactly:** binding
+   decodability from trunk features — ssm 0.59–0.62 (= chance),
+   ssm_feat 0.62–0.68, **ssm_aux 1.00/1.00/1.00** — the
+   pre-registered decodability↔success correlation in its sharpest
+   possible form.
+4. **T2 measured a different thing than designed** (recorded
+   deviation): the fixed color convention is STATIC binding, solvable
+   by color-selective keypoints — no trunk separation (aux trend
+   −26/+14, p=0.08 = a mild supervision tax). The strict B10
+   condition ("both binding tasks") is void; binding discrimination
+   lives entirely in per-scene VARIABLE binding. Static vs variable
+   binding is itself a finding.
+5. **T1 missed its 80% floor for every trunk** (~70–80%, clustered):
+   landmark goals cost ~20 points vs R1's self-binding marker, and
+   the failure profile is a wall at 3.0–3.3 u (46/54 in (3,6]) — the
+   marker's success-template (object nested in outline) was doing
+   endgame-precision work; a floor-level tile gives no distinctive
+   "delivered" appearance. Goal-CUE GEOMETRY is worth ~20 points of
+   endgame precision before any binding enters. (An earlier occlusion
+   hypothesis was geometrically wrong — user-caught; tiles live in
+   the ground band, objects rest above it.)
+6. **Honest caveat — the supervision's prior leaks:** aux held-out
+   {32, 25, 6} is high-variance; aux labels only ever pair objects
+   with commanded goals, and seed 2's trunk absorbed "o1 never goes
+   to tile_b", collapsing exactly the novel combination. Supervised
+   binding buys the trained distribution; its label statistics can
+   constrain what "possible tasks" look like.
+7. Sanity anchor: t3_ssm reproduced R4's marker_dp SCENE-FOR-SCENE in
+   all three seeds (deterministic training) — the trunk was provably
+   the only delta.
+
+**THESIS consequences:** B10 SUPPORTED in revised form (supervision,
+not availability); B4's objective family now has a measured +25-point
+instance at 0.01M params; the scene-report convergence note
+(2026-08-22) ties this to toy-cot's enumerate-then-reason and the
+frontier's reasoning axis.
+
+**Cost:** ≈ $9.75 (1×A100, 4.9 h, three concurrent trunk chains; both
+prior ops pitfalls closed — .git shipped, sentinels observed). Program
+spend ≈ $62 of $150–200.
+
 ## R4 — the channel rung — **CLOSED: RUNG KILL (pre-registered) with a
    located mechanism; B6 falsifier FIRED; compositional generalization
    CONFIRMED; the bottleneck probe-isolated to the TRUNK** (2026-08-22)

@@ -157,6 +157,13 @@ runtime.**
   force the trunk to RETAIN what action gradients discard. The
   standing lever now has a measurable target — trunk binding
   decodability — and belongs in the tile-rerun phase's arm grid.
+- **R4.5 annotation (2026-08-22): the objective family DELIVERED** —
+  attribute reconstruction (a static cousin of future-prediction) at
+  0.01M params / weight 0.1, discarded at deploy, was the single
+  largest capability lever the ladder has measured (+25 points, p≈0,
+  RESULTS R4.5). The full future-prediction form remains untested
+  (the parent's B4 evidence + this result make it the obvious next
+  objective if the program continues past R5).
 - DYNA-2 (2026; see research/2026-08-18_pseudocode_diff_dyna2.md):
   ablations show joint future-prediction training beats action-only at
   every data scale, while the deployed policy never consumes a
@@ -239,8 +246,23 @@ information the student's observation carries, or the gap is designed
 in from day one.
 
 **B10. Action gradients do not install task-relevant perception;
-binding must be SUPPLIED.** (New, 2026-08-22 — the ladder's own
-finding.) Evidence: R4 probe pair — object x readable to 0.15 u and
+binding must be SUPERVISED.** (New, 2026-08-22; verb revised same day
+by the R4.5 result.)
+- **R4.5 annotation (2026-08-22, RESULTS R4.5): SUPPORTED, revised.**
+  The attribute-reconstruction auxiliary (candidate b) took the
+  variable-binding task 63% → 88% (p≈0, every seed) and drove trunk
+  binding decodability from chance to 1.00/1.00/1.00 — the
+  pre-registered mechanism correlation exact. The architectural
+  candidate (a) was NULL (p=0.32) with decodability barely off chance
+  DESPITE the attributes sitting in its inputs: availability is not
+  selection. Supervision is the operative verb — which is also the
+  correct reading of why VLA backbones work (their pretraining
+  supervised the attributes) and of GEN's no-LLM bet (prediction
+  objectives as the supervisor; see the scene-report convergence
+  note). Caveats carried: the supervision's label statistics leak
+  into task priors (aux held-out variance {32,25,6}); static binding
+  needs none of this (T2); goal-cue geometry is a separate ~20-point
+  endgame effect (T1). Evidence: R4 probe pair — object x readable to 0.15 u and
 the commanded object 100%-decodable from pixels, yet the trained
 trunk's conditioning vector holds binding at chance; meanwhile the
 same trunk supports 90%+ control wherever position proxies exist.
@@ -270,9 +292,12 @@ at reduced scale, not reduced rigor.
 - ~~R4 prompt-conditioning matching R3's token form at equal data →
   B6's third family collapses into ordinary conditioning~~ **FIRED
   2026-08-22** (RESULTS R4 #3): tape ≈ flat token, loses to comp.
-- Tile-rerun phase: an attribute-preserving trunk failing to lift the
-  binding ceiling → B10 is wrong or incomplete, and the frontier-
-  backbone reading in the 2026-08-22 revision §1 falls with it.
+- ~~Tile-rerun phase: an attribute-preserving trunk failing to lift
+  the binding ceiling → B10 wrong or incomplete~~ **RESOLVED
+  2026-08-22 (RESULTS R4.5): the supervised trunk lifted the ceiling
+  63%→88% (p≈0) with the mechanism instrument at 1.00; the
+  UNSUPERVISED attribute trunk failed — B10 survives with its verb
+  corrected to SUPERVISED.**
 
 ## Reference index (full reads live in research/)
 
