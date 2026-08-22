@@ -1,0 +1,17 @@
+{
+ "probe1_perception_readout": {
+  "n_train": 5024,
+  "n_val": 1256,
+  "err_units_mean": 0.154,
+  "err_units_p50": 0.13,
+  "err_units_p90": 0.277,
+  "err_units_p99": 0.651
+ },
+ "probe2_binding": {
+  "n_train": 1200,
+  "n_val": 300,
+  "val_majority_frac": 0.6,
+  "pixel_cnn_acc": 1.0,
+  "frozen_trunk_linear_acc": 0.603
+ }
+}
