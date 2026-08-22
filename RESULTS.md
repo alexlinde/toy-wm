@@ -1,6 +1,85 @@
 # RESULTS — headline numbers per rung
 (created at R0 close, 2026-08-20, per SPEC §6)
 
+## R4 — the channel rung — **CLOSED: RUNG KILL (pre-registered) with a
+   located mechanism; B6 falsifier FIRED; compositional generalization
+   CONFIRMED; the bottleneck probe-isolated to the TRUNK** (2026-08-22)
+
+Design: research/2026-08-22_r4_design.md (+ amendments; #3 = the
+mid-flight re-gate). Read: research/artifacts/r4_read.json. Probes:
+research/artifacts/r4_probes.json (+ note 2026-08-22_perception_
+binding_probes.md). World v3 (tiles; physics = v2 bit-exact). F4:
+2 objects x 2 tiles x pedestal, instruction = (object, goal) — 6/scene,
+held-out combination o1->tile_b excluded from ALL training. Wave 1
+(l1, 100 demos/cell) was mooted by its own ceiling (marker 36%) and
+re-gated mid-flight; wave 1' = dp + 300/cell (13 runs + guard).
+
+| arm (dp/XL, /180 trained · /36 held-out) | trained (med) | held-out |
+|---|---|---|
+| marker (goal-in-pixels ceiling) | 98,118,113 → **63%** | 18,29,26 |
+| tok-comp (object+goal tokens) | 42,46,48 → 26% | **9,7,13** |
+| tape (8-frame demo prompt) | 44,46,47 → 26% | 4,5,5 |
+| tok-flat (6-way id) | 43,44,42 → 24% | 3,4,8 |
+| marker-l1-XL guard | 108/216 (50%) | — |
+
+**Findings (paired exact McNemar):**
+1. **RUNG KILL fired** (every channel arm < 40% trained): channel-borne
+   tasking fails at this scale. All floors missed (ceiling 63% < 80%).
+2. **Q1 — the price of the channel:** marker vs each channel ≈
+   +230/−35, p≈0. Moving the task spec from pixels to ANY channel
+   costs ~38 points.
+3. **Q2 — B6's falsifier FIRED:** tape ≈ flat token on the never-
+   trained combination (p=1.0) and LOSES to comp (p=0.0026); 14% «
+   the 40% bar. In-context conditioning collapses into ordinary
+   (weaker-than-compositional) conditioning at trainable toy scale.
+4. **Q3 — compositional generalization CONFIRMED:** comp vs flat on
+   the held-out combination +22/−8 (p=0.016) at trained-cell parity
+   (p=0.55); comp's held-out rate ≈ its trained rate. Structure
+   transfers; enumeration cannot. The marker ceiling does the held-out
+   cell at ~72% of trained — goal-in-pixels composes for free.
+5. **Q4 — dropout-trained NULLs degrade gracefully** (29–31/216 vs ~46
+   channeled; R3's untrained NULL collapsed to 0/36): the delegation
+   trap is closed by construction.
+6. **Carrier: dp 63% vs l1 50% on identical data** — R2's expressive-
+   head lever reappears under METHOD multimodality (the teacher's
+   geometry-determined push-vs-carry choice), refining R1/R3 parity.
+7. **PROBES (the mechanism):** (a) perception readout localizes
+   object x to **0.15 u mean** from single 64 px frames — perception
+   is NOT the constraint anywhere in the ladder (the R2/R3 "aliased at
+   64 px" attribution is corrected on the record); (b) the commanded
+   object is decodable from raw pixels at **100%** but from the
+   trained trunk's cond vector at **60% = majority rate** — the
+   SpatialSoftmax trunk extracts positions and DISCARDS attribute
+   binding. R1–R3 succeeded on position proxies; F4 removed them.
+   One result explains the wrong-object class, the ceiling, and the
+   channel collapse. **The next lever is the trunk.**
+8. Eyes: ceiling failures = wrong-object pick-places executed
+   perfectly (argument-binding, the GEN-1.5 signature class); tape
+   held-out successes are legitimate but mostly short-range geometry.
+
+**Deviations:** wave-2 B7 rider skipped by user gate (R2 precedent —
+few-shot-adapting a sub-floor recipe reads nothing); B7's shape
+question remains open. Wave-1 (l1/500) seed-0 cells retained as
+recorded diagnostics (marker 36%, tok-flat 9%).
+
+**THESIS consequences:** B6 third family closed at toy scale
+(falsifier); B1/B2 sharpened (head lever is regime-dependent on
+DEMONSTRATOR-method multimodality); new representation-bottleneck
+finding feeds the thesis revision (user-gated, in flight).
+
+**Cost:** ≈ $16.70 (1×A100, ~8.4 h incl. ~$3.7 idle after a monitor
+stall — RUNBOOK hourly-audit rule vindicated), cap $30. Program spend
+≈ $52.
+
+### R3 addendum — wave 3 (amendment #4a), closed 2026-08-22
+Recovery-state lever on F2: spec_push2+rec vs twins +17/−14 (p=0.72,
+nil); united+rec vs twins +18/−11 (p=0.26, positive trend); both
+united-rec seeds clear the 18/36 F2 floor the twins missed (23, 22 vs
+22, 16); no side-family regressions. Priced: targeted boundary-state
+coverage joins uniform noise as a measured non-lever for F2's residual
+— which probe 1 now re-attributes to BEHAVIOR (imitated disengagement
++ small-action floor), not perception.
+
 ## R3 — the breadth rung — **CLOSED: F2 floor missed; B5 CHALLENGED;
    first positive implicit-HL read; token-delegation finding**
    (2026-08-22)

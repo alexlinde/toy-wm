@@ -46,6 +46,14 @@ from ~10² demonstrations with an expressive action head.**
   dp advantage is regime-dependent; whether the pooled capacity split
   hurts dp specifically, or teacher-v2 reduced demo multimodality, is
   an open attribution (RESULTS R3 #5).
+- **R4 resolution of the regime question (2026-08-22):** dp 63% vs l1
+  50% on identical XL corpora when the DEMONSTRATOR is multimodal at
+  the METHOD level (geometry-determined push-vs-carry). The ladder's
+  head story is now three-pointed: parity when demos are unimodal
+  (R1), decisive for within-task sequencing multimodality (R2),
+  decisive again for method multimodality (R4), parity when neither
+  is present at multitask (R3). The lever tracks demonstrator
+  ambiguity, exactly as B1's mechanism claim says.
 
 **B2. The binding constraint at longer horizon is SEQUENCING, not
 perception or reactive control.**
@@ -129,6 +137,17 @@ runtime.**
   did not survive our own measurement.
 
 **B6. Distillation does not absorb a population; conditioning might.**
+- **R4 annotation (2026-08-22, RESULTS R4): the third family's
+  falsifier FIRED.** Trained-for prompt-tape conditioning ≈ the flat
+  task token on a never-trained task variant (p=1.0) and LOSES to a
+  compositional token (p=0.0026), far below its 40% bar. At trainable
+  toy scale, in-context conditioning IS ordinary conditioning — the
+  GEN-1.5 "physical prompt" adds nothing the token doesn't. Scoped to
+  64 px / 1.5k demos / from-scratch; their emergence-at-270k-hours
+  claim was never testable here. The positive residue: COMPOSITIONAL
+  structure transfers to unseen combinations where enumeration cannot
+  (+22/−8, p=0.016) — the channel that generalizes is the one with
+  slots, not the one with examples.
 - **R3 mechanism note (2026-08-22): redundant channels capture
   control.** The R3 task token added nothing over pixels when correct
   (p≥0.11) yet a wrong token collapsed F2/F3 to 2/36 and 5/36

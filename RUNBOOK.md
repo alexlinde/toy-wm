@@ -65,7 +65,14 @@ Standing launch rules (each one paid-for upstream):
   is the failure whichever chip is idle.
 - HOURLY direct audits while anything is live: expected-artifact
   mtimes, `pgrep -f '[b]racketed'` process table, load.
+  (Paid for AGAIN at R4: an ssh `tail -f` monitor stalled silently
+  past chain-done — the DONE sentinel never arrived and the box idled
+  ~2 h ≈ $3.7. Monitor silence ≠ still-running; audit directly.)
 - Kill commands travel ALONE (see LEARNINGS B4).
+- Ship `.git` to the box (or exclude it CONSCIOUSLY): the trainer
+  calls `git rev-parse HEAD` at every checkpoint save and CRASHES the
+  chain without a repo (R4: first checkpoint, both chains, caught with
+  seconds to spare on the concurrent one).
 
 ## Chain-authoring pitfalls (bash)
 
