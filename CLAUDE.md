@@ -2,7 +2,13 @@
 
 Orientation order (every session): SPEC.md → THESIS.md → LEARNINGS.md
 (section B before writing code) → RUNBOOK.md → research/README.md.
-Current rung's design of record: research/2026-08-20_r0_design.md.
+**REOPENED 2026-11-07 (user gate, SPEC §7):** toy-wm is the ACTIVE lab
+until frontier parity at this scale (the parent toy-jepa is paused as
+the step-up target). Next: author the **R6 design of record**
+(outcome-reward RL on the R5 base + a teacher-free family) — read SPEC
+§7, THESIS B11, `research/2026-11-07_toy_wm_review.md`, and the three
+`research/2026-11-07_sweep_*.md` first. Closed ladder R0–R5: RESULTS.md
++ `research/2026-08-22_r5_stepup_memo.md`.
 Grep research/ before designing anything (LEARNINGS B11).
 
 ## Commands

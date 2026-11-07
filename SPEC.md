@@ -136,3 +136,61 @@ approval at each rung's launch gate.
 
 **When in doubt:** this SPEC is the contract; if a rung's reality
 diverges, raise it at the rung gate rather than silently amending.
+
+---
+
+## 7. Amendment 2026-11-07 — REOPENED above R5 (user gate, scope growth)
+
+**Decision (user, 2026-11-07):** toy-wm becomes the ACTIVE lab and
+proceeds **until frontier parity at this scale**; only then does work
+return to the parent (`~/dev/toy-jepa`, now paused as the step-up
+target). R5 no longer closes the project; this is the explicit user
+gate §2 requires for rungs above R5. Basis:
+`research/2026-11-07_toy_wm_review.md` (+ the three 2026-11-07 sweeps):
+every structural stance of §3 held up against Aug–Nov 2026 literature,
+but the ladder stopped one rung short of the frontier pattern — every
+policy here is BC from a scripted teacher, and nothing learns from its
+own experience.
+
+**Frontier parity at toy-wm scale — the target (to be pinned with bars
+in the R6 design of record, not here):** the frontier's 2026 LEARNING
+PATTERN reproduced end-to-end in this world —
+1. **imitation base** — the R5 recipe (done);
+2. **post-imitation learning from the policy's own experience against
+   an outcome reward**, closing the measured student–teacher residuals
+   (R2/F2 endgame, R3 decision points) that BC cannot (the inherited
+   stop distribution, R5 §2.6);
+3. **teacher-free task acquisition** — a task family with NO scripted
+   teacher, defined only by a success predicate, learned from reward on
+   top of the base (the Skild self-play / outcome-only shape); needing
+   a scripted bootstrap is itself a priced finding;
+4. **one generalist** carrying 2–3 across the funded families (breadth
+   with capacity accounting, R3).
+
+**Rung map (provisional; each rung keeps §2's design-of-record + bars +
+kill before launch):**
+- **R6 — outcome-reward RL on the R5 base.** Candidate forms (pick at
+  design time, pseudo-code diff first): RL on a lightweight edit /
+  residual head over the frozen chunk generator (Real-Time EXPO-FT,
+  arXiv 2609.18207) vs full-policy RL with a distillation anchor
+  (ACCRUE, arXiv 2610.18596); a Q-weighted sample selector over frozen
+  BC draws (arXiv 2608.21204) as the cheap control arm. Reads (a)
+  residual closure, (b) the teacher-free family.
+- **R7+** — consolidation of R6 gains into one generalist; learned
+  reward/progress model replacing the truth predicate; B4
+  future-prediction aux (now literature-backed, see the WM sweep).
+
+**Iron-rule amendment (A7 / priv_state).** `priv_state` stays out of
+every POLICY INPUT, forever. The ONE new training-time use: the
+existing eval-truth success predicate may be evaluated at episode end
+as a **sparse terminal reward** for RL (the "score only" /
+`reward == 1.0` shape of the frontier's own sim post-training). No
+shaped rewards from privileged state, no privileged critic inputs
+unless a design-of-record argues it explicitly (asymmetric-critic is a
+recorded option, not a default). Train/eval scene namespaces stay
+disjoint; reward-generating scenes are never suite scenes.
+
+**Unchanged:** §3 (no WM on the control path, no pretrained models, no
+runtime planner/scaffold), §4 discipline in full, §5 compute posture.
+**Budget:** the original $150–200 envelope had ≈$72 spent; a new
+envelope is named at the R6 launch gate (user approval).

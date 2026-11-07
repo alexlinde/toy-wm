@@ -22,3 +22,12 @@ New notes for THIS project start here, named `YYYY-MM-DD_<topic>.md`,
 same conventions as the parent (full-text reads before design;
 pseudo-code diff at design time; grep this folder before authoring any
 probe).
+
+**2026-11-07 (reopening):** six files copied VERBATIM from the parent's
+`research/` at commit `8c8e5ef`: the three in-window literature sweeps
+(`2026-11-07_sweep_{frontier_labs,world_models,policy_recipes}.md`),
+the Traj-LeWM read, the parent's three-month review, and
+`2026-11-07_toy_wm_review.md` — the first-principles review of THIS
+project that reopened it (SPEC §7). Same rule as above: internal paths
+resolve in the parent. The parent's `2026-11-07_code_inventory.md` was
+not copied (parent-only cleanup map).

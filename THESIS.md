@@ -310,3 +310,26 @@ IBC (CoRL 2021) · DAgger (AISTATS 2011) · Octo (RSS 2024) · OpenVLA
 GEN-1.5 (2026-08, generalistai.com/blog/gen-1.5) · DYNA-2 (2026, via
 pseudo-code diff) · RECAP (via pseudo-code diff) · LocoFormer (CoRL
 2025).
+
+## B11 (added 2026-11-07, reopening — SPEC §7)
+
+**B11. Learning from the policy's own experience against an outcome
+reward is the step after imitation, and it is affordable here.** Source:
+the 2026-11-07 sweeps — Skild Physical Self-Play (post-training needed
+because imitation is "capped at human capability"; score-only reward,
+no teacher), Gemini 4 Argon for Robotics (verifier-gated curricula,
+`reward == 1.0` kept, fumbles down-weighted), Real-Time EXPO-FT
+(42→97% from an edit policy over a chunk generator, ≤10 min online),
+Q-Planning (SFT-on-own-successes stalls at 55/30% where Q-weighting
+reaches 90/80%). Our own evidence: R5 §2.6 — the endgame residual is
+behavioral, inherited from the demonstrator's stop distribution, which
+BC cannot exceed by construction. Parent caveat: the parent's seven
+post-imitation attempts were all OFFLINE BC variants (self-imitation,
+trace distillation, RECAP advantage-conditioning, relabeling) and all
+failed; on-policy RL from outcome reward was never run in either
+project. **Falsifiers:** (i) RL on the R5 base fails to move the
+measured residuals at a pre-registered budget → the residual is not
+reward-reachable at this scale (re-read B11); (ii) the teacher-free
+family cannot be acquired from reward without a scripted bootstrap →
+"no scripted controller" holds only at runtime at this scale (a priced
+finding, not a defect).
