@@ -194,3 +194,25 @@ disjoint; reward-generating scenes are never suite scenes.
 runtime planner/scaffold), §4 discipline in full, §5 compute posture.
 **Budget:** the original $150–200 envelope had ≈$72 spent; a new
 envelope is named at the R6 launch gate (user approval).
+
+**Addendum (2026-11-07) — artifacts lost; reproduce first.** R0–R5 ran
+on the `jepawm-dev` GCP VM (all 43 commits UTC-stamped; R0 records an
+"8-vCPU EPYC"). That VM has been deleted. `runs/` was gitignored and
+never archived, so **every checkpoint and demo corpus is gone**. Only
+the committed record survives: code, docs, and the per-scene read JSONs
+in `research/artifacts/`. Consequences:
+1. **R6 step 0 is a REPRODUCTION gate.** Re-collect the R5 corpora and
+   retrain the R5 base at the committed code version. Match the
+   archived per-scene reads (`research/artifacts/r4*_read.json` /
+   `r3_read.json`) scene-exact or within the recorded marginal
+   tolerance before any RL. A mismatch is an instrument/determinism
+   finding to resolve first.
+2. **Archive from now on.** Any corpus or ckpt a later rung re-reads is
+   pushed to durable storage (crib the parent's GCS flow,
+   `~/dev/toy-jepa/scripts/cloud.py push-dataset-gcs`, bucket
+   `gs://toy-wm-artifacts`, under a `toy-wm/` prefix) at round close,
+   with a SHA-256 manifest.
+3. **"Local" in RUNBOOK meant the VM.** The user's Mac (Apple M3 Pro)
+   carries a standing no-training/no-collection rule from the parent.
+   Before any CPU workload, either relaunch a dev VM or get explicit
+   user approval for toy-wm-scale work on the Mac.
