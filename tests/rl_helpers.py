@@ -13,8 +13,7 @@ def make_tiny_base(path: str) -> str:
     """A randomly initialized (seeded) token-free dp base, saved like a
     trainer checkpoint (ema_state present)."""
     torch.manual_seed(1234)
-    model = PolicyModel(config_for("dp", False, 0.0, 16, False, "none", 0.0,
-                                   "ssm"))
+    model = PolicyModel(config_for("dp", 16, "ssm"))
     sd = model.state_dict()
     torch.save({"arm": "dp", "config": config_to_dict(model.cfg),
                 "model_state": sd, "ema_state": sd}, path)

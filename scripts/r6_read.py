@@ -18,6 +18,7 @@ not (favourable); "ref_only" (c) = the reverse. Pooled scenes are keyed
 
 import argparse
 import json
+import math
 import os
 import sys
 from fractions import Fraction
@@ -26,7 +27,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 
-from r6_anchor import mcnemar_exact  # noqa: E402
 
 ALPHA = 0.05
 CLOSURE_MIN = Fraction(1, 2)
@@ -38,6 +38,15 @@ A0_KEY = "a0"
 
 # audit function (swappable in tests): dir -> exploit_audit.audit_dir result
 _AUDIT = {"fn": None}
+
+
+def mcnemar_exact(b, c):
+    """Exact two-sided McNemar (binomial) p on discordant counts b, c."""
+    n = b + c
+    if n == 0:
+        return 1.0
+    t = sum(math.comb(n, i) for i in range(0, min(b, c) + 1)) * 0.5 ** n
+    return min(1.0, 2.0 * t)
 
 
 # ------------------------------------------------------------------ loading

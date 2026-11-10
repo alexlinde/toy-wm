@@ -31,8 +31,7 @@ export interface Scene2Spec {
 }
 
 export type AnyScene = Scene2Spec | import("./scenes").SceneSpec |
-  import("./scenes3").Scene3Spec | import("./scenes4").Task4Spec |
-  import("./scenes6").Scene6Spec;
+  import("./scenes3").Scene3Spec | import("./scenes6").Scene6Spec;
 
 export function goalsOf(scene: AnyScene): [number, number][] {
   if ("goals" in scene) return scene.goals;

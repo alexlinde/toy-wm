@@ -8,8 +8,7 @@
 
 import { Engine } from "./engine";
 import { PolicyRunner } from "./policy";
-import { C, TILE_COLOR_A, TILE_COLOR_B, objectHalfWidth,
-         restZ } from "./scenes";
+import { C, objectHalfWidth, restZ } from "./scenes";
 import { AnyScene, goalsOf, pedXOf } from "./scenes2";
 import { DrawObject, downsampleToObs, drawScene256, markersFor } from "./raster";
 import { TF1Tracker, TF2Tracker, Tracker } from "./truth6";
@@ -32,12 +31,7 @@ export class SuccessTracker implements Tracker {
   constructor(scene: AnyScene) {
     this.goals = goalsOf(scene);
     const pedX = pedXOf(scene);
-    // world-v3 bound instructions carry goalKind: F4 scenes always
-    // have a pedestal, so min-z applies only to PED goals (truth.py
-    // make_tracker contract)
-    const kind = (scene as { goalKind?: string }).goalKind;
-    const pedGoal = kind !== undefined ? kind === "ped" : pedX !== null;
-    if (pedGoal && pedX !== null) {
+    if (pedX !== null) {
       const t = scene.objects[this.goals[0][0]];
       this.minZ = C.groundZ + C.pedHeight + objectHalfWidth(t.shape) - 0.5;
     } else {
@@ -114,15 +108,10 @@ export class Episode {
   }
 
   render256(): Uint8Array {
-    const sc = this.scene as { tileXa?: number; tileXb?: number;
-                               marker?: boolean };
-    const tiles: [number, readonly number[]][] = [];
-    if (sc.tileXa !== undefined) tiles.push([sc.tileXa, TILE_COLOR_A]);
-    if (sc.tileXb !== undefined) tiles.push([sc.tileXb, TILE_COLOR_B]);
+    const sc = this.scene as { marker?: boolean };
     const markers = sc.marker === false ? [] : markersFor(this.scene);
     return drawScene256(this.engine.effX, this.engine.effZ, this.gripPrev,
-      this.drawObjects(), markers, pedXOf(this.scene),
-      tiles.length ? tiles : null);
+      this.drawObjects(), markers, pedXOf(this.scene));
   }
 
   proprio(): Float32Array {

@@ -130,45 +130,13 @@ def make_policy(name: str, seed_path: str, device: str):
                       if i != scene.target_idx)
         return PickPlaceTeacher(CONSTANTS, CONSTANTS.ground_z) if blocked \
             else PushTeacher(CONSTANTS)
-    if name.startswith("ckpt"):
-        # forms: ckpt:PATH | ckpt-oracle:PATH | ckpt-tokK:PATH (K in
-        # 0,1,2,null — R3 token-confusion diagnostic) | ckpt-instrK:PATH
-        # (K in 0..5,null — R4 channel-confusion diagnostic) |
-        # combinations. Default task id = the SCENE's family; default
-        # instruction = the SCENE's bound instruction (F4).
+    if name.startswith("ckpt:"):
         if not device:
             raise ValueError("ckpt policies require an explicit --device")
-        from toy_wm.train.model import TASK_IDS, TASK_NULL
-        from toy_wm.train.policy import (CheckpointPolicy, TapeLibrary,
-                                         instr_of_scene)
-        flags, path = name.split(":", 1)
-        mode = "oracle" if "-oracle" in flags else "null"
-        scene = _POLICY_SCENE.get("scene")
-        task_id = None
-        instr = instr_of_scene(scene) if scene is not None else None
-        for part in flags.split("-"):
-            if part.startswith("tok"):
-                task_id = TASK_NULL if part == "toknull" else int(part[3:])
-            elif part.startswith("instr"):
-                instr = None if part == "instrnull" else \
-                    (int(part[5:]) // 3, int(part[5:]) % 3)
-        if task_id is None:
-            task_id = TASK_IDS.get(task_family_of(scene), TASK_NULL) \
-                if scene is not None else TASK_NULL
-        tape = None
-        tape_lib = _POLICY_SCENE.get("tape_lib")
-        if tape_lib:
-            lib = _POLICY_SCENE.get("_lib")
-            if lib is None or lib.dir != tape_lib:
-                lib = TapeLibrary(tape_lib)
-                _POLICY_SCENE["_lib"] = lib
-            if instr is not None:
-                tape = lib.sample(instr, seed_path)
-        sampler = _POLICY_SCENE["sampler"]
-        noise_salt = _POLICY_SCENE["noise_salt"]
-        return CheckpointPolicy.from_file(path, device, seed_path, mode,
-                                          task_id, instr, tape, sampler,
-                                          noise_salt)
+        from toy_wm.train.policy import CheckpointPolicy
+        return CheckpointPolicy.from_file(name.split(":", 1)[1], device,
+                                          seed_path, _POLICY_SCENE["sampler"],
+                                          _POLICY_SCENE["noise_salt"])
     if name.startswith("rl:"):
         # R6 RL checkpoint (toy_wm/rl/policy.py): frozen base + critic +
         # edit actor, OTF argmax, mean edit. Its draw scheme is DDIM-10.
@@ -325,13 +293,12 @@ def main():
                    help="demos-mode scene generator (suite mode auto-detects)")
     p.add_argument("--marker", type=int, default=0, choices=[0, 1],
                    help="task=commanded demos: render the goal marker "
-                        "(marker-arm corpora) or not (channel-arm corpora)")
-    p.add_argument("--tape-lib", default="",
-                   help="tape-library demos dir (tape-channel ckpt evals)")
+                        "(goal-in-pixels corpora) or not (world-only; no "
+                        "policy input carries the instruction without it)")
     p.add_argument("--sampler", default="ddpm100",
                    choices=["ddpm100", "ddim10"],
                    help="dp-head sampler for ckpt: policies (ddim10 = DDIM "
-                        "eta=0, 10 steps; errors loudly for non-dp heads)")
+                        "eta=0, 10 steps)")
     p.add_argument("--noise-salt", default="",
                    help="eval-only salt for the sampler noise stream; '' = "
                         "legacy seeds (bit-exact)")
@@ -354,7 +321,6 @@ def main():
     else:
         bands = []
 
-    _POLICY_SCENE["tape_lib"] = a.tape_lib
     index = run_collection(a.mode, a.suite, a.episodes or 0,
                            a.seed_namespace or "", bands, a.policy,
                            a.action_noise, a.out, a.device, a.task, a.marker,

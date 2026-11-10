@@ -241,9 +241,7 @@ def run(a, log: Log) -> None:
                      "--lr", str(a.lr), "--device", a.device, "--out", tdir,
                      "--dev-suite", a.dev_suite,
                      "--val-episodes", str(a.val_episodes),
-                     "--warmup", str(a.warmup), "--stage-token", "0",
-                     "--stage-dropout", "0.3", "--task-token", "0",
-                     "--horizon", "16"],
+                     "--warmup", str(a.warmup), "--horizon", "16"],
                     os.path.join(rdir, "train.log"), log)
             if not os.path.exists(final):
                 raise RuntimeError(f"train finished without {final}")

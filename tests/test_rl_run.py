@@ -170,8 +170,8 @@ def test_rl_policy_deploys_deterministically(fx):
     frame, prop = w.render_obs(), w.proprio()
     p1 = RLPolicy.from_file(path, "cpu", scene.seed_path, "")
     p2 = RLPolicy.from_file(path, "cpu", scene.seed_path, "")
-    a1 = [p1.act_pixels(frame, prop, 255)[0] for _ in range(3)]
-    a2 = [p2.act_pixels(frame, prop, 255)[0] for _ in range(3)]
+    a1 = [p1.act_pixels(frame, prop)[0] for _ in range(3)]
+    a2 = [p2.act_pixels(frame, prop)[0] for _ in range(3)]
     assert all(np.array_equal(x, y) for x, y in zip(a1, a2))
     assert all(x[2] in (0.0, 1.0) and abs(x[0]) <= 1 for x in a1)
     # identical to the train-time rule with the MEAN edit

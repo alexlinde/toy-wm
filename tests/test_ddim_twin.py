@@ -66,13 +66,12 @@ def test_ddim_deterministic_and_same_xT_as_ddpm():
     assert torch.equal(x1, torch.randn((2, 3, 16), generator=g2))
 
 
-def test_ddim_rejects_non_dp():
+def test_sample_chunk_rejects_unknown_sampler():
     from toy_wm.train.model import PolicyModel, config_for
-    m = PolicyModel(config_for("l1", False, 0.0, 16, False, "none", 0.0, "ssm"))
+    m = PolicyModel(config_for("dp", 16, "ssm"))
     z = torch.zeros(1, 64, 64, 3)
     with pytest.raises(ValueError):
-        m.sample_chunk(z, z, torch.zeros(1, 4), torch.Generator(), None, None,
-                       None, "ddim10")
+        m.sample_chunk(z, z, torch.zeros(1, 4), torch.Generator(), "ddim20")
 
 
 def test_default_path_bit_exact_goldens():
@@ -93,11 +92,11 @@ def test_checkpoint_policy_default_chunk_bit_exact():
     sc = generate_scene("suite/r1_heldout_v1/A/0", "A", CONSTANTS)
     w = World(sc, CONSTANTS)
     pol = CheckpointPolicy.from_file(CKPT, "cpu", "suite/r1_heldout_v1/A/0",
-                                     "null", 3, None, None, "ddpm100", "")
+                                     "ddpm100", "")
     pol._replan(w.render_obs(), w.proprio())
     assert torch.equal(torch.from_numpy(np.stack(pol.buffer)), g["chunk"])
     # a non-empty salt changes the noise stream; empty does not
     pol2 = CheckpointPolicy.from_file(CKPT, "cpu", "suite/r1_heldout_v1/A/0",
-                                      "null", 3, None, None, "ddpm100", "s1")
+                                      "ddpm100", "s1")
     pol2._replan(w.render_obs(), w.proprio())
     assert not torch.equal(torch.from_numpy(np.stack(pol2.buffer)), g["chunk"])

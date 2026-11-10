@@ -44,17 +44,6 @@ class RolloutResult:
     t_stage1: int          # first per-goal completion (conjunctive); -1
 
 
-def oracle_stage(priv: np.ndarray, goals: tuple, c: PhysicsConstants) -> int:
-    """Truth-derived stage for oracle-token eval rows (scripted eval logic,
-    sanctioned): first target in color order not yet within 0.8*tol."""
-    from toy_wm.eval.truth import target_slice
-    for tidx, gx in goals:
-        ix = target_slice(tidx)[0]
-        if abs(float(priv[ix]) - gx) > 0.8 * c.tol_success:
-            return tidx
-    return goals[-1][0]
-
-
 def rollout(scene, policy, c: PhysicsConstants, action_noise: float,
             noise_seed_path: str, record_obs: bool) -> RolloutResult:
     from toy_wm.eval.truth import make_tracker
@@ -81,8 +70,7 @@ def rollout(scene, policy, c: PhysicsConstants, action_noise: float,
         priv_l.append(world.priv_state())
 
         if is_pixel:
-            osg = oracle_stage(priv_l[-1], goals, c)
-            out = policy.act_pixels(frame, prop_l[-1], osg)
+            out = policy.act_pixels(frame, prop_l[-1])
         else:
             out = policy.act(world.observable_state())
         if len(out) == 3:

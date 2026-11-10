@@ -176,8 +176,7 @@ def base_extractor(path: str, dev: str):
     model, _, _ = load_base_model(path, dev)
 
     def fn(ot, op, pr):
-        feats = model.trunk(ot, op, pr)
-        return model._cond(feats, None, None, None, None, False)
+        return model.trunk(ot, op, pr)["cond"]
     return fn
 
 
@@ -260,8 +259,7 @@ def run_control(tr, va, args, seed: int, scale: float) -> dict:
     nn = torch.nn
     dev = args.device
     torch.manual_seed(seed)
-    trunk = Trunk(num_kp=args.num_kp, cond_dim=args.cond_dim,
-                  variant="ssm").to(dev)
+    trunk = Trunk(num_kp=args.num_kp, cond_dim=args.cond_dim).to(dev)
     head = nn.Sequential(nn.Linear(args.cond_dim, args.probe_hidden),
                          nn.ReLU(),
                          nn.Linear(args.probe_hidden, 1)).to(dev)

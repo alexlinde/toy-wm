@@ -68,8 +68,7 @@ class RLPolicy(PixelPolicy):
         self.replan_count += 1
         self.buffer = [ex[i] for i in range(ex.shape[0])]
 
-    def act_pixels(self, frame: np.ndarray, proprio: np.ndarray,
-                   oracle_stage: int) -> tuple:
+    def act_pixels(self, frame: np.ndarray, proprio: np.ndarray) -> tuple:
         if not self.buffer:
             self._replan(frame, proprio)
         self.prev_frame = frame

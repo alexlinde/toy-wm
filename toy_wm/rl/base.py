@@ -40,9 +40,6 @@ def model_from_state(cfg_d: dict, state: dict, device: str) -> PolicyModel:
     cfg = config_from_dict(cfg_d)
     if cfg.arm != "dp":
         raise ValueError(f"R6 base must be a dp head, got arm {cfg.arm!r}")
-    if cfg.task_token or cfg.stage_token or cfg.channel != "none":
-        raise ValueError("R6 base must be token-free (united_nt): no task/"
-                         "stage token, no channel")
     if cfg.trunk != "ssm":
         raise ValueError(f"R6 critic encoder copies an 'ssm' trunk; base "
                          f"trunk is {cfg.trunk!r}")
@@ -91,8 +88,7 @@ class BaseProposer:
         obs_t = norm_pixels(torch.as_tensor(frames_t).to(self.device))
         obs_tm1 = norm_pixels(torch.as_tensor(frames_tm1).to(self.device))
         prop = norm_proprio(torch.as_tensor(proprio).to(self.device))
-        feats = self.model.trunk(obs_t, obs_tm1, prop)
-        cond = self.model._cond(feats, None, None, None, None, False)
+        cond = self.model.trunk(obs_t, obs_tm1, prop)["cond"]
         cond = cond.repeat_interleave(self.n_draws, dim=0)       # [B*N, c]
         noise = torch.cat([draw_noise(p, self.n_draws, self.horizon)
                            for p in prefixes]).to(self.device)   # [B*N,3,H]

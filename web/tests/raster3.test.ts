@@ -16,7 +16,7 @@ describe("pedestal rasterizer (byte-exact t=0 obs)", () => {
         angle: 0,
       }));
       const obs = downsampleToObs(
-        drawScene256(s.effX0, s.effZ0, false, objects, markersFor(s), s.pedX, null));
+        drawScene256(s.effX0, s.effZ0, false, objects, markersFor(s), s.pedX));
       const golden = new Uint8Array(Buffer.from(row.obs_b64, "base64"));
       let diff = 0;
       for (let i = 0; i < obs.length; i++) if (obs[i] !== golden[i]) diff++;

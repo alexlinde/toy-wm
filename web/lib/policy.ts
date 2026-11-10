@@ -1,10 +1,10 @@
 /**
- * Multi-arm browser policy runner (user directive 2026-08-21): mirrors
- * toy_wm/train/policy.py CheckpointPolicy — predict T_p=16, execute
- * T_a=8, replan with fresh 2-frame obs.
+ * Multi-arm browser policy runner: mirrors toy_wm/train/policy.py
+ * CheckpointPolicy — predict T_p=16, execute T_a=8, replan with fresh
+ * 2-frame obs.
  *
- * l1 / act: one ONNX call per replan. dp: cond once + a 100-step DDPM
- * sampling loop over the exported denoiser (fixed_small variance,
+ * ddpm (the frozen base dp): cond once + a DDIM-10 (default) or 100-step
+ * DDPM sampling loop over the exported denoiser (fixed_small variance,
  * clip_sample, faithful to heads/dp.py). The dp noise stream is
  * NON-CONTRACT (PCG32 + Box-Muller here vs torch's generator in the
  * lab); the export gates eps-parity instead.
@@ -33,8 +33,7 @@ interface DPSchedule {
 }
 
 export interface ManifestModel {
-  kind: "full" | "ddpm" | "rl";
-  file?: string;
+  kind: "ddpm" | "rl";
   cond_file?: string;
   eps_file?: string;
   score_file?: string;
@@ -42,7 +41,6 @@ export interface ManifestModel {
   ckpt: string;
   step?: number;
   schedule?: DPSchedule;
-  task_input?: boolean;
   // rl only
   base_arm?: string;
   run?: string;
@@ -57,9 +55,7 @@ export interface ManifestModel {
 export interface Manifest {
   code_git_sha: string;
   models: Record<string, ManifestModel>;
-  tasks?: Record<string, string[]>;
   r6_tasks?: Record<string, string[]>;
-  task_ids?: Record<string, number>;
 }
 
 /** What the RL arm decided at its last replan (UI readout). */
@@ -98,8 +94,6 @@ export function selectCandidate(q: Float32Array | number[], nCand: number,
 
 const yieldToUI = () => new Promise<void>((r) => setTimeout(r, 0));
 
-export const TASK_NULL = 3;
-
 function gauss(rng: SceneRandom): number {
   const u1 = rng.uniform01();
   const u2 = rng.uniform01();
@@ -109,15 +103,13 @@ function gauss(rng: SceneRandom): number {
 export class PolicyRunner {
   private manifest: Manifest | null = null;
   private sessions: Record<string, ort.InferenceSession> = {};
-  private arm = "l1";
+  private arm = "";
   private buffer: number[][] = [];
   private prevFrame: Uint8Array | null = null;
   private noise = new SceneRandom(BigInt(12345));
   private baseUrl = "";
   private fileSessions: Record<string, Promise<ort.InferenceSession>> = {};
   private replans = 0;
-  /** united-model task token (0=push, 1=push_push, 2=pick, 3=NULL). */
-  taskId = 0;
   /** last RL replan decision (null for non-rl arms / before the first). */
   lastDecision: RLDecision | null = null;
   /** TEST HOOK (never set by the UI): pin the next RL replan's draw noise
@@ -160,10 +152,6 @@ export class PolicyRunner {
   async loadArm(arm: string): Promise<void> {
     const spec = this.manifest?.models[arm];
     if (!spec) throw new Error(`unknown arm ${arm}`);
-    if (spec.kind === "full") {
-      this.sessions[arm] = await this.file(spec.file!);
-      return;
-    }
     this.sessions[`${arm}_cond`] = await this.file(spec.cond_file!);
     this.sessions[`${arm}_eps`] = await this.file(spec.eps_file!);
     if (spec.kind === "rl") {
@@ -174,7 +162,6 @@ export class PolicyRunner {
   isLoaded(arm: string): boolean {
     const spec = this.manifest?.models[arm];
     if (!spec) return false;
-    if (spec.kind === "full") return arm in this.sessions;
     return `${arm}_eps` in this.sessions
       && (spec.kind !== "rl" || `${arm}_score` in this.sessions);
   }
@@ -220,10 +207,6 @@ export class PolicyRunner {
       obs_tm1: new ort.Tensor("float32", f32(prev), [1, 64, 64, 3]),
       proprio: new ort.Tensor("float32", proprio, [1, 4]),
     };
-    if (this.manifest?.models[this.arm]?.task_input) {
-      feeds.task = new ort.Tensor(
-        "int64", BigInt64Array.from([BigInt(this.taskId)]), [1]);
-    }
     return feeds;
   }
 
@@ -398,10 +381,7 @@ export class PolicyRunner {
       if (!this.isLoaded(this.arm)) {
         throw new Error(`arm ${this.arm} not loaded (call loadArm)`);
       }
-      if (kind === "full") {
-        const out = await this.sessions[this.arm].run(feeds);
-        chunk = out["chunk"].data as Float32Array;
-      } else if (kind === "rl") {
+      if (kind === "rl") {
         chunk = await this.rlReplan(feeds);
       } else {
         const condOut = await this.sessions[`${this.arm}_cond`].run(feeds);

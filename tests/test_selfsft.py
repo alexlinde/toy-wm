@@ -48,8 +48,7 @@ def _train(corpus, dev, out, extra, steps=1, horizon=16, lr="1e-4"):
     argv = ["train.py", "--arm", "dp", "--demos", f"0:{corpus}",
             "--steps", str(steps), "--batch", "4", "--seed", "0", "--lr", lr,
             "--device", "cpu", "--out", out, "--dev-suite", dev,
-            "--val-episodes", "2", "--warmup", "1", "--stage-token", "0",
-            "--stage-dropout", "0.3", "--task-token", "0",
+            "--val-episodes", "2", "--warmup", "1",
             "--horizon", str(horizon)] + extra
     old = sys.argv
     sys.argv = argv

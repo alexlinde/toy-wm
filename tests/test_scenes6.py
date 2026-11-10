@@ -131,8 +131,6 @@ def test_roundtrip_and_collect_dispatch():
         back = any_scene_from_dict(json.loads(json.dumps(d)))
         assert back == s and scene_hash_of(back) == scene_hash_of(s)
         assert task_family_of(s) == fam
-        from toy_wm.train.model import TASK_IDS
-        assert fam not in TASK_IDS      # -> TASK_NULL in make_policy
     with pytest.raises(ValueError):
         scene6_from_dict({"kind": "tf9", "objects": []})
 
