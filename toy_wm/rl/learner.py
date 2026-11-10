@@ -39,7 +39,7 @@ import torch
 
 from toy_wm.rl.nets import WIN_D, candidates, clip_window, exec_window, \
     exec_window_st, min2, td_target
-from toy_wm.rl.replay import cat_batches
+from toy_wm.rl.replay import fetch_batch, h2d
 
 
 class Learner:
@@ -73,45 +73,48 @@ class Learner:
 
     # -------------------------------------------------------------- batches
 
-    def _sample_current(self, online, demo, n: int) -> dict:
+    def _current_parts(self, online, demo, n: int) -> list:
+        """-> [(replay, idx)] for n current-stage rows: online half first,
+        then demo (index draws in this order from the seeded generator)."""
         has_on = online is not None and len(online) > 0
         has_demo = demo is not None and len(demo) > 0
         if has_on and has_demo:
             h = n // 2
-            b_on = online.batch(online.sample_idx(n - h, self.gen), self.device)
-            b_d = demo.batch(demo.sample_idx(h, self.gen), self.device)
-            return cat_batches(b_on, b_d)
+            idx_on = online.sample_idx(n - h, self.gen)
+            idx_d = demo.sample_idx(h, self.gen)
+            return [(online, idx_on), (demo, idx_d)]
         src = online if has_on else demo
         if src is None or len(src) == 0:
             raise RuntimeError("learner has no data to sample")
-        return src.batch(src.sample_idx(n, self.gen), self.device)
+        return [(src, src.sample_idx(n, self.gen))]
 
     def sample(self, online, demo) -> tuple:
         """-> (critic minibatch, n_current). Rows [0, n_current) are
         current-stage; in carry mode the remaining batch//2 rows are
-        retained prior-stage memory transitions (1:1)."""
+        retained prior-stage memory transitions (1:1). One device-resident
+        gather over all parts (replay.fetch_batch)."""
         if self.memory is None:
-            return self._sample_current(online, demo, self.batch), self.batch
+            parts = self._current_parts(online, demo, self.batch)
+            return fetch_batch(parts, self.device), self.batch
         n_mem = self.batch // 2
         n_cur = self.batch - n_mem
-        b_cur = self._sample_current(online, demo, n_cur)
-        b_mem = self.memory.batch(self.memory.sample_idx(n_mem, self.gen),
-                                  self.device)
-        return cat_batches(b_cur, b_mem), n_cur
+        parts = self._current_parts(online, demo, n_cur)
+        parts.append((self.memory, self.memory.sample_idx(n_mem, self.gen)))
+        return fetch_batch(parts, self.device), n_cur
 
     def _pick_draw(self, draws_t: torch.Tensor) -> tuple:
         """One base window per sample, uniform over N (seeded).
         draws_t [B,N,8,3] -> (windows [B,8,3], index [B])."""
         B, N = draws_t.shape[0], draws_t.shape[1]
-        j = torch.randint(N, (B,), generator=self.gen).to(draws_t.device)
+        j = h2d(torch.randint(N, (B,), generator=self.gen), draws_t.device)
         return draws_t[torch.arange(B, device=draws_t.device), j], j
 
     def _pair(self, B: int) -> torch.Tensor:
         perm = torch.randperm(self.agent.n_heads, generator=self.gen)[:2]
-        return perm.unsqueeze(0).expand(B, 2).to(self.device)
+        return h2d(perm, self.device).unsqueeze(0).expand(B, 2)
 
     def _eps(self, shape: tuple) -> torch.Tensor:
-        return torch.randn(shape, generator=self.gen).to(self.device)
+        return h2d(torch.randn(shape, generator=self.gen), self.device)
 
     # -------------------------------------------------------------- steps
 
@@ -132,7 +135,8 @@ class Learner:
         v = min2(q_all, self._pair(B)).max(dim=1).values
         return td_target(b["r"], b["k"], b["terminal"], self.gamma, v)
 
-    def critic_step(self, b: dict) -> float:
+    def critic_step(self, b: dict) -> torch.Tensor:
+        """-> the detached loss (0-d, on device; no host sync here)."""
         ag = self.agent
         y = self.target_value(b)
         enc, pf = ag.critic.encode(b["obs_t"], b["obs_tm1"], b["prop_t"])
@@ -143,7 +147,7 @@ class Learner:
         self.opt_critic.step()
         ag.polyak(self.tau)
         self.n_critic += 1
-        return float(loss.detach())
+        return loss.detach()
 
     def actor_terms(self, b: dict) -> tuple:
         """-> (rl loss, logp [B]) — differentiable in the actor only."""
@@ -170,8 +174,9 @@ class Learner:
         ar = torch.arange(B, device=mb["draws_t"].device)
         w = mb["draws_t"][ar, j].reshape(B, WIN_D)
         cur = ag.actor.mean_edit(enc, pf, w, ag.beta)
-        tgt = self.anchor_targets[torch.from_numpy(idx).to(
-            self.anchor_targets.device), j.to(self.anchor_targets.device)]
+        tgt = self.anchor_targets[h2d(torch.from_numpy(idx),
+                                      self.anchor_targets.device),
+                                  j.to(self.anchor_targets.device)]
         return ((cur - tgt) ** 2).sum(-1).mean()
 
     def actor_alpha_step(self, b: dict) -> dict:
@@ -183,7 +188,7 @@ class Learner:
             idx = self.memory.sample_idx(n, self.gen)
             j = torch.randint(self.memory.n_draws, (n,), generator=self.gen)
             la = self.anchor_loss(self.memory.batch(idx, self.device), idx,
-                                  j.to(self.device))
+                                  h2d(j, self.device))
             loss = loss + self.anchor_lambda * la
             out["anchor"] = float(la.detach())
         self.opt_actor.zero_grad(set_to_none=True)
@@ -208,7 +213,8 @@ class Learner:
             t0 = self.timers.add("batch_fetch", t0)
             losses.append(self.critic_step(b))
             self.timers.add("critic_step", t0)
-        out = {"critic_loss": float(np.mean(losses))}
+        # one host read per update call (== mean of per-step float(loss))
+        out = {"critic_loss": float(np.mean(torch.stack(losses).tolist()))}
         if self.agent.actor is not None:
             t0 = time.perf_counter()
             out.update(self.actor_alpha_step({k: v[:n_cur]
