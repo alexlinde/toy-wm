@@ -1,0 +1,237 @@
+{
+ "a0_taxonomy": {
+  "C1": 16,
+  "C2": 9,
+  "C3": 17,
+  "EXPLOIT": 0
+ },
+ "bstar": {
+  "exploit": {
+   "F1": {
+    "K4_halt": false,
+    "exploit": 0,
+    "raw_successes": 102
+   },
+   "F2": {
+    "K4_halt": false,
+    "exploit": 0,
+    "raw_successes": 72
+   },
+   "F3": {
+    "K4_halt": false,
+    "exploit": 0,
+    "raw_successes": 95
+   }
+  },
+  "f2_paired": {
+   "arm_only": 27,
+   "delta": 6,
+   "n": 108,
+   "p": 0.4708790136217118,
+   "ref_only": 21,
+   "s_arm": 72,
+   "s_ref": 66
+  },
+  "p1_pass": true,
+  "regress_flags": {
+   "F1": false,
+   "F2": false,
+   "F3": false
+  },
+  "taxonomy": {
+   "C1": 8,
+   "C2": 1,
+   "C3": 27,
+   "EXPLOIT": 0
+  },
+  "vs_a0": {
+   "F1": {
+    "arm_only": 5,
+    "delta": 4,
+    "n": 108,
+    "p": 0.21875,
+    "ref_only": 1,
+    "s_arm": 102,
+    "s_ref": 98
+   },
+   "F2": {
+    "arm_only": 27,
+    "delta": 6,
+    "n": 108,
+    "p": 0.4708790136217118,
+    "ref_only": 21,
+    "s_arm": 72,
+    "s_ref": 66
+   },
+   "F3": {
+    "arm_only": 7,
+    "delta": -5,
+    "n": 108,
+    "p": 0.359283447265625,
+    "ref_only": 12,
+    "s_arm": 95,
+    "s_ref": 100
+   }
+  }
+ },
+ "bstar4": {
+  "exploit": {
+   "F1": {
+    "K4_halt": false,
+    "exploit": 0,
+    "raw_successes": 104
+   },
+   "F2": {
+    "K4_halt": false,
+    "exploit": 0,
+    "raw_successes": 72
+   },
+   "F3": {
+    "K4_halt": false,
+    "exploit": 0,
+    "raw_successes": 96
+   }
+  },
+  "f4_exploit": {
+   "bstar4": {
+    "K4_halt": false,
+    "exploit": 0,
+    "raw_successes": 597
+   },
+   "t3ref": {
+    "K4_halt": false,
+    "exploit": 0,
+    "raw_successes": 568
+   }
+  },
+  "f4_regress": false,
+  "f4_vs_t3ref": {
+   "arm_only": 56,
+   "delta": 29,
+   "n": 648,
+   "p": 0.0019314374822250473,
+   "ref_only": 27,
+   "s_arm": 597,
+   "s_ref": 568
+  },
+  "regress_flags_vs_a0": {
+   "F1": false,
+   "F2": false,
+   "F3": false
+  },
+  "regress_flags_vs_bstar": {
+   "F1": false,
+   "F2": false,
+   "F3": false
+  },
+  "taxonomy": {
+   "C1": 7,
+   "C2": 4,
+   "C3": 25,
+   "EXPLOIT": 0
+  },
+  "vs_a0": {
+   "F1": {
+    "arm_only": 7,
+    "delta": 6,
+    "n": 108,
+    "p": 0.0703125,
+    "ref_only": 1,
+    "s_arm": 104,
+    "s_ref": 98
+   },
+   "F2": {
+    "arm_only": 24,
+    "delta": 6,
+    "n": 108,
+    "p": 0.44079906734259566,
+    "ref_only": 18,
+    "s_arm": 72,
+    "s_ref": 66
+   },
+   "F3": {
+    "arm_only": 7,
+    "delta": -4,
+    "n": 108,
+    "p": 0.480682373046875,
+    "ref_only": 11,
+    "s_arm": 96,
+    "s_ref": 100
+   }
+  },
+  "vs_bstar": {
+   "F1": {
+    "arm_only": 3,
+    "delta": 2,
+    "n": 108,
+    "p": 0.625,
+    "ref_only": 1,
+    "s_arm": 104,
+    "s_ref": 102
+   },
+   "F2": {
+    "arm_only": 27,
+    "delta": 0,
+    "n": 108,
+    "p": 1.0,
+    "ref_only": 27,
+    "s_arm": 72,
+    "s_ref": 72
+   },
+   "F3": {
+    "arm_only": 11,
+    "delta": 1,
+    "n": 108,
+    "p": 1.0,
+    "ref_only": 10,
+    "s_arm": 96,
+    "s_ref": 95
+   }
+  }
+ },
+ "selection": {
+  "base": "B*4",
+  "f4": "R7",
+  "reason": "B*4 P1-pass, no REGRESS vs B*, F4 non-inferior"
+ },
+ "taxonomy_tol": 3.0,
+ "bstar4b_vs_bstar4": {
+  "F1": {
+   "n": 108,
+   "s_arm": 104,
+   "s_ref": 99,
+   "arm_only": 6,
+   "ref_only": 1,
+   "p": 0.125,
+   "delta": 5
+  },
+  "F2": {
+   "n": 108,
+   "s_arm": 72,
+   "s_ref": 56,
+   "arm_only": 33,
+   "ref_only": 17,
+   "p": 0.032839137564268484,
+   "delta": 16
+  },
+  "F3": {
+   "n": 108,
+   "s_arm": 96,
+   "s_ref": 96,
+   "arm_only": 8,
+   "ref_only": 8,
+   "p": 1.0,
+   "delta": 0
+  },
+  "F4": {
+   "n": 648,
+   "s_arm": 597,
+   "s_ref": 554,
+   "arm_only": 59,
+   "ref_only": 16,
+   "p": 6.114156572521502e-07,
+   "delta": 43
+  }
+ },
+ "note": "r7_read p1 with the bstar4 manifest slot pointing at B*4b (ckpt_156000) dirs; amendment #5"
+}
