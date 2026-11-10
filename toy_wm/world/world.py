@@ -112,7 +112,9 @@ class World:
                 angle_obs=0.0,
             ))
         goals = []
-        for tidx, gx in goals_of(self.scene):
+        # R6 TF2 has no goal cue: its pseudo-goal is rollout-diagnostic only.
+        for tidx, gx in (goals_of(self.scene)
+                         if getattr(self.scene, "obs_goals", True) else ()):
             t = self.scene.objects[tidx]
             goals.append(ObsGoal(goal_x=gx, target_color_idx=t.color_idx,
                                  marker_shape=t.shape))

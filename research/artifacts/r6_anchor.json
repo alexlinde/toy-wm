@@ -1,0 +1,3476 @@
+{
+ "verdict": {
+  "verdict": "ANCHOR_PASS",
+  "det_pass": true,
+  "cells_pass": {
+   "r3/l1_united/f1": true,
+   "r3/l1_united/f2": true,
+   "r3/l1_united/f3": true,
+   "r3/spec/f1": true,
+   "r3/spec/f2": true,
+   "r3/spec/f3": true,
+   "r3/spec_push2_rec/f2": true,
+   "r3/united/f1": true,
+   "r3/united/f2": true,
+   "r3/united/f3": true,
+   "r3/united_ihl/f1": true,
+   "r3/united_ihl/f2": true,
+   "r3/united_ihl/f3": true,
+   "r3/united_ihl_oracle/f1": true,
+   "r3/united_ihl_oracle/f2": true,
+   "r3/united_ihl_oracle/f3": true,
+   "r3/united_noise/f1": true,
+   "r3/united_noise/f2": true,
+   "r3/united_noise/f3": true,
+   "r3/united_nt/f1": true,
+   "r3/united_nt/f2": true,
+   "r3/united_nt/f3": true,
+   "r3/united_rec/f1": true,
+   "r3/united_rec/f2": true,
+   "r3/united_rec/f3": true,
+   "r4/marker/heldout": true,
+   "r4/marker_dp/heldout": true,
+   "r4/marker_dp/trained": true,
+   "r4/marker_l1xl/heldout": true,
+   "r4/tape_dp/heldout": true,
+   "r4/tape_dp/heldout_null": true,
+   "r4/tape_dp/trained": true,
+   "r4/tok_comp_dp/heldout": true,
+   "r4/tok_comp_dp/heldout_null": true,
+   "r4/tok_comp_dp/trained": true,
+   "r4/tok_flat/heldout": true,
+   "r4/tok_flat_dp/heldout": true,
+   "r4/tok_flat_dp/heldout_null": true,
+   "r4/tok_flat_dp/trained": true,
+   "r45/t1/ssm": true,
+   "r45/t1/ssm_aux": true,
+   "r45/t1/ssm_feat": true,
+   "r45/t2/ssm": true,
+   "r45/t2/ssm_aux": true,
+   "r45/t2/ssm_feat": true,
+   "r45/t3/ssm": true,
+   "r45/t3/ssm_aux": true,
+   "r45/t3/ssm_feat": true
+  },
+  "findings_pass": {
+   "r45 t3: ssm_aux vs ssm": true,
+   "r3 F2 spec vs united": true,
+   "r3 F2 united_ihl(null) vs united": true
+  },
+  "contrast_detail": {
+   "r45 t3: ssm_aux vs ssm": {
+    "orig": {
+     "b": 194,
+     "c": 49,
+     "p": 1.3437909079820958e-21
+    },
+    "re": {
+     "b": 194,
+     "c": 49,
+     "p": 1.3437909079820958e-21
+    }
+   },
+   "r3 F2 spec vs united": {
+    "orig": {
+     "b": 32,
+     "c": 15,
+     "p": 0.01862383661500644
+    },
+    "re": {
+     "b": 32,
+     "c": 15,
+     "p": 0.01862383661500644
+    }
+   },
+   "r3 F2 united_ihl(null) vs united": {
+    "orig": {
+     "b": 33,
+     "c": 17,
+     "p": 0.032839137564268484
+    },
+    "re": {
+     "b": 33,
+     "c": 17,
+     "p": 0.032839137564268484
+    }
+   }
+  }
+ },
+ "cells": {
+  "r3/l1_united/f1": {
+   "n": 108,
+   "orig_successes": 102,
+   "reeval_successes": 102,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     35,
+     35
+    ],
+    "1": [
+     33,
+     33
+    ],
+    "2": [
+     34,
+     34
+    ]
+   }
+  },
+  "r3/l1_united/f2": {
+   "n": 108,
+   "orig_successes": 58,
+   "reeval_successes": 58,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     21,
+     21
+    ],
+    "1": [
+     18,
+     18
+    ],
+    "2": [
+     19,
+     19
+    ]
+   }
+  },
+  "r3/l1_united/f3": {
+   "n": 108,
+   "orig_successes": 94,
+   "reeval_successes": 94,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     30,
+     30
+    ],
+    "1": [
+     32,
+     32
+    ],
+    "2": [
+     32,
+     32
+    ]
+   }
+  },
+  "r3/spec/f1": {
+   "n": 108,
+   "orig_successes": 94,
+   "reeval_successes": 94,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     30,
+     30
+    ],
+    "1": [
+     31,
+     31
+    ],
+    "2": [
+     33,
+     33
+    ]
+   }
+  },
+  "r3/spec/f2": {
+   "n": 108,
+   "orig_successes": 67,
+   "reeval_successes": 67,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     25,
+     25
+    ],
+    "1": [
+     20,
+     20
+    ],
+    "2": [
+     22,
+     22
+    ]
+   }
+  },
+  "r3/spec/f3": {
+   "n": 108,
+   "orig_successes": 107,
+   "reeval_successes": 107,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     35,
+     35
+    ],
+    "1": [
+     36,
+     36
+    ],
+    "2": [
+     36,
+     36
+    ]
+   }
+  },
+  "r3/spec_push2_rec/f2": {
+   "n": 72,
+   "orig_successes": 48,
+   "reeval_successes": 48,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     24,
+     24
+    ],
+    "1": [
+     24,
+     24
+    ]
+   }
+  },
+  "r3/united/f1": {
+   "n": 108,
+   "orig_successes": 97,
+   "reeval_successes": 97,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     33,
+     33
+    ],
+    "1": [
+     30,
+     30
+    ],
+    "2": [
+     34,
+     34
+    ]
+   }
+  },
+  "r3/united/f2": {
+   "n": 108,
+   "orig_successes": 50,
+   "reeval_successes": 50,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     22,
+     22
+    ],
+    "1": [
+     16,
+     16
+    ],
+    "2": [
+     12,
+     12
+    ]
+   }
+  },
+  "r3/united/f3": {
+   "n": 108,
+   "orig_successes": 96,
+   "reeval_successes": 96,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     34,
+     34
+    ],
+    "1": [
+     31,
+     31
+    ],
+    "2": [
+     31,
+     31
+    ]
+   }
+  },
+  "r3/united_ihl/f1": {
+   "n": 108,
+   "orig_successes": 97,
+   "reeval_successes": 97,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     32,
+     32
+    ],
+    "1": [
+     34,
+     34
+    ],
+    "2": [
+     31,
+     31
+    ]
+   }
+  },
+  "r3/united_ihl/f2": {
+   "n": 108,
+   "orig_successes": 66,
+   "reeval_successes": 66,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     24,
+     24
+    ],
+    "1": [
+     22,
+     22
+    ],
+    "2": [
+     20,
+     20
+    ]
+   }
+  },
+  "r3/united_ihl/f3": {
+   "n": 108,
+   "orig_successes": 101,
+   "reeval_successes": 101,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     35,
+     35
+    ],
+    "1": [
+     33,
+     33
+    ],
+    "2": [
+     33,
+     33
+    ]
+   }
+  },
+  "r3/united_ihl_oracle/f1": {
+   "n": 108,
+   "orig_successes": 98,
+   "reeval_successes": 98,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     33,
+     33
+    ],
+    "1": [
+     34,
+     34
+    ],
+    "2": [
+     31,
+     31
+    ]
+   }
+  },
+  "r3/united_ihl_oracle/f2": {
+   "n": 108,
+   "orig_successes": 64,
+   "reeval_successes": 64,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     23,
+     23
+    ],
+    "1": [
+     19,
+     19
+    ],
+    "2": [
+     22,
+     22
+    ]
+   }
+  },
+  "r3/united_ihl_oracle/f3": {
+   "n": 108,
+   "orig_successes": 99,
+   "reeval_successes": 99,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     35,
+     35
+    ],
+    "1": [
+     32,
+     32
+    ],
+    "2": [
+     32,
+     32
+    ]
+   }
+  },
+  "r3/united_noise/f1": {
+   "n": 108,
+   "orig_successes": 90,
+   "reeval_successes": 90,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     30,
+     30
+    ],
+    "1": [
+     31,
+     31
+    ],
+    "2": [
+     29,
+     29
+    ]
+   }
+  },
+  "r3/united_noise/f2": {
+   "n": 108,
+   "orig_successes": 59,
+   "reeval_successes": 59,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     20,
+     20
+    ],
+    "1": [
+     17,
+     17
+    ],
+    "2": [
+     22,
+     22
+    ]
+   }
+  },
+  "r3/united_noise/f3": {
+   "n": 108,
+   "orig_successes": 100,
+   "reeval_successes": 100,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     33,
+     33
+    ],
+    "1": [
+     34,
+     34
+    ],
+    "2": [
+     33,
+     33
+    ]
+   }
+  },
+  "r3/united_nt/f1": {
+   "n": 108,
+   "orig_successes": 99,
+   "reeval_successes": 99,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     34,
+     34
+    ],
+    "1": [
+     33,
+     33
+    ],
+    "2": [
+     32,
+     32
+    ]
+   }
+  },
+  "r3/united_nt/f2": {
+   "n": 108,
+   "orig_successes": 62,
+   "reeval_successes": 62,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     23,
+     23
+    ],
+    "1": [
+     20,
+     20
+    ],
+    "2": [
+     19,
+     19
+    ]
+   }
+  },
+  "r3/united_nt/f3": {
+   "n": 108,
+   "orig_successes": 98,
+   "reeval_successes": 98,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     32,
+     32
+    ],
+    "1": [
+     33,
+     33
+    ],
+    "2": [
+     33,
+     33
+    ]
+   }
+  },
+  "r3/united_rec/f1": {
+   "n": 72,
+   "orig_successes": 66,
+   "reeval_successes": 66,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     33,
+     33
+    ],
+    "1": [
+     33,
+     33
+    ]
+   }
+  },
+  "r3/united_rec/f2": {
+   "n": 72,
+   "orig_successes": 45,
+   "reeval_successes": 45,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     23,
+     23
+    ],
+    "1": [
+     22,
+     22
+    ]
+   }
+  },
+  "r3/united_rec/f3": {
+   "n": 72,
+   "orig_successes": 63,
+   "reeval_successes": 63,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     33,
+     33
+    ],
+    "1": [
+     30,
+     30
+    ]
+   }
+  },
+  "r4/marker/heldout": {
+   "n": 216,
+   "orig_successes": 77,
+   "reeval_successes": 77,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     77,
+     77
+    ]
+   }
+  },
+  "r4/marker_dp/heldout": {
+   "n": 108,
+   "orig_successes": 73,
+   "reeval_successes": 73,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     18,
+     18
+    ],
+    "1": [
+     29,
+     29
+    ],
+    "2": [
+     26,
+     26
+    ]
+   }
+  },
+  "r4/marker_dp/trained": {
+   "n": 540,
+   "orig_successes": 329,
+   "reeval_successes": 329,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     98,
+     98
+    ],
+    "1": [
+     118,
+     118
+    ],
+    "2": [
+     113,
+     113
+    ]
+   }
+  },
+  "r4/marker_l1xl/heldout": {
+   "n": 216,
+   "orig_successes": 108,
+   "reeval_successes": 108,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     108,
+     108
+    ]
+   }
+  },
+  "r4/tape_dp/heldout": {
+   "n": 108,
+   "orig_successes": 14,
+   "reeval_successes": 14,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     4,
+     4
+    ],
+    "1": [
+     5,
+     5
+    ],
+    "2": [
+     5,
+     5
+    ]
+   }
+  },
+  "r4/tape_dp/heldout_null": {
+   "n": 216,
+   "orig_successes": 29,
+   "reeval_successes": 29,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     29,
+     29
+    ]
+   }
+  },
+  "r4/tape_dp/trained": {
+   "n": 540,
+   "orig_successes": 137,
+   "reeval_successes": 137,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     44,
+     44
+    ],
+    "1": [
+     46,
+     46
+    ],
+    "2": [
+     47,
+     47
+    ]
+   }
+  },
+  "r4/tok_comp_dp/heldout": {
+   "n": 108,
+   "orig_successes": 29,
+   "reeval_successes": 29,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     9,
+     9
+    ],
+    "1": [
+     7,
+     7
+    ],
+    "2": [
+     13,
+     13
+    ]
+   }
+  },
+  "r4/tok_comp_dp/heldout_null": {
+   "n": 216,
+   "orig_successes": 31,
+   "reeval_successes": 31,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     31,
+     31
+    ]
+   }
+  },
+  "r4/tok_comp_dp/trained": {
+   "n": 540,
+   "orig_successes": 136,
+   "reeval_successes": 136,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     42,
+     42
+    ],
+    "1": [
+     46,
+     46
+    ],
+    "2": [
+     48,
+     48
+    ]
+   }
+  },
+  "r4/tok_flat/heldout": {
+   "n": 216,
+   "orig_successes": 19,
+   "reeval_successes": 19,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     19,
+     19
+    ]
+   }
+  },
+  "r4/tok_flat_dp/heldout": {
+   "n": 108,
+   "orig_successes": 15,
+   "reeval_successes": 15,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     3,
+     3
+    ],
+    "1": [
+     4,
+     4
+    ],
+    "2": [
+     8,
+     8
+    ]
+   }
+  },
+  "r4/tok_flat_dp/heldout_null": {
+   "n": 216,
+   "orig_successes": 29,
+   "reeval_successes": 29,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     29,
+     29
+    ]
+   }
+  },
+  "r4/tok_flat_dp/trained": {
+   "n": 540,
+   "orig_successes": 129,
+   "reeval_successes": 129,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     43,
+     43
+    ],
+    "1": [
+     44,
+     44
+    ],
+    "2": [
+     42,
+     42
+    ]
+   }
+  },
+  "r45/t1/ssm": {
+   "n": 108,
+   "orig_successes": 75,
+   "reeval_successes": 75,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     25,
+     25
+    ],
+    "1": [
+     29,
+     29
+    ],
+    "2": [
+     21,
+     21
+    ]
+   }
+  },
+  "r45/t1/ssm_aux": {
+   "n": 108,
+   "orig_successes": 78,
+   "reeval_successes": 78,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     28,
+     28
+    ],
+    "1": [
+     27,
+     27
+    ],
+    "2": [
+     23,
+     23
+    ]
+   }
+  },
+  "r45/t1/ssm_feat": {
+   "n": 108,
+   "orig_successes": 80,
+   "reeval_successes": 80,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     26,
+     26
+    ],
+    "1": [
+     27,
+     27
+    ],
+    "2": [
+     27,
+     27
+    ]
+   }
+  },
+  "r45/t2/ssm": {
+   "n": 108,
+   "orig_successes": 80,
+   "reeval_successes": 80,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     31,
+     31
+    ],
+    "1": [
+     21,
+     21
+    ],
+    "2": [
+     28,
+     28
+    ]
+   }
+  },
+  "r45/t2/ssm_aux": {
+   "n": 108,
+   "orig_successes": 68,
+   "reeval_successes": 68,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     23,
+     23
+    ],
+    "1": [
+     24,
+     24
+    ],
+    "2": [
+     21,
+     21
+    ]
+   }
+  },
+  "r45/t2/ssm_feat": {
+   "n": 108,
+   "orig_successes": 71,
+   "reeval_successes": 71,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     25,
+     25
+    ],
+    "1": [
+     24,
+     24
+    ],
+    "2": [
+     22,
+     22
+    ]
+   }
+  },
+  "r45/t3/ssm": {
+   "n": 648,
+   "orig_successes": 402,
+   "reeval_successes": 402,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     116,
+     116
+    ],
+    "1": [
+     147,
+     147
+    ],
+    "2": [
+     139,
+     139
+    ]
+   }
+  },
+  "r45/t3/ssm_aux": {
+   "n": 648,
+   "orig_successes": 547,
+   "reeval_successes": 547,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     189,
+     189
+    ],
+    "1": [
+     194,
+     194
+    ],
+    "2": [
+     164,
+     164
+    ]
+   }
+  },
+  "r45/t3/ssm_feat": {
+   "n": 648,
+   "orig_successes": 417,
+   "reeval_successes": 417,
+   "delta": 0,
+   "b": 0,
+   "c": 0,
+   "p": 1.0,
+   "per_seed_orig_reeval": {
+    "0": [
+     147,
+     147
+    ],
+    "1": [
+     140,
+     140
+    ],
+    "2": [
+     130,
+     130
+    ]
+   }
+  }
+ },
+ "head_type_agreement_informational": {
+  "dp": {
+   "scenes": 8064,
+   "identical_success": 8064,
+   "fraction_identical": 1.0
+  },
+  "l1": {
+   "scenes": 972,
+   "identical_success": 972,
+   "fraction_identical": 1.0
+  }
+ },
+ "tier": "full",
+ "items": [
+  {
+   "rung": "r3",
+   "run": "l1_united_s0",
+   "evaldir": "heldout_f1",
+   "head_type": "l1",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 35,
+   "reeval_successes": 35,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "l1_united_s0",
+   "evaldir": "heldout_f2",
+   "head_type": "l1",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 21,
+   "reeval_successes": 21,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "l1_united_s0",
+   "evaldir": "heldout_f3",
+   "head_type": "l1",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 30,
+   "reeval_successes": 30,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "l1_united_s1",
+   "evaldir": "heldout_f1",
+   "head_type": "l1",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 33,
+   "reeval_successes": 33,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "l1_united_s1",
+   "evaldir": "heldout_f2",
+   "head_type": "l1",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 18,
+   "reeval_successes": 18,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "l1_united_s1",
+   "evaldir": "heldout_f3",
+   "head_type": "l1",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 32,
+   "reeval_successes": 32,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "l1_united_s2",
+   "evaldir": "heldout_f1",
+   "head_type": "l1",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 34,
+   "reeval_successes": 34,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "l1_united_s2",
+   "evaldir": "heldout_f2",
+   "head_type": "l1",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 19,
+   "reeval_successes": 19,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "l1_united_s2",
+   "evaldir": "heldout_f3",
+   "head_type": "l1",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 32,
+   "reeval_successes": 32,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "spec_pick_s0",
+   "evaldir": "heldout_f3",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 35,
+   "reeval_successes": 35,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "spec_pick_s1",
+   "evaldir": "heldout_f3",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 36,
+   "reeval_successes": 36,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "spec_pick_s2",
+   "evaldir": "heldout_f3",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 36,
+   "reeval_successes": 36,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "spec_push2_rec_s0",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 24,
+   "reeval_successes": 24,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "spec_push2_rec_s1",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 24,
+   "reeval_successes": 24,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "spec_push2_s0",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 25,
+   "reeval_successes": 25,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "spec_push2_s1",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 20,
+   "reeval_successes": 20,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "spec_push2_s2",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 22,
+   "reeval_successes": 22,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "spec_push_s0",
+   "evaldir": "heldout_f1",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 30,
+   "reeval_successes": 30,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "spec_push_s1",
+   "evaldir": "heldout_f1",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 31,
+   "reeval_successes": 31,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "spec_push_s2",
+   "evaldir": "heldout_f1",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 33,
+   "reeval_successes": 33,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s0",
+   "evaldir": "heldout_f1",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 32,
+   "reeval_successes": 32,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s0",
+   "evaldir": "heldout_f1_oracle",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 33,
+   "reeval_successes": 33,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s0",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 24,
+   "reeval_successes": 24,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s0",
+   "evaldir": "heldout_f2_oracle",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 23,
+   "reeval_successes": 23,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s0",
+   "evaldir": "heldout_f3",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 35,
+   "reeval_successes": 35,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s0",
+   "evaldir": "heldout_f3_oracle",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 35,
+   "reeval_successes": 35,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s1",
+   "evaldir": "heldout_f1",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 34,
+   "reeval_successes": 34,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s1",
+   "evaldir": "heldout_f1_oracle",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 34,
+   "reeval_successes": 34,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s1",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 22,
+   "reeval_successes": 22,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s1",
+   "evaldir": "heldout_f2_oracle",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 19,
+   "reeval_successes": 19,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s1",
+   "evaldir": "heldout_f3",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 33,
+   "reeval_successes": 33,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s1",
+   "evaldir": "heldout_f3_oracle",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 32,
+   "reeval_successes": 32,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s2",
+   "evaldir": "heldout_f1",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 31,
+   "reeval_successes": 31,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s2",
+   "evaldir": "heldout_f1_oracle",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 31,
+   "reeval_successes": 31,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s2",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 20,
+   "reeval_successes": 20,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s2",
+   "evaldir": "heldout_f2_oracle",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 22,
+   "reeval_successes": 22,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s2",
+   "evaldir": "heldout_f3",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 33,
+   "reeval_successes": 33,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_ihl_s2",
+   "evaldir": "heldout_f3_oracle",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 32,
+   "reeval_successes": 32,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_noise_s0",
+   "evaldir": "heldout_f1",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 30,
+   "reeval_successes": 30,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_noise_s0",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 20,
+   "reeval_successes": 20,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_noise_s0",
+   "evaldir": "heldout_f3",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 33,
+   "reeval_successes": 33,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_noise_s1",
+   "evaldir": "heldout_f1",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 31,
+   "reeval_successes": 31,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_noise_s1",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 17,
+   "reeval_successes": 17,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_noise_s1",
+   "evaldir": "heldout_f3",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 34,
+   "reeval_successes": 34,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_noise_s2",
+   "evaldir": "heldout_f1",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 29,
+   "reeval_successes": 29,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_noise_s2",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 22,
+   "reeval_successes": 22,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_noise_s2",
+   "evaldir": "heldout_f3",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 33,
+   "reeval_successes": 33,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_nt_s0",
+   "evaldir": "heldout_f1",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 34,
+   "reeval_successes": 34,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_nt_s0",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 23,
+   "reeval_successes": 23,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_nt_s0",
+   "evaldir": "heldout_f3",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 32,
+   "reeval_successes": 32,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_nt_s1",
+   "evaldir": "heldout_f1",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 33,
+   "reeval_successes": 33,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_nt_s1",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 20,
+   "reeval_successes": 20,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_nt_s1",
+   "evaldir": "heldout_f3",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 33,
+   "reeval_successes": 33,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_nt_s2",
+   "evaldir": "heldout_f1",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 32,
+   "reeval_successes": 32,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_nt_s2",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 19,
+   "reeval_successes": 19,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_nt_s2",
+   "evaldir": "heldout_f3",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 33,
+   "reeval_successes": 33,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_rec_s0",
+   "evaldir": "heldout_f1",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 33,
+   "reeval_successes": 33,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_rec_s0",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 23,
+   "reeval_successes": 23,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_rec_s0",
+   "evaldir": "heldout_f3",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 33,
+   "reeval_successes": 33,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_rec_s1",
+   "evaldir": "heldout_f1",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 33,
+   "reeval_successes": 33,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_rec_s1",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 22,
+   "reeval_successes": 22,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_rec_s1",
+   "evaldir": "heldout_f3",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 30,
+   "reeval_successes": 30,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_s0",
+   "evaldir": "heldout_f1",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 33,
+   "reeval_successes": 33,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_s0",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 22,
+   "reeval_successes": 22,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_s0",
+   "evaldir": "heldout_f3",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 34,
+   "reeval_successes": 34,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_s1",
+   "evaldir": "heldout_f1",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 30,
+   "reeval_successes": 30,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_s1",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 16,
+   "reeval_successes": 16,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_s1",
+   "evaldir": "heldout_f3",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 31,
+   "reeval_successes": 31,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_s2",
+   "evaldir": "heldout_f1",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 34,
+   "reeval_successes": 34,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_s2",
+   "evaldir": "heldout_f2",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 12,
+   "reeval_successes": 12,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r3",
+   "run": "united_s2",
+   "evaldir": "heldout_f3",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": false,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 31,
+   "reeval_successes": 31,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "marker_dp_s0",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 116,
+   "reeval_successes": 116,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "marker_dp_s1",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 147,
+   "reeval_successes": 147,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "marker_dp_s2",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 139,
+   "reeval_successes": 139,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "marker_l1xl_s0",
+   "evaldir": "heldout",
+   "head_type": "l1",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 108,
+   "reeval_successes": 108,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "marker_s0",
+   "evaldir": "heldout",
+   "head_type": "l1",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 77,
+   "reeval_successes": 77,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "tape_dp_s0",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 48,
+   "reeval_successes": 48,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "tape_dp_s0",
+   "evaldir": "heldout_null",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 29,
+   "reeval_successes": 29,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "tape_dp_s1",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 51,
+   "reeval_successes": 51,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "tape_dp_s2",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 52,
+   "reeval_successes": 52,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "tok_comp_dp_s0",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 51,
+   "reeval_successes": 51,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "tok_comp_dp_s0",
+   "evaldir": "heldout_null",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 31,
+   "reeval_successes": 31,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "tok_comp_dp_s1",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 53,
+   "reeval_successes": 53,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "tok_comp_dp_s2",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 61,
+   "reeval_successes": 61,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "tok_flat_dp_s0",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 46,
+   "reeval_successes": 46,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "tok_flat_dp_s0",
+   "evaldir": "heldout_null",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 29,
+   "reeval_successes": 29,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "tok_flat_dp_s1",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 48,
+   "reeval_successes": 48,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "tok_flat_dp_s2",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 50,
+   "reeval_successes": 50,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r4",
+   "run": "tok_flat_s0",
+   "evaldir": "heldout",
+   "head_type": "l1",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 19,
+   "reeval_successes": 19,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t1_ssm_aux_s0",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 28,
+   "reeval_successes": 28,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t1_ssm_aux_s1",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 27,
+   "reeval_successes": 27,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t1_ssm_aux_s2",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 23,
+   "reeval_successes": 23,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t1_ssm_feat_s0",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 26,
+   "reeval_successes": 26,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t1_ssm_feat_s1",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 27,
+   "reeval_successes": 27,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t1_ssm_feat_s2",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 27,
+   "reeval_successes": 27,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t1_ssm_s0",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 25,
+   "reeval_successes": 25,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t1_ssm_s1",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 29,
+   "reeval_successes": 29,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t1_ssm_s2",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 21,
+   "reeval_successes": 21,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t2_ssm_aux_s0",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 23,
+   "reeval_successes": 23,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t2_ssm_aux_s1",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 24,
+   "reeval_successes": 24,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t2_ssm_aux_s2",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 21,
+   "reeval_successes": 21,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t2_ssm_feat_s0",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 25,
+   "reeval_successes": 25,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t2_ssm_feat_s1",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 24,
+   "reeval_successes": 24,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t2_ssm_feat_s2",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 22,
+   "reeval_successes": 22,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t2_ssm_s0",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 31,
+   "reeval_successes": 31,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t2_ssm_s1",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 21,
+   "reeval_successes": 21,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t2_ssm_s2",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 36,
+   "orig_successes": 28,
+   "reeval_successes": 28,
+   "agree": 36,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t3_ssm_aux_s0",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 189,
+   "reeval_successes": 189,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t3_ssm_aux_s1",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 194,
+   "reeval_successes": 194,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t3_ssm_aux_s2",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 164,
+   "reeval_successes": 164,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t3_ssm_feat_s0",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 147,
+   "reeval_successes": 147,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t3_ssm_feat_s1",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 140,
+   "reeval_successes": 140,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t3_ssm_feat_s2",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 130,
+   "reeval_successes": 130,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t3_ssm_s0",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 116,
+   "reeval_successes": 116,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t3_ssm_s1",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 147,
+   "reeval_successes": 147,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  },
+  {
+   "rung": "r45",
+   "run": "t3_ssm_s2",
+   "evaldir": "heldout",
+   "head_type": "dp",
+   "det": {
+    "scene_ids_identical": true,
+    "scene_hashes_identical": true,
+    "constants_hash_identical": true,
+    "constants_hash_ok_declared": true
+   },
+   "det_ok": true,
+   "n": 216,
+   "orig_successes": 139,
+   "reeval_successes": 139,
+   "agree": 216,
+   "b_orig_only": 0,
+   "c_reeval_only": 0,
+   "p_mcnemar_exact": 1.0
+  }
+ ]
+}

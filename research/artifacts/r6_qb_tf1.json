@@ -1,0 +1,112 @@
+{
+ "families": {
+  "TF1": {
+   "excl": {
+    "cmp": {
+     "arm_only": 3,
+     "delta": 2,
+     "n": 108,
+     "p": 0.625,
+     "ref_only": 1,
+     "s_arm": 3,
+     "s_ref": 1
+    },
+    "per_seed": {
+     "0": {
+      "a0": 1,
+      "arm": 3,
+      "n": 36
+     },
+     "1": {
+      "a0": 0,
+      "arm": 0,
+      "n": 36
+     },
+     "2": {
+      "a0": 0,
+      "arm": 0,
+      "n": 36
+     }
+    },
+    "verdict": "NOT_ACQUIRED"
+   },
+   "label": "NOT_ACQUIRED+FORGET(F2)",
+   "raw": {
+    "cmp": {
+     "arm_only": 3,
+     "delta": 2,
+     "n": 108,
+     "p": 0.625,
+     "ref_only": 1,
+     "s_arm": 3,
+     "s_ref": 1
+    },
+    "per_seed": {
+     "0": {
+      "a0": 1,
+      "arm": 3,
+      "n": 36
+     },
+     "1": {
+      "a0": 0,
+      "arm": 0,
+      "n": 36
+     },
+     "2": {
+      "a0": 0,
+      "arm": 0,
+      "n": 36
+     }
+    },
+    "verdict": "NOT_ACQUIRED"
+   }
+  }
+ },
+ "forget": {
+  "F1": {
+   "cmp": {
+    "arm_only": 4,
+    "delta": -3,
+    "n": 108,
+    "p": 0.548828125,
+    "ref_only": 7,
+    "s_arm": 95,
+    "s_ref": 98
+   },
+   "ref": null,
+   "regress": false
+  },
+  "F2": {
+   "cmp": {
+    "arm_only": 11,
+    "delta": -31,
+    "n": 108,
+    "p": 2.2475594023241285e-05,
+    "ref_only": 42,
+    "s_arm": 56,
+    "s_ref": 87
+   },
+   "ref": null,
+   "regress": true
+  },
+  "F3": {
+   "cmp": {
+    "arm_only": 6,
+    "delta": -4,
+    "n": 108,
+    "p": 0.454498291015625,
+    "ref_only": 10,
+    "s_arm": 96,
+    "s_ref": 100
+   },
+   "ref": null,
+   "regress": false
+  }
+ },
+ "forget_families": [
+  "F2"
+ ],
+ "verdicts": {
+  "TF1": "NOT_ACQUIRED+FORGET(F2)"
+ }
+}

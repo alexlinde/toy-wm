@@ -1,0 +1,64 @@
+"""Shared fixtures for the R6 RL tests (tiny, CPU, seeded)."""
+
+import json
+import os
+
+import torch
+
+from toy_wm.rl.trainer import RunConfig, RunLog, run
+from toy_wm.train.model import PolicyModel, config_for, config_to_dict
+
+
+def make_tiny_base(path: str) -> str:
+    """A randomly initialized (seeded) token-free dp base, saved like a
+    trainer checkpoint (ema_state present)."""
+    torch.manual_seed(1234)
+    model = PolicyModel(config_for("dp", False, 0.0, 16, False, "none", 0.0,
+                                   "ssm"))
+    sd = model.state_dict()
+    torch.save({"arm": "dp", "config": config_to_dict(model.cfg),
+                "model_state": sd, "ema_state": sd}, path)
+    return path
+
+
+def make_tiny_corpus(out_dir: str, n: int) -> str:
+    """n push-teacher demo episodes in the R3 corpus format."""
+    from toy_wm.data.collect import _POLICY_SCENE, collect_scene
+    from toy_wm.world.constants import CONSTANTS
+    from toy_wm.world.scenes import demo_scene
+    os.makedirs(out_dir, exist_ok=True)
+    _POLICY_SCENE["sampler"] = "ddpm100"
+    _POLICY_SCENE["noise_salt"] = ""
+    rows = []
+    for i in range(n):
+        sc = demo_scene("test/rl_corpus", i, "A", CONSTANTS, frozenset())
+        ep_id, sh, res = collect_scene(sc, "teacher:push_v1", 0.0, out_dir,
+                                       True, "")
+        rows.append({"episode_id": ep_id, "seed_path": sc.seed_path,
+                     "scene_hash": sh, "band": "A", "success": res.success,
+                     "termination": res.termination, "T": res.T})
+    with open(os.path.join(out_dir, "index.json"), "w") as f:
+        json.dump({"episodes": rows}, f)
+    return out_dir
+
+
+def tiny_cfg(base: str, out: str, tag: str, beta: float, demos: tuple,
+             env_steps: int, start_episodes: int, carry_from: str,
+             memory_episodes: int, mix: tuple) -> RunConfig:
+    return RunConfig(
+        base=base, out=out, run_tag=tag, device="cpu", env_steps=env_steps,
+        n_envs=2, workers=0, n_draws=3, beta=beta, mix=mix, demos=demos,
+        demo_episodes=-1, gamma=0.99, tau=5e-3, lr=3e-4, batch=8, utd=2,
+        update_every=4, start_episodes=start_episodes, alpha0=0.01,
+        target_entropy=-12.0, n_heads=4, hidden=16, layers=2,
+        save_every=10 ** 9, memory_episodes=memory_episodes,
+        carry_from=carry_from, anchor_lambda=1.0, log_every=1000)
+
+
+def run_tiny(cfg: RunConfig) -> tuple:
+    os.makedirs(cfg.out, exist_ok=True)
+    log = RunLog(os.path.join(cfg.out, "log.jsonl"), False)
+    try:
+        return run(cfg, log)
+    finally:
+        log.close()

@@ -333,3 +333,27 @@ reward-reachable at this scale (re-read B11); (ii) the teacher-free
 family cannot be acquired from reward without a scripted bootstrap →
 "no scripted controller" holds only at runtime at this scale (a priced
 finding, not a defect).
+
+**R6 annotation (2026-11-07, RESULTS R6; design amendments #4–#6).**
+B11 **supported in part; neither falsifier cleanly fired.**
+- (i) **The residual is partly reward-reachable.** Critic selection
+  plus a small edit actor over the frozen base (A2) closed half the F2
+  gap (66 → 87/108, p = 0.0025, on the 0.50 bar). That is the first
+  post-imitation gain in either project. At equal env steps it beats
+  online SFT on the policy's own successes (A3: 68, NULL; A2 vs A3
+  p = 0.009). RL removed the stage-1 and boundary-decision failures.
+  **The endgame stop class (R5 boundary 6) survived every arm**, so
+  "inherited stop distribution" is the part not reachable by
+  selecting or nudging base draws at β ≤ 0.1.
+- (ii) **Teacher-free acquisition needs a foothold.** From base
+  p0 ≈ 0–3.6%, 500k steps of sparse reward did not acquire TF1 and
+  acquired TF2 on the one seed with the highest p0 (8/108, genuine
+  stacks by eyes). The falsifier half-fires: "no scripted controller"
+  holds at runtime only where the base already samples the task
+  occasionally. A bootstrap (curriculum, shaped starts, or a broader
+  base) is the priced next lever.
+- (iii) **Continual carry forgets.** The ACCRUE-style anchor plus 1:1
+  critic replay did not protect the RL-acquired F2 gain (87 → 56/63)
+  when the actor was carried to a new family. Gains made by
+  deploy-time argmax live in the critic/actor, not the base, and are
+  as fragile as the critic.

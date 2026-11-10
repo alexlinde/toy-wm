@@ -111,8 +111,11 @@ adding a rung ABOVE R5 (scope growth) requires an explicit user gate.
   loudly. Val-split composition is PRINTED on every training run and
   is part of the recipe (see LEARNINGS — the G4 kill).
 - **Instruments are audited before models are blamed.**
-- Budget cap named at every launch gate; wind-down armed at 90%;
-  GPU-hours and $ recorded per rung in RESULTS.
+- Budget cap named at every launch gate; budget CHECKS with a user
+  warning at 90% (amended 2026-11-07 by user directive: no automatic
+  wind-down; approval required before cumulative program spend exceeds
+  the overall project cap, $500); GPU-hours and $ recorded per rung in
+  RESULTS.
 
 ## 5. Compute posture
 
@@ -169,13 +172,17 @@ PATTERN reproduced end-to-end in this world —
 
 **Rung map (provisional; each rung keeps §2's design-of-record + bars +
 kill before launch):**
-- **R6 — outcome-reward RL on the R5 base.** Candidate forms (pick at
-  design time, pseudo-code diff first): RL on a lightweight edit /
-  residual head over the frozen chunk generator (Real-Time EXPO-FT,
-  arXiv 2609.18207) vs full-policy RL with a distillation anchor
-  (ACCRUE, arXiv 2610.18596); a Q-weighted sample selector over frozen
-  BC draws (arXiv 2608.21204) as the cheap control arm. Reads (a)
-  residual closure, (b) the teacher-free family.
+- **R6 — outcome-reward RL on the R5 base.** Candidate forms
+  (pseudo-code diffs 2026-11-07; corrected 2026-11-10, user-approved):
+  a small off-policy learner over a fixed base, in three readings —
+  value-based selection among base draws (Q-Planning, 2608.21204;
+  control), a learned bounded edit of base chunks with a chunk-level
+  critic (EXPO-FT line, 2609.18207/2605.25477; primary — note the paper
+  default also BC-updates the base on successful online episodes), and
+  ACCRUE's actor-distillation anchor (2610.18596) as the continual
+  mechanism when the learner moves to a new family. None of the three
+  RLs the base itself. Reads (a) residual closure, (b) the teacher-free
+  family. **CLOSED 2026-11-07** (RESULTS R6).
 - **R7+** — consolidation of R6 gains into one generalist; learned
   reward/progress model replacing the truth predicate; B4
   future-prediction aux (now literature-backed, see the WM sweep).

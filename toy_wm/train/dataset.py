@@ -123,7 +123,16 @@ def _episode_samples(arrays: dict, horizon: int) -> tuple:
 
 def load_corpus(demo_specs, horizon: int, val_episodes: int,
                 device: str) -> tuple:
-    """demo_specs: list of (family_id, demos_dir) — a single-family corpus
+    """Plain corpus load (no train-only corpora); see load_corpus_ext."""
+    return load_corpus_ext(demo_specs, [], horizon, val_episodes, device)
+
+
+def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
+                    val_episodes: int, device: str) -> tuple:
+    """train_only_specs: list of (family_id, dir) whose successful episodes
+    go ENTIRELY to train and never to val (R6 self-imitation: own rollouts
+    must not enter the val set; val stays the original demo rule).
+    demo_specs: list of (family_id, demos_dir) — a single-family corpus
     is a 1-list. Val split = last `val_episodes` successful episodes PER
     corpus (A8: composition printed by the trainer).
     -> (train ChunkDataset, val ChunkDataset, report dict)."""
@@ -148,6 +157,21 @@ def load_corpus(demo_specs, horizon: int, val_episodes: int,
         per_family[str(fam_id)] = {"dir": demos_dir, "total": len(rows),
                                    "kept": len(kept),
                                    "excluded": len(excluded)}
+
+    train_only_report = {}
+    for fam_id, d in train_only_specs:
+        with open(os.path.join(d, "index.json")) as f:
+            rows = json.load(f)["episodes"]
+        kept, excluded = [], []
+        for r in rows:
+            rr = dict(r)
+            rr["_dir"] = d
+            rr["_fam"] = fam_id
+            (kept if r["success"] else excluded).append(rr)
+        split["train"] += kept
+        excluded_all += excluded
+        train_only_report[d] = {"family": str(fam_id), "total": len(rows),
+                                "kept": len(kept), "excluded": len(excluded)}
 
     def build(split_rows):
         frames_l, ft_l, ftm1_l, prop_l, ch_l, va_l, st_l, tk_l = \
@@ -250,4 +274,6 @@ def load_corpus(demo_specs, horizon: int, val_episodes: int,
         "val_band_composition": comp(split["val"]),
         "horizon": horizon,
     }
+    if train_only_specs:
+        report["train_only"] = train_only_report
     return build(split["train"]), build(split["val"]), report

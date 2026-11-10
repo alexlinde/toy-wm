@@ -1,0 +1,163 @@
+{
+ "convention": "arm=ddim ref=ddpm",
+ "gate": {
+  "F1": {
+   "delta_ok": true,
+   "pass": true,
+   "unfavourable": false
+  },
+  "F2": {
+   "delta_ok": true,
+   "pass": true,
+   "unfavourable": false
+  },
+  "F3": {
+   "delta_ok": true,
+   "pass": true,
+   "unfavourable": false
+  }
+ },
+ "per_seed": {
+  "F1": {
+   "0": {
+    "agree": 35,
+    "agree_frac": 0.9722222222222222,
+    "arm_only": 0,
+    "delta": -1,
+    "n": 36,
+    "p": 1.0,
+    "ref_only": 1,
+    "s_arm": 33,
+    "s_ref": 34
+   },
+   "1": {
+    "agree": 33,
+    "agree_frac": 0.9166666666666666,
+    "arm_only": 1,
+    "delta": -1,
+    "n": 36,
+    "p": 1.0,
+    "ref_only": 2,
+    "s_arm": 32,
+    "s_ref": 33
+   },
+   "2": {
+    "agree": 35,
+    "agree_frac": 0.9722222222222222,
+    "arm_only": 1,
+    "delta": 1,
+    "n": 36,
+    "p": 1.0,
+    "ref_only": 0,
+    "s_arm": 33,
+    "s_ref": 32
+   }
+  },
+  "F2": {
+   "0": {
+    "agree": 22,
+    "agree_frac": 0.6111111111111112,
+    "arm_only": 6,
+    "delta": -2,
+    "n": 36,
+    "p": 0.79052734375,
+    "ref_only": 8,
+    "s_arm": 21,
+    "s_ref": 23
+   },
+   "1": {
+    "agree": 22,
+    "agree_frac": 0.6111111111111112,
+    "arm_only": 10,
+    "delta": 6,
+    "n": 36,
+    "p": 0.1795654296875,
+    "ref_only": 4,
+    "s_arm": 26,
+    "s_ref": 20
+   },
+   "2": {
+    "agree": 20,
+    "agree_frac": 0.5555555555555556,
+    "arm_only": 8,
+    "delta": 0,
+    "n": 36,
+    "p": 1.0,
+    "ref_only": 8,
+    "s_arm": 19,
+    "s_ref": 19
+   }
+  },
+  "F3": {
+   "0": {
+    "agree": 31,
+    "agree_frac": 0.8611111111111112,
+    "arm_only": 4,
+    "delta": 3,
+    "n": 36,
+    "p": 0.375,
+    "ref_only": 1,
+    "s_arm": 35,
+    "s_ref": 32
+   },
+   "1": {
+    "agree": 31,
+    "agree_frac": 0.8611111111111112,
+    "arm_only": 3,
+    "delta": 1,
+    "n": 36,
+    "p": 1.0,
+    "ref_only": 2,
+    "s_arm": 34,
+    "s_ref": 33
+   },
+   "2": {
+    "agree": 30,
+    "agree_frac": 0.8333333333333334,
+    "arm_only": 2,
+    "delta": -2,
+    "n": 36,
+    "p": 0.6875,
+    "ref_only": 4,
+    "s_arm": 31,
+    "s_ref": 33
+   }
+  }
+ },
+ "pooled": {
+  "F1": {
+   "agree": 103,
+   "agree_frac": 0.9537037037037037,
+   "arm_only": 2,
+   "delta": -1,
+   "n": 108,
+   "p": 1.0,
+   "ref_only": 3,
+   "s_arm": 98,
+   "s_ref": 99
+  },
+  "F2": {
+   "agree": 64,
+   "agree_frac": 0.5925925925925926,
+   "arm_only": 24,
+   "delta": 4,
+   "n": 108,
+   "p": 0.651587827208914,
+   "ref_only": 20,
+   "s_arm": 66,
+   "s_ref": 62
+  },
+  "F3": {
+   "agree": 92,
+   "agree_frac": 0.8518518518518519,
+   "arm_only": 9,
+   "delta": 2,
+   "n": 108,
+   "p": 0.803619384765625,
+   "ref_only": 7,
+   "s_arm": 100,
+   "s_ref": 98
+  }
+ },
+ "verdict": "ADOPT_DDIM"
+}

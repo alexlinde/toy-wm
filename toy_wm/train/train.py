@@ -12,9 +12,10 @@ import time
 import torch
 
 from toy_wm.data.rollout import rollout
-from toy_wm.train.dataset import load_corpus
+from toy_wm.train.dataset import load_corpus_ext
 from toy_wm.train.model import (EXEC_HORIZON, HORIZON, PolicyModel,
-                                config_for, config_to_dict)
+                                config_for, config_from_dict,
+                                config_to_dict)
 from toy_wm.train.policy import CheckpointPolicy
 from toy_wm.util import dep_versions, git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH
@@ -63,7 +64,7 @@ def eval_model_bundle(model: PolicyModel, ema, device: str, suite_path: str,
         tape = lib.sample(instr, sp) if lib is not None else None
         policy = CheckpointPolicy(eval_model, device, sp,
                                   eval_model.cfg.horizon // 2, "null", tid,
-                                  instr, tape)
+                                  instr, tape, "ddpm100", "")
         res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False)
         succ += int(res.success)
     return {"suite": suite["suite_name"], "successes": succ,
@@ -120,6 +121,15 @@ def main():
     p.add_argument("--trunk", default="ssm",
                    choices=["ssm", "ssm_feat", "ssm_aux"],
                    help="R4.5 trunk variant (design §3)")
+    p.add_argument("--init-ckpt", default="",
+                   help="R6: init model+EMA from this ckpt (fresh optimizer); "
+                        "refuses an arch/config mismatch")
+    p.add_argument("--lr-schedule", default="cosine",
+                   choices=["cosine", "constant"],
+                   help="constant = linear warmup then flat lr (R6 SFT)")
+    p.add_argument("--train-only-demos", default="",
+                   help="famId:dir[,...] corpora whose successes go to "
+                        "train ONLY (never val); R6 own rollouts")
     a = p.parse_args()
     if a.channel == "tape" and not a.tape_lib:
         p.error("--tape-lib is required for --channel tape")
@@ -134,8 +144,13 @@ def main():
     for part in a.demos.split(","):
         fam, d = part.split(":", 1)
         demo_specs.append((fam if fam == "instr" else int(fam), d))
-    train_ds, val_ds, report = load_corpus(demo_specs, a.horizon,
-                                           a.val_episodes, a.device)
+    train_only = []
+    for part in (a.train_only_demos.split(",") if a.train_only_demos else []):
+        fam, d = part.split(":", 1)
+        train_only.append((fam if fam == "instr" else int(fam), d))
+    train_ds, val_ds, report = load_corpus_ext(demo_specs, train_only,
+                                               a.horizon, a.val_episodes,
+                                               a.device)
     print("VAL-SPLIT COMPOSITION (A8):", json.dumps(report, indent=1),
           flush=True)
 
@@ -147,6 +162,18 @@ def main():
     print(f"arm={a.arm} params={n_params/1e6:.2f}M train_samples="
           f"{train_ds.n_samples} val_samples={val_ds.n_samples}", flush=True)
 
+    init_ema = None
+    if a.init_ckpt:
+        init = torch.load(a.init_ckpt, map_location="cpu", weights_only=False)
+        if config_to_dict(config_from_dict(init["config"])) != config_to_dict(cfg) \
+                or init["arm"] != a.arm:
+            raise SystemExit(f"--init-ckpt config/arch mismatch: ckpt "
+                             f"{init['arm']} {init['config']} vs requested "
+                             f"{a.arm} {config_to_dict(cfg)}")
+        model.load_state_dict(init["model_state"])
+        init_ema = init["ema_state"]
+        print(f"init from {a.init_ckpt} (step {init['step']})", flush=True)
+
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, betas=(0.95, 0.999),
                             weight_decay=1e-6)
     import math
@@ -154,10 +181,17 @@ def main():
     def lr_lambda(step):
         if step < a.warmup:
             return (step + 1) / a.warmup
+        if a.lr_schedule == "constant":
+            return 1.0
         t = (step - a.warmup) / max(1, a.steps - a.warmup)
         return 0.5 * (1.0 + math.cos(math.pi * t))
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_lambda)
     ema = EMA(model) if a.arm == "dp" else None
+    if init_ema is not None and ema is not None:
+        # init ckpt was loaded to CPU; the shadow must live on the model's
+        # device (R6 A3 crash 2026-11-07: cuda model vs cpu shadow).
+        ema.shadow = {k: v.detach().clone().to(a.device)
+                      for k, v in init_ema.items()}
 
     gen_idx = torch.Generator().manual_seed(seed64 & MASK63)
     gen_loss = torch.Generator(device=a.device).manual_seed((seed64 + 1) & MASK63)

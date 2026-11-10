@@ -1,6 +1,119 @@
 # RESULTS — headline numbers per rung
 (created at R0 close, 2026-08-20, per SPEC §6)
 
+## R6 — outcome-reward RL on the R5 base — **CLOSED: (a) CLOSE (A2, on the bar; beats SFT-on-own-successes, p = 0.009); (b) TF1 NOT ACQUIRED, TF2 PARTIAL (one seed); carry FORGETS F2** (2026-11-07)
+
+**Records:**
+- Design: research/2026-11-07_r6_design.md (+ amendments #1–#6).
+- Pseudo-code diffs: `2026-11-07_pseudocode_diff_{expo_ft,accrue,qplanning}.md`.
+- Reads in `research/artifacts/`: `r6_anchor.json`, `r6_gddim.json`,
+  `r6_census_summary.txt`, `r6_qa_final.json` (A0–A3, binding),
+  `r6_curves_a2a3.json`, `r6_qb_{tf1,tf2}.json`, `r6_throughput.json`.
+- Archive: `toywm_runs_r0r5:v0` verified 18,492/18,492; R6 outputs `toywm_r6:v0`
+  (runs/r6, r6_anchor, r6_census, r6_census_tf, r6_gddim; 9.33 GB) **verified
+  38,082/38,082 files**, manifest sha256 `d9a5fa29…`, 2026-11-07 21:56Z.
+
+**Setup:**
+- Base: the archived `r3/united_nt` (token-free multitask dp), frozen.
+- Sampler: DDIM-10 (G-DDIM adopted).
+- Reward: sparse terminal success predicate (A7).
+- Device: Lambda 1×A100 SXM4, torch 2.7.0.
+- Budget: 500k env steps per run, 3 seeds, final checkpoint only.
+
+**Step 0 instruments:**
+- **Anchor: ANCHOR_PASS.** All 9,036 heldout episodes reproduce identical
+  success at current code (dp 8,064 · l1 972), 48/48 cells, and the 3
+  committed findings reproduce with byte-identical b/c/p. Amendment #3
+  covers the declared v2→v3 hash.
+- **G-DDIM: ADOPT.** A0 = F1 98, F2 66, F3 100 (/108).
+- **Support census, F2 dev:** every scene has pass@16 > 0 on all seeds.
+- **Base p0:** TF1 0.3–2.1%, TF2 0–3.6%.
+
+**(a) Residual closure, F2** (exploit-excluded; 0 exploits in any arm):
+
+| arm | F2 /108 | b/c vs A0 | p | closure | per seed (arm/A0) | F1 | F3 | verdict |
+|---|---|---|---|---|---|---|---|---|
+| A0 base (DDIM) | 66 | — | — | — | 21 · 26 · 19 | 98 | 100 | — |
+| A1 SELECT (critic argmax over 32 base draws) | 78 | 24/12 | 0.065 | 0.29 | 26 · 28 · 24 | 101 | 101 | NULL |
+| **A2 EDIT (critic + β = 0.1 edit actor, base frozen)** | **87** | **33/12** | **0.0025** | **0.50** | **27 · 29 · 31** | 101 | 102 | **CLOSE** |
+| A3 SELF-SFT (BC on own successes, 5 rounds) | 68 | 18/16 | 0.86 | 0.05 | 21 · 23 · 24 | 102 | 94 | NULL + REGRESS(F3) |
+
+**Findings:**
+1. **Outcome-reward RL on a frozen BC base closes half the F2
+   student–teacher gap** (66 → 87; the teacher is 108/108), with no
+   regression on F1/F3 and every seed improving.
+   - This is the first post-imitation gain in either project. The
+     parent's seven post-imitation attempts were all offline BC
+     variants.
+   - Closure sits exactly on the pre-registered 0.50 bar, so it is
+     recorded as fragile.
+2. **Selection carries most of it, and edits add on top without
+   separate significance:** A1 vs A0 p = 0.065; A2 vs A1 +9, p = 0.16.
+   - **Mechanism control: reward-weighted beats SFT-on-own-successes.**
+     A2 vs A3 87 vs 68, b/c 34/15, p = 0.009 at equal env steps.
+     A3 (5 rounds × 100k steps, BC on its own successes) does not move
+     F2 (68 vs 66, p = 0.86).
+   - A3's F3 drop (94 vs 100; b/c 7/13, p = 0.26) is not significant.
+     It trips REGRESS on the magnitude clause (Δ −6 < −5% of N), so A3
+     is not adoptable. Eyes: genuine mis-set placements and drop-offs,
+     not exploits; A3's F2 losses are the same endgame parks.
+   - This replicates the Q-Planning ordering (own-success SFT stalls,
+     value-weighting moves) at our scale, and extends the parent's
+     offline-BC negatives to the online self-imitation case.
+3. **The residual decomposes:**
+
+   | class | A0 | A1 | A2 | A3 |
+   |---|---|---|---|---|
+   | C1 stage-1 | 16 | 5 | 1 | 7 |
+   | C2 post-boundary | 9 | 6 | 5 | 7 |
+   | C3 endgame-short | 17 | 19 | 15 | 26 |
+
+   - RL removes the stage-1 and boundary-decision failures. **The
+     endgame park "one nudge short" (R5 boundary 6, the inherited stop
+     distribution) survives both arms.**
+   - Eyes on A2's failures: parks at final_dist 3.3–3.9 against tol
+     3.0, plus overshoot-without-recovery.
+   - In-support (the census) is not the same as selectable at β = 0.1.
+4. **Instrument note:** F2 outcomes are strongly noise-stochastic. 44/108
+   scene outcomes flip under a sampler change at equal totals, so paired
+   reads at n = 108 detect only large effects.
+   - Dev-suite curves (I6, n = 24 per seed, never used for selection)
+     move less than heldout: pooled F2 dev A2 50 → 55 /72, A3 50 → 49.
+     Two peak-minus-final ≥ 10-point flags (a2_s1 21 → 18, a3_s0
+     17 → 14) are 3 episodes of 24, inside the noise in finding 4.
+     Reported per I6; no read changes.
+
+**(b) Teacher-free acquisition**
+- Arm: A2-carry, i.e. the phase-1 A2 actor+critic carried with the
+  ACCRUE anchor (λ = 1, last 100 episodes per family), critic replay
+  1:1, β = 0.3, no demos.
+
+| family | carry /108 | A0 /108 | p | per seed | FORGET (F2 vs phase-1 A2 87) | verdict |
+|---|---|---|---|---|---|---|
+| TF1 compose | 3 | 1 | 0.63 | 3 · 0 · 0 | **56** (p = 2e-5) | NOT ACQUIRED + FORGET(F2) |
+| TF2 stack | 8 | 0 | 0.008 | 0 · 0 · **8** | **63** (p = 2e-4) | PARTIAL + FORGET(F2) |
+
+5. **Sparse reward from a near-zero base mostly does not acquire a
+   teacher-free family** at 500k steps.
+   - TF2's significant gain is one seed: the seed whose base p0 was
+     highest (3.6%).
+   - Eyes: those 8 are genuine stacks. Crane lift, place, release,
+     withdraw; the tower settles; including side-grabs the base never
+     showed.
+   - The B11(ii) falsifier is not cleanly fired. Acquisition happened,
+     narrowly, where the base already had a foothold. That is the
+     "needs a foothold or bootstrap" shape, priced.
+6. **The continual mechanism failed. Carrying onto a new family erased
+   the F2 gains** (87 → 56 / 63, both below A0's 66) despite the ACCRUE
+   actor anchor plus 1:1 critic replay.
+   - F1/F3 did not move significantly.
+   - The forgetting concentrates on the RL-acquired family.
+   - Learning curves show no mid-run peak (I6).
+
+**Cost:** ≈ $17 of the $50 R6 line (Lambda 1×A100 SXM4 @ $1.99/h,
+8.65 box-h across 3 boxes, all torn down 21:05Z). Program ≈ $89 of the
+$500 cap. Kills: none fired (K2 could not fire; K3 check never tripped).
+
 ## R5 — the step-up memo — **CLOSED: THE LADDER IS COMPLETE**
    (2026-08-22)
 

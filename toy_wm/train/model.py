@@ -58,6 +58,9 @@ class ModelConfig:
     l1_hidden: int
 
 
+SAMPLERS = ("ddpm100", "ddim10")
+
+
 def config_for(arm: str, stage_token: bool, stage_dropout: float,
                horizon: int, task_token: bool, channel: str,
                channel_dropout: float, trunk: str) -> ModelConfig:
@@ -239,10 +242,18 @@ class PolicyModel(nn.Module):
         return main
 
     def sample_chunk(self, obs_t, obs_tm1, proprio, gen, stage, task,
-                     chan) -> "torch.Tensor":
+                     chan, sampler) -> "torch.Tensor":
+        """sampler in SAMPLERS; ddim10 is dp-only and fails loudly else."""
+        if sampler not in SAMPLERS:
+            raise ValueError(f"unknown sampler {sampler!r}")
+        if sampler != "ddpm100" and self.cfg.arm != "dp":
+            raise ValueError(f"sampler {sampler!r} requires the dp head, "
+                             f"got arm {self.cfg.arm!r}")
         feats = self.trunk(obs_t, obs_tm1, proprio)
         cond = self._cond(feats, stage, task, chan, gen, False)
         if self.cfg.arm == "dp":
+            if sampler == "ddim10":
+                return self.head.sample_ddim(cond, gen, 10)
             return self.head.sample(cond, gen)
         if self.cfg.arm == "act":
             return self.head.sample(feats, proprio)

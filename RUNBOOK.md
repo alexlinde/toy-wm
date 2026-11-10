@@ -44,8 +44,12 @@ Standing launch rules (each one paid-for upstream):
    /proc/driver/nvidia/version — the open-kernel-module line format
    breaks seds).
 4. Present GPU choice + spend estimate at a LAUNCH GATE and stop for
-   the user's go. Cap named; wind-down armed at 90% of cap (on-box
-   `sleep N && touch <marker>` the chain checks between stages).
+   the user's go. Cap named. **Budget CHECK, not wind-down** (user
+   directive 2026-11-07): track $ at every stage transition and hourly
+   audit; WARN the user at 90% of the rung cap and before any step
+   projected to cross it. The hard gate is the overall project cap
+   ($500 as of 2026-11-07): never launch anything that would take
+   cumulative program spend past it without explicit user approval.
 5. Before relaunching anything: verify the prior run is dead via
    `ps auxf` + nvidia-smi BOTH (log silence ≠ crashed; pgrep alone
    lies).
@@ -91,16 +95,31 @@ Standing launch rules (each one paid-for upstream):
 
 - Small (<0.5 GB) run records: keep in-repo under runs/ (gitignored)
   and archive per-rung summaries in RESULTS.md.
-- Heavy artifacts, if any rung produces them: the parent's GCS bucket
-  pattern (SHA-256-manifested versions, never overwritten; serialize
-  fetches; trust the verified-N/N line). Provision a `toy-wm/` prefix
-  in the same bucket only when first needed — coordinate with the
-  parent's `.env` GCS credentials.
+- **Archive (standing round-close step, SPEC §7 addendum; since
+  2026-11-07).** `runs/` lives only on the jepawm-dev VM disk, so every
+  round close pushes that round's new `runs/` dirs as a new immutable
+  dataset with `scripts/archive_runs.py`:
+  `manifest` → `push` (re-hashes first; MANIFEST.json uploaded last) →
+  `verify` into a fresh dir.
+  - Bucket and prefix: `gs://toy-wm-artifacts/toy-wm/datasets/`. The
+    bucket is shared with the parent, so always use the `toy-wm/`
+    prefix.
+  - The round is not closed until the `verified N/N files` line is
+    recorded in RESULTS.
+  - Baseline snapshot: `toywm_runs_r0r5:v0` (R0–R5, 18,492 files,
+    3.17 GB, manifest sha256 `6254c63b…`), verified 2026-11-07.
+  - R6 close: `toywm_r6:v0` (R6 dirs only, staged by hardlink copy;
+    38,082 files, 9.33 GB, manifest sha256 `d9a5fa29…`), verified
+    2026-11-07.
 - Pull renders/JSONs to local before teardown, always; boxes are
   transient.
 
 ## Teardown checklist (every session)
 
+0. **Idle rule (user directive 2026-11-07): any box idle > 1 h is torn
+   down** (idle = no job running on it). Extra capacity (another
+   1×A100, or 2×/4×A100) is fine when it shortens a phase; tear down
+   by name only.
 1. Terminal sentinel read + artifacts pulled + (if GCS) push
    verified-line checked.
 2. `lambda_cli.py down --name toywm-dev` (never --all; the parent may

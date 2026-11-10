@@ -67,7 +67,7 @@ def main():
         for s in scenes:
             policy = CheckpointPolicy.from_file(a.ckpt, a.device,
                                                 s.seed_path, "null", tok,
-                                                None, None)
+                                                None, None, "ddpm100", "")
             res = rollout(s, policy, c, 0.0, s.seed_path, False)
             gripped = bool(np.any(res.proprio[:, 3] > 0.5))
             wall_half = object_half_width(s.objects[1].shape, c)

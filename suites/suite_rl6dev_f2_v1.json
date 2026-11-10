@@ -1,0 +1,816 @@
+{
+ "suite_name": "rl6dev_f2_v1",
+ "world_version": 3,
+ "constants_hash": "dbd36da99bb91044899f05489e29fb4e595ad85842a4303005c22f6f58dc942d",
+ "task_family": "push_push_v1",
+ "bands": {
+  "A": [
+   16.0,
+   19.0
+  ],
+  "B": [
+   19.0,
+   22.0
+  ],
+  "C": [
+   22.0,
+   24.0
+  ]
+ },
+ "scenes_per_band": 8,
+ "scenes": [
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_A_0",
+    "seed_path": "suite/rl6dev_f2_v1/A/0",
+    "objects": [
+     {
+      "shape": "block",
+      "color_idx": 0,
+      "x0": 22.0
+     },
+     {
+      "shape": "block",
+      "color_idx": 1,
+      "x0": 40.25
+     }
+    ],
+    "goals": [
+     [
+      0,
+      13.0
+     ],
+     [
+      1,
+      49.75
+     ]
+    ],
+    "band": "A",
+    "eff_x0": 47.75,
+    "eff_z0": 42.5,
+    "v": 2
+   },
+   "scene_hash": "63b2f37351f35e8922dae0b442cfcd7612467a408fa1c50b4ebe6959892b58f6"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_A_1",
+    "seed_path": "suite/rl6dev_f2_v1/A/1",
+    "objects": [
+     {
+      "shape": "ball",
+      "color_idx": 0,
+      "x0": 25.25
+     },
+     {
+      "shape": "ball",
+      "color_idx": 1,
+      "x0": 41.5
+     }
+    ],
+    "goals": [
+     [
+      0,
+      17.25
+     ],
+     [
+      1,
+      50.0
+     ]
+    ],
+    "band": "A",
+    "eff_x0": 53.5,
+    "eff_z0": 28.5,
+    "v": 2
+   },
+   "scene_hash": "ea6427aba59c6b7cdca95aa7cddd707c7e207c029e72b6a5cdeea868022e5d5f"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_A_2",
+    "seed_path": "suite/rl6dev_f2_v1/A/2",
+    "objects": [
+     {
+      "shape": "block",
+      "color_idx": 0,
+      "x0": 16.0
+     },
+     {
+      "shape": "block",
+      "color_idx": 1,
+      "x0": 42.0
+     }
+    ],
+    "goals": [
+     [
+      0,
+      24.0
+     ],
+     [
+      1,
+      50.25
+     ]
+    ],
+    "band": "A",
+    "eff_x0": 11.5,
+    "eff_z0": 43.0,
+    "v": 2
+   },
+   "scene_hash": "17d8095c61bd4747897eae7f888e56ace6b1d031426385db40053160fa09d420"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_A_3",
+    "seed_path": "suite/rl6dev_f2_v1/A/3",
+    "objects": [
+     {
+      "shape": "block",
+      "color_idx": 0,
+      "x0": 15.5
+     },
+     {
+      "shape": "block",
+      "color_idx": 1,
+      "x0": 42.75
+     }
+    ],
+    "goals": [
+     [
+      0,
+      25.25
+     ],
+     [
+      1,
+      51.5
+     ]
+    ],
+    "band": "A",
+    "eff_x0": 9.0,
+    "eff_z0": 36.5,
+    "v": 2
+   },
+   "scene_hash": "dd5e098c15973c5ee4774499f263c948f60cd36db210c154516f0aba97ac350e"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_A_4",
+    "seed_path": "suite/rl6dev_f2_v1/A/4",
+    "objects": [
+     {
+      "shape": "ball",
+      "color_idx": 0,
+      "x0": 22.5
+     },
+     {
+      "shape": "block",
+      "color_idx": 1,
+      "x0": 42.5
+     }
+    ],
+    "goals": [
+     [
+      0,
+      14.5
+     ],
+     [
+      1,
+      52.0
+     ]
+    ],
+    "band": "A",
+    "eff_x0": 23.25,
+    "eff_z0": 36.25,
+    "v": 2
+   },
+   "scene_hash": "3418109f0732f90ab5699e7888535aa61a8ec09d1ae07a00962dc7cbe0ed74a9"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_A_5",
+    "seed_path": "suite/rl6dev_f2_v1/A/5",
+    "objects": [
+     {
+      "shape": "block",
+      "color_idx": 0,
+      "x0": 41.25
+     },
+     {
+      "shape": "block",
+      "color_idx": 1,
+      "x0": 20.75
+     }
+    ],
+    "goals": [
+     [
+      0,
+      50.75
+     ],
+     [
+      1,
+      12.25
+     ]
+    ],
+    "band": "A",
+    "eff_x0": 30.5,
+    "eff_z0": 41.25,
+    "v": 2
+   },
+   "scene_hash": "6c43db56c07284600001e46a480c5281968ad9c0108dd5261a1334e807290ed2"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_A_6",
+    "seed_path": "suite/rl6dev_f2_v1/A/6",
+    "objects": [
+     {
+      "shape": "block",
+      "color_idx": 0,
+      "x0": 22.0
+     },
+     {
+      "shape": "ball",
+      "color_idx": 1,
+      "x0": 46.75
+     }
+    ],
+    "goals": [
+     [
+      0,
+      12.5
+     ],
+     [
+      1,
+      38.25
+     ]
+    ],
+    "band": "A",
+    "eff_x0": 40.75,
+    "eff_z0": 34.5,
+    "v": 2
+   },
+   "scene_hash": "a56459f105dd0bef22783f7109b41ab502654dba35f97cb2de8b58e03ff3e2e3"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_A_7",
+    "seed_path": "suite/rl6dev_f2_v1/A/7",
+    "objects": [
+     {
+      "shape": "block",
+      "color_idx": 0,
+      "x0": 43.0
+     },
+     {
+      "shape": "block",
+      "color_idx": 1,
+      "x0": 26.75
+     }
+    ],
+    "goals": [
+     [
+      0,
+      51.25
+     ],
+     [
+      1,
+      17.75
+     ]
+    ],
+    "band": "A",
+    "eff_x0": 17.75,
+    "eff_z0": 31.25,
+    "v": 2
+   },
+   "scene_hash": "5f3e0ca23bdf8889657e6ead5e2b94880acfdcd80b090cc8a098bfbb2148577d"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_B_0",
+    "seed_path": "suite/rl6dev_f2_v1/B/0",
+    "objects": [
+     {
+      "shape": "block",
+      "color_idx": 0,
+      "x0": 24.75
+     },
+     {
+      "shape": "ball",
+      "color_idx": 1,
+      "x0": 42.5
+     }
+    ],
+    "goals": [
+     [
+      0,
+      13.5
+     ],
+     [
+      1,
+      51.0
+     ]
+    ],
+    "band": "B",
+    "eff_x0": 45.0,
+    "eff_z0": 37.0,
+    "v": 2
+   },
+   "scene_hash": "81875a88049aa37e18feca04f890ccf514e7b684fd5bbb04a0c432ba372231cf"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_B_1",
+    "seed_path": "suite/rl6dev_f2_v1/B/1",
+    "objects": [
+     {
+      "shape": "ball",
+      "color_idx": 0,
+      "x0": 25.5
+     },
+     {
+      "shape": "block",
+      "color_idx": 1,
+      "x0": 43.25
+     }
+    ],
+    "goals": [
+     [
+      0,
+      13.25
+     ],
+     [
+      1,
+      51.25
+     ]
+    ],
+    "band": "B",
+    "eff_x0": 13.5,
+    "eff_z0": 38.75,
+    "v": 2
+   },
+   "scene_hash": "3f1d771410e8d185a1cebc9817f03f05edd5faace3630bae45e5b674178f49ca"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_B_2",
+    "seed_path": "suite/rl6dev_f2_v1/B/2",
+    "objects": [
+     {
+      "shape": "ball",
+      "color_idx": 0,
+      "x0": 22.5
+     },
+     {
+      "shape": "block",
+      "color_idx": 1,
+      "x0": 38.75
+     }
+    ],
+    "goals": [
+     [
+      0,
+      13.25
+     ],
+     [
+      1,
+      51.25
+     ]
+    ],
+    "band": "B",
+    "eff_x0": 41.75,
+    "eff_z0": 40.0,
+    "v": 2
+   },
+   "scene_hash": "ef142d68545c5c59900a82666a326b5afc0dfb1e99ff0ae560b81b6b3c26db1c"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_B_3",
+    "seed_path": "suite/rl6dev_f2_v1/B/3",
+    "objects": [
+     {
+      "shape": "block",
+      "color_idx": 0,
+      "x0": 16.25
+     },
+     {
+      "shape": "block",
+      "color_idx": 1,
+      "x0": 43.25
+     }
+    ],
+    "goals": [
+     [
+      0,
+      27.0
+     ],
+     [
+      1,
+      52.0
+     ]
+    ],
+    "band": "B",
+    "eff_x0": 49.25,
+    "eff_z0": 31.5,
+    "v": 2
+   },
+   "scene_hash": "2386b26836479c3054db88f84abdac2161b214db686844a07cfdd78375ebd380"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_B_4",
+    "seed_path": "suite/rl6dev_f2_v1/B/4",
+    "objects": [
+     {
+      "shape": "block",
+      "color_idx": 0,
+      "x0": 40.75
+     },
+     {
+      "shape": "block",
+      "color_idx": 1,
+      "x0": 14.5
+     }
+    ],
+    "goals": [
+     [
+      0,
+      50.0
+     ],
+     [
+      1,
+      24.5
+     ]
+    ],
+    "band": "B",
+    "eff_x0": 43.75,
+    "eff_z0": 38.75,
+    "v": 2
+   },
+   "scene_hash": "6c2313d2893064798f7579645d4c397633dff9e552104c3d24e7e1069439e57a"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_B_5",
+    "seed_path": "suite/rl6dev_f2_v1/B/5",
+    "objects": [
+     {
+      "shape": "block",
+      "color_idx": 0,
+      "x0": 14.25
+     },
+     {
+      "shape": "block",
+      "color_idx": 1,
+      "x0": 42.25
+     }
+    ],
+    "goals": [
+     [
+      0,
+      25.5
+     ],
+     [
+      1,
+      51.5
+     ]
+    ],
+    "band": "B",
+    "eff_x0": 41.5,
+    "eff_z0": 29.5,
+    "v": 2
+   },
+   "scene_hash": "118d1b0f7903625175ac7a1e6e7e8f0d90a6a0da1e4517cc077f7477a3e9ac0c"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_B_6",
+    "seed_path": "suite/rl6dev_f2_v1/B/6",
+    "objects": [
+     {
+      "shape": "ball",
+      "color_idx": 0,
+      "x0": 40.0
+     },
+     {
+      "shape": "block",
+      "color_idx": 1,
+      "x0": 23.0
+     }
+    ],
+    "goals": [
+     [
+      0,
+      49.25
+     ],
+     [
+      1,
+      12.0
+     ]
+    ],
+    "band": "B",
+    "eff_x0": 30.0,
+    "eff_z0": 39.5,
+    "v": 2
+   },
+   "scene_hash": "4696c21710df1048abfcdde2d7ad075d8e9fc4b438c3322f4a4d9c21fb652f94"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_B_7",
+    "seed_path": "suite/rl6dev_f2_v1/B/7",
+    "objects": [
+     {
+      "shape": "ball",
+      "color_idx": 0,
+      "x0": 40.75
+     },
+     {
+      "shape": "ball",
+      "color_idx": 1,
+      "x0": 22.5
+     }
+    ],
+    "goals": [
+     [
+      0,
+      51.25
+     ],
+     [
+      1,
+      12.5
+     ]
+    ],
+    "band": "B",
+    "eff_x0": 55.0,
+    "eff_z0": 37.5,
+    "v": 2
+   },
+   "scene_hash": "d14d7a89ed966ab3f772612d18f9a21b8f9d7dfc04d6097070714fdb5d36d75d"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_C_0",
+    "seed_path": "suite/rl6dev_f2_v1/C/0",
+    "objects": [
+     {
+      "shape": "block",
+      "color_idx": 0,
+      "x0": 36.5
+     },
+     {
+      "shape": "ball",
+      "color_idx": 1,
+      "x0": 20.25
+     }
+    ],
+    "goals": [
+     [
+      0,
+      52.0
+     ],
+     [
+      1,
+      12.0
+     ]
+    ],
+    "band": "C",
+    "eff_x0": 24.25,
+    "eff_z0": 39.25,
+    "v": 2
+   },
+   "scene_hash": "16f30c42ecb3e7ccbefbb55e732fab7d7c3c5c6180a19633b2e92c78564e0751"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_C_1",
+    "seed_path": "suite/rl6dev_f2_v1/C/1",
+    "objects": [
+     {
+      "shape": "ball",
+      "color_idx": 0,
+      "x0": 24.75
+     },
+     {
+      "shape": "block",
+      "color_idx": 1,
+      "x0": 41.0
+     }
+    ],
+    "goals": [
+     [
+      0,
+      12.0
+     ],
+     [
+      1,
+      52.0
+     ]
+    ],
+    "band": "C",
+    "eff_x0": 30.75,
+    "eff_z0": 30.25,
+    "v": 2
+   },
+   "scene_hash": "5b9ce8bc05d0617c398ccf8280d9d1ef36b395991360da48b12385e9acddf69d"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_C_2",
+    "seed_path": "suite/rl6dev_f2_v1/C/2",
+    "objects": [
+     {
+      "shape": "block",
+      "color_idx": 0,
+      "x0": 40.0
+     },
+     {
+      "shape": "ball",
+      "color_idx": 1,
+      "x0": 23.25
+     }
+    ],
+    "goals": [
+     [
+      0,
+      51.75
+     ],
+     [
+      1,
+      12.25
+     ]
+    ],
+    "band": "C",
+    "eff_x0": 53.5,
+    "eff_z0": 34.5,
+    "v": 2
+   },
+   "scene_hash": "89979b9b8c1f8954e63f912800600c8ad97c54b66d6fceb44c645f9787a1e6f8"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_C_3",
+    "seed_path": "suite/rl6dev_f2_v1/C/3",
+    "objects": [
+     {
+      "shape": "ball",
+      "color_idx": 0,
+      "x0": 38.75
+     },
+     {
+      "shape": "block",
+      "color_idx": 1,
+      "x0": 22.0
+     }
+    ],
+    "goals": [
+     [
+      0,
+      51.5
+     ],
+     [
+      1,
+      12.0
+     ]
+    ],
+    "band": "C",
+    "eff_x0": 31.75,
+    "eff_z0": 32.75,
+    "v": 2
+   },
+   "scene_hash": "bf93d54bcb1391eeff7807ba337d82f6502629a835fc6b3bae1e6be41968ceb1"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_C_4",
+    "seed_path": "suite/rl6dev_f2_v1/C/4",
+    "objects": [
+     {
+      "shape": "block",
+      "color_idx": 0,
+      "x0": 41.5
+     },
+     {
+      "shape": "ball",
+      "color_idx": 1,
+      "x0": 25.0
+     }
+    ],
+    "goals": [
+     [
+      0,
+      51.5
+     ],
+     [
+      1,
+      12.25
+     ]
+    ],
+    "band": "C",
+    "eff_x0": 19.25,
+    "eff_z0": 43.5,
+    "v": 2
+   },
+   "scene_hash": "baa7df65be2836bb0658c3c778fdf799cd0e15d2af735db020f9da48d55d4551"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_C_5",
+    "seed_path": "suite/rl6dev_f2_v1/C/5",
+    "objects": [
+     {
+      "shape": "block",
+      "color_idx": 0,
+      "x0": 39.0
+     },
+     {
+      "shape": "ball",
+      "color_idx": 1,
+      "x0": 22.5
+     }
+    ],
+    "goals": [
+     [
+      0,
+      52.0
+     ],
+     [
+      1,
+      13.0
+     ]
+    ],
+    "band": "C",
+    "eff_x0": 55.0,
+    "eff_z0": 33.5,
+    "v": 2
+   },
+   "scene_hash": "e14421e2ffc789667f27f05eb6f476bb94902bf5b640be21e2686ec00fd2e312"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_C_6",
+    "seed_path": "suite/rl6dev_f2_v1/C/6",
+    "objects": [
+     {
+      "shape": "block",
+      "color_idx": 0,
+      "x0": 26.5
+     },
+     {
+      "shape": "ball",
+      "color_idx": 1,
+      "x0": 43.0
+     }
+    ],
+    "goals": [
+     [
+      0,
+      12.25
+     ],
+     [
+      1,
+      51.75
+     ]
+    ],
+    "band": "C",
+    "eff_x0": 53.5,
+    "eff_z0": 32.5,
+    "v": 2
+   },
+   "scene_hash": "3fced34db13deea9a0e57fb4bbc95491e60f21d5aab8b7eb42f059684b65da8c"
+  },
+  {
+   "scene": {
+    "scene_id": "suite_rl6dev_f2_v1_C_7",
+    "seed_path": "suite/rl6dev_f2_v1/C/7",
+    "objects": [
+     {
+      "shape": "block",
+      "color_idx": 0,
+      "x0": 24.5
+     },
+     {
+      "shape": "ball",
+      "color_idx": 1,
+      "x0": 41.0
+     }
+    ],
+    "goals": [
+     [
+      0,
+      13.25
+     ],
+     [
+      1,
+      51.75
+     ]
+    ],
+    "band": "C",
+    "eff_x0": 44.25,
+    "eff_z0": 31.5,
+    "v": 2
+   },
+   "scene_hash": "5ad6bca75bdf4f9707472fc57cec00b66492e3e08a370e311e851a15ba19e5ef"
+  }
+ ],
+ "suite_hash": "b0da7f7789d60856be9051ffbae8bb2ed1833197bca0c3a08202ca314e9aa016"
+}

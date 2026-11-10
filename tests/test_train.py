@@ -22,7 +22,8 @@ from toy_wm.world.scenes import generate_scene  # noqa: E402
 def corpus(tmp_path_factory):
     out = str(tmp_path_factory.mktemp("corpus"))
     run_collection("demos", "", 6, "test_train_corpus", ["A", "B", "C"],
-                   "teacher:push_v1", 0.0, out, "", "push", 0)
+                   "teacher:push_v1", 0.0, out, "", "push", 0,
+                   "ddpm100", "")
     return out
 
 
@@ -63,7 +64,7 @@ def test_head_forward_backward(arm, corpus):
     grads = [p.grad for p in model.parameters() if p.grad is not None]
     assert grads and all(torch.isfinite(g).all() for g in grads)
     chunk = model.sample_chunk(b["obs_t"][:2], b["obs_tm1"][:2],
-                               b["proprio"][:2], gen, None, None, None)
+                               b["proprio"][:2], gen, None, None, None, "ddpm100")
     assert chunk.shape == (2, 16, 3)
     assert float(chunk.abs().max()) <= 1.0
 
@@ -76,7 +77,8 @@ def test_checkpoint_roundtrip_and_rollout(tmp_path):
     torch.save({"arm": "l1", "config": config_to_dict(model.cfg),
                 "model_state": model.state_dict(), "ema_state": None},
                path)
-    policy = CheckpointPolicy.from_file(path, "cpu", "test/ckpt", "null", 3, None, None)
+    policy = CheckpointPolicy.from_file(path, "cpu", "test/ckpt", "null", 3, None, None,
+                                        "ddpm100", "")
     scene = generate_scene("test/ckpt_rollout/A/0", "A", CONSTANTS)
     res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False)
     assert res.T > 0 and res.actions.shape[1] == 3

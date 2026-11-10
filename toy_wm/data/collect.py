@@ -33,12 +33,16 @@ from toy_wm.world.scenes4 import (INSTRUCTIONS4, bind_instruction,
 from toy_wm.world.scenes45 import (BANDS45, demo_scene45,
                                    scene45_from_dict, scene45_hash,
                                    scene45_to_dict)
+from toy_wm.world.scenes6 import (scene6_from_dict, scene6_hash,
+                                  scene6_to_dict)
 
 # F4 instruction cells, as the demos-mode "bands" vocabulary
 CELLS4 = tuple(f"o{o}_{g}" for o, g in INSTRUCTIONS4)
 
 
 def scene_dict_of(scene) -> dict:
+    if hasattr(scene, "tf_kind"):
+        return scene6_to_dict(scene)
     if hasattr(scene, "task"):
         return scene45_to_dict(scene)
     if hasattr(scene, "tile_xa"):
@@ -51,6 +55,8 @@ def scene_dict_of(scene) -> dict:
 
 
 def scene_hash_of(scene) -> str:
+    if hasattr(scene, "tf_kind"):
+        return scene6_hash(scene)
     if hasattr(scene, "task"):
         return scene45_hash(scene)
     if hasattr(scene, "tile_xa"):
@@ -63,6 +69,8 @@ def scene_hash_of(scene) -> str:
 
 
 def any_scene_from_dict(d: dict):
+    if d.get("v") == 6:
+        return scene6_from_dict(d)
     if d.get("v") == 45:
         return scene45_from_dict(d)
     if d.get("v") == 4:
@@ -74,6 +82,8 @@ def any_scene_from_dict(d: dict):
     return scene_from_dict(d)
 
 def task_family_of(scene) -> str:
+    if hasattr(scene, "tf_kind"):
+        return scene.tf_kind
     if hasattr(scene, "task"):
         return scene.task
     if hasattr(scene, "tile_xa"):
@@ -154,8 +164,22 @@ def make_policy(name: str, seed_path: str, device: str):
                 _POLICY_SCENE["_lib"] = lib
             if instr is not None:
                 tape = lib.sample(instr, seed_path)
+        sampler = _POLICY_SCENE["sampler"]
+        noise_salt = _POLICY_SCENE["noise_salt"]
         return CheckpointPolicy.from_file(path, device, seed_path, mode,
-                                          task_id, instr, tape)
+                                          task_id, instr, tape, sampler,
+                                          noise_salt)
+    if name.startswith("rl:"):
+        # R6 RL checkpoint (toy_wm/rl/policy.py): frozen base + critic +
+        # edit actor, OTF argmax, mean edit. Its draw scheme is DDIM-10.
+        if not device:
+            raise ValueError("rl policies require an explicit --device")
+        if _POLICY_SCENE["sampler"] != "ddim10":
+            raise ValueError("rl: policies require --sampler ddim10, got "
+                             f"{_POLICY_SCENE['sampler']!r}")
+        from toy_wm.rl.policy import RLPolicy
+        return RLPolicy.from_file(name.split(":", 1)[1], device, seed_path,
+                                  _POLICY_SCENE["noise_salt"])
     raise ValueError(f"unknown policy {name!r}")
 
 
@@ -202,7 +226,10 @@ def collect_scene(scene, policy_name: str, action_noise: float, out_dir: str,
 
 def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                    bands: list, policy_name: str, action_noise: float,
-                   out_dir: str, device: str, task: str, marker: int) -> dict:
+                   out_dir: str, device: str, task: str, marker: int,
+                   sampler: str, noise_salt: str) -> dict:
+    _POLICY_SCENE["sampler"] = sampler
+    _POLICY_SCENE["noise_salt"] = noise_salt
     os.makedirs(out_dir, exist_ok=True)
     scenes = []
     if mode == "suite":
@@ -265,6 +292,8 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
         "seed_namespace": namespace if mode == "demos" else None,
         "policy_id": policy_name,
         "action_noise": action_noise,
+        "sampler": _POLICY_SCENE["sampler"],
+        "noise_salt": _POLICY_SCENE["noise_salt"],
         "constants_hash": CONSTANTS_HASH,
         "episodes": index_rows,
         "counts": {"total": len(index_rows),
@@ -299,6 +328,13 @@ def main():
                         "(marker-arm corpora) or not (channel-arm corpora)")
     p.add_argument("--tape-lib", default="",
                    help="tape-library demos dir (tape-channel ckpt evals)")
+    p.add_argument("--sampler", default="ddpm100",
+                   choices=["ddpm100", "ddim10"],
+                   help="dp-head sampler for ckpt: policies (ddim10 = DDIM "
+                        "eta=0, 10 steps; errors loudly for non-dp heads)")
+    p.add_argument("--noise-salt", default="",
+                   help="eval-only salt for the sampler noise stream; '' = "
+                        "legacy seeds (bit-exact)")
     a = p.parse_args()
 
     if a.mode == "suite" and not a.suite:
@@ -321,7 +357,8 @@ def main():
     _POLICY_SCENE["tape_lib"] = a.tape_lib
     index = run_collection(a.mode, a.suite, a.episodes or 0,
                            a.seed_namespace or "", bands, a.policy,
-                           a.action_noise, a.out, a.device, a.task, a.marker)
+                           a.action_noise, a.out, a.device, a.task, a.marker,
+                           a.sampler, a.noise_salt)
     c = index["counts"]
     print(f"collected {c['total']} episodes ({c['successes']} successes) -> {a.out}")
 

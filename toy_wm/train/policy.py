@@ -57,14 +57,18 @@ class TapeLibrary:
 class CheckpointPolicy(PixelPolicy):
     def __init__(self, model: PolicyModel, device: str, seed_path: str,
                  exec_horizon: int, stage_mode: str, task_id: int,
-                 instr, tape):
-        """task_id: family id fed to the task token (0-2), 3 = NULL row —
+                 instr, tape, sampler, noise_salt):
+        """sampler: "ddpm100" | "ddim10". noise_salt: "" = legacy sample
+        seed string (bit-exact); non-empty = eval-only independent noise
+        stream. task_id: family id fed to the task token (0-2), 3 = NULL row —
         the token-confusion diagnostic passes a wrong or NULL id.
         instr: (obj_slot, goal_idx) for R4 channel models, or None =
         NULL channel (deploy-null diagnostics). tape: (obs [K,64,64,3]
         uint8, act [K,3]) for the tape channel, or None = zero tape."""
         if stage_mode not in ("null", "oracle"):
             raise ValueError(f"unknown stage_mode {stage_mode!r}")
+        self.sampler = sampler
+        self.noise_salt = noise_salt
         self.task_id = task_id
         self.instr = instr
         self.model = model.to(device).eval()
@@ -86,14 +90,15 @@ class CheckpointPolicy(PixelPolicy):
 
     @classmethod
     def from_file(cls, path: str, device: str, seed_path: str,
-                  stage_mode: str, task_id: int, instr, tape):
+                  stage_mode: str, task_id: int, instr, tape,
+                  sampler, noise_salt):
         ckpt = torch.load(path, map_location=device, weights_only=False)
         cfg = config_from_dict(ckpt["config"])
         model = PolicyModel(cfg)
         state_key = "ema_state" if ckpt.get("ema_state") is not None else "model_state"
         model.load_state_dict(ckpt[state_key])
         return cls(model, device, seed_path, cfg.horizon // 2, stage_mode,
-                   task_id, instr, tape)
+                   task_id, instr, tape, sampler, noise_salt)
 
     def _chan(self):
         cfg = self.model.cfg
@@ -120,8 +125,11 @@ class CheckpointPolicy(PixelPolicy):
         obs_tm1 = norm_pixels(torch.from_numpy(prev[None]).to(self.device))
         prop = norm_proprio(torch.from_numpy(proprio[None]).to(self.device))
         gen = torch.Generator(device=self.device)
-        gen.manual_seed(seed_from_path(
-            f"sample/{self.seed_path}/{self.replan_count}") & MASK63)
+        if self.noise_salt:
+            sp = f"sample/{self.noise_salt}/{self.seed_path}/{self.replan_count}"
+        else:
+            sp = f"sample/{self.seed_path}/{self.replan_count}"
+        gen.manual_seed(seed_from_path(sp) & MASK63)
         stage = None
         if self.model.cfg.stage_token:
             v = self._oracle if self.stage_mode == "oracle" else 255
@@ -132,7 +140,8 @@ class CheckpointPolicy(PixelPolicy):
                                 device=self.device)
         with torch.no_grad():
             chunk = self.model.sample_chunk(obs_t, obs_tm1, prop, gen,
-                                            stage, task, self._chan())
+                                            stage, task, self._chan(),
+                                            self.sampler)
         self.replan_count += 1
         self.buffer = [chunk[0, i].cpu().numpy() for i in range(self.exec_horizon)]
 

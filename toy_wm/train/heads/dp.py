@@ -129,3 +129,44 @@ class DPHead(nn.Module):
             else:
                 x = mean
         return x.transpose(1, 2).clamp(-1, 1)                  # [B, H, 3]
+
+    @staticmethod
+    def ddim_taus(n_steps: int, n_ddim: int) -> list:
+        """Descending timestep subsequence; twin of web/lib/policy.ts
+        `taus` (round(j*(n_steps-1)/(K-1)), j=K-1..0). JS Math.round
+        rounds half UP, so floor(x+0.5), not Python's banker's round."""
+        if n_ddim < 2:
+            raise ValueError("n_ddim must be >= 2")
+        return [math.floor(j * (n_steps - 1) / (n_ddim - 1) + 0.5)
+                for j in range(n_ddim - 1, -1, -1)]
+
+    @torch.no_grad()
+    def sample_ddim(self, cond: torch.Tensor, gen: torch.Generator,
+                    n_ddim: int) -> torch.Tensor:
+        """DDIM eta=0 over `n_ddim` timesteps; line-by-line twin of the
+        ddimSteps>0 branch of web/lib/policy.ts ddpmSample. Initial noise is
+        drawn exactly as in sample() (same x_T per seed); no further draws.
+        Scalar coefficients are computed in float64 (JS doubles), tensor
+        math is float32."""
+        B = cond.shape[0]
+        x = torch.randn((B, self.act_dim, self.horizon), generator=gen,
+                        device=cond.device)
+        return self._ddim_loop(x, cond, n_ddim)
+
+    @torch.no_grad()
+    def _ddim_loop(self, x: torch.Tensor, cond: torch.Tensor,
+                   n_ddim: int) -> torch.Tensor:
+        B = cond.shape[0]
+        taus = self.ddim_taus(self.n_steps, n_ddim)
+        for j, k in enumerate(taus):
+            last = j + 1 >= len(taus)
+            ab = float(self.abar[k])
+            ab_next = 1.0 if last else float(self.abar[taus[j + 1]])
+            t = torch.full((B,), k, device=cond.device, dtype=torch.long)
+            eps = self.net(x, t, cond)
+            x0 = ((x - math.sqrt(1 - ab) * eps) / math.sqrt(ab)).clamp(-1, 1)
+            if last:
+                x = x0
+            else:
+                x = math.sqrt(ab_next) * x0 + math.sqrt(1 - ab_next) * eps
+        return x.transpose(1, 2).clamp(-1, 1)                  # [B, H, 3]

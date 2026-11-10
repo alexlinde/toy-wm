@@ -15,6 +15,7 @@ from toy_wm.world.scenes2 import build_suite2
 from toy_wm.world.scenes3 import build_suite3
 from toy_wm.world.scenes4 import build_suite4
 from toy_wm.world.scenes45 import build_suite45
+from toy_wm.world.scenes6 import build_suite6
 
 
 def main():
@@ -54,6 +55,24 @@ def main():
                                             CONSTANTS)),
         ("t2_heldout_v1", lambda: build_suite45("t2_heldout_v1", "tile2",
                                                 12, CONSTANTS)),
+        # R6 (design §5, §2.3): teacher-free heldout/dev censuses and the
+        # learning-curve dev suites (distinct names => distinct suite/...
+        # namespaces; RL training uses rl6/... namespaces)
+        ("tf1_heldout_v1", lambda: build_suite6("tf1_heldout_v1", "tf1", 36,
+                                                CONSTANTS)),
+        ("tf1_dev_v1", lambda: build_suite6("tf1_dev_v1", "tf1", 24,
+                                            CONSTANTS)),
+        ("tf2_heldout_v1", lambda: build_suite6("tf2_heldout_v1", "tf2", 36,
+                                                CONSTANTS)),
+        ("tf2_dev_v1", lambda: build_suite6("tf2_dev_v1", "tf2", 24,
+                                            CONSTANTS)),
+        ("rl6dev_f1_v1", lambda: build_suite("rl6dev_f1_v1", 8, CONSTANTS)),
+        ("rl6dev_f2_v1", lambda: build_suite2("rl6dev_f2_v1", 8, CONSTANTS)),
+        ("rl6dev_f3_v1", lambda: build_suite3("rl6dev_f3_v1", 8, CONSTANTS)),
+        ("rl6dev_tf1_v1", lambda: build_suite6("rl6dev_tf1_v1", "tf1", 24,
+                                               CONSTANTS)),
+        ("rl6dev_tf2_v1", lambda: build_suite6("rl6dev_tf2_v1", "tf2", 24,
+                                               CONSTANTS)),
     ]
     for fname, fn in builds:
         suite = fn()
