@@ -34,6 +34,42 @@ def norm_proprio(p: torch.Tensor) -> torch.Tensor:
     return out
 
 
+def aux_targets(sc: dict) -> np.ndarray:
+    """ssm_aux reconstruction targets (8-d: 2 slots x (present, x0, goal,
+    is_block)) from an episode's scene dict. Forms: F2/F4.5 (`goals`),
+    F4 Task4Spec (`obj_slot`), F1 (`goal_x`+`target_idx`), F3 (`ped_x`+
+    `target_idx`), teacher-free (`kind` tf1/tf2; no goal x exists -> 0).
+    Anything else raises."""
+    if "objects" not in sc:
+        raise ValueError(f"aux_targets: scene has no objects: {sorted(sc)}")
+    if "goals" in sc:
+        goals = {g[0]: g[1] for g in sc["goals"]} \
+            if isinstance(sc["goals"][0], list) else {}
+    elif "obj_slot" in sc:
+        # F4 bound instruction (Task4Spec dict): the commanded slot's goal
+        # from its goal_slot; other slot goal-less
+        gx = {"tile_a": sc.get("tile_xa"), "tile_b": sc.get("tile_xb"),
+              "ped": sc.get("ped_x")}[sc["goal_slot"]]
+        goals = {sc["obj_slot"]: gx}
+    elif "goal_x" in sc and "target_idx" in sc:        # F1: push
+        goals = {sc["target_idx"]: sc["goal_x"]}
+    elif "ped_x" in sc and "target_idx" in sc:         # F3: pick-place
+        goals = {sc["target_idx"]: sc["ped_x"]}
+    elif sc.get("kind") in ("tf1", "tf2"):             # teacher-free
+        goals = {}
+    else:
+        raise ValueError(f"aux_targets: unknown scene form {sorted(sc)}")
+    aux = np.zeros(8, dtype=np.float32)
+    for slot, ospec in enumerate(sc["objects"][:2]):
+        base_i = slot * 4
+        aux[base_i] = 1.0
+        aux[base_i + 1] = ospec["x0"] / 32.0 - 1.0
+        gx = goals.get(slot)
+        aux[base_i + 2] = (gx / 32.0 - 1.0) if gx is not None else 0.0
+        aux[base_i + 3] = 1.0 if ospec["shape"] == "block" else 0.0
+    return aux
+
+
 @dataclass
 class ChunkDataset:
     frames: torch.Tensor     # [F, 64, 64, 3] uint8 (device)
@@ -198,28 +234,7 @@ def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
             ob_l.append(np.full(len(ft), obj, dtype=np.uint8))
             gl_l.append(np.full(len(ft), goal, dtype=np.uint8))
             sep_l.append(np.full(len(ft), e, dtype=np.int64))
-            aux = np.zeros(8, dtype=np.float32)
-            sc = meta["scene"]   # fail loudly: every episode carries its scene
-            if "objects" in sc and "obj_slot" in sc and "goals" not in sc:
-                # F4 bound instruction (Task4Spec dict): the commanded
-                # slot's goal from its goal_slot; other slot goal-less
-                gx = {"tile_a": sc.get("tile_xa"),
-                      "tile_b": sc.get("tile_xb"),
-                      "ped": sc.get("ped_x")}[sc["goal_slot"]]
-                sc = dict(sc)
-                sc["goals"] = [[sc["obj_slot"], gx]]
-            if "objects" in sc and "goals" in sc:
-                goals = {g[0]: g[1] for g in sc["goals"]} \
-                    if isinstance(sc["goals"][0], list) else {}
-                for slot, ospec in enumerate(sc["objects"][:2]):
-                    base_i = slot * 4
-                    aux[base_i] = 1.0
-                    aux[base_i + 1] = ospec["x0"] / 32.0 - 1.0
-                    gx = goals.get(slot)
-                    aux[base_i + 2] = (gx / 32.0 - 1.0) if gx is not None \
-                        else 0.0
-                    aux[base_i + 3] = 1.0 if ospec["shape"] == "block" \
-                        else 0.0
+            aux = aux_targets(meta["scene"])  # fail loudly: scene required
             aux_l.append(np.tile(aux, (len(ft), 1)))
             ep_foff.append(offset)
             ep_soff.append(s_offset)
