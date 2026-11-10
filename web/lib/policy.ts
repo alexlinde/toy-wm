@@ -8,6 +8,14 @@
  * clip_sample, faithful to heads/dp.py). The dp noise stream is
  * NON-CONTRACT (PCG32 + Box-Muller here vs torch's generator in the
  * lab); the export gates eps-parity instead.
+ *
+ * rl (R6, toy_wm/rl/policy.py RLPolicy at deploy): per replan, the frozen
+ * base dp decodes N draws with ONE batched DDIM-10 loop (eps graph with a
+ * dynamic batch axis: 10 calls of batch N), the rl_score graph returns
+ * the mean-edited draws and the critic TARGET ensemble Q over base ∪
+ * edited, and this file does the rest: a random pair of distinct heads,
+ * min over the pair, argmax, execute the first 8 steps. Draw noise and
+ * the head pair come from the browser's own (non-contract) RNG.
  */
 
 import * as ort from "onnxruntime-web";
@@ -24,23 +32,71 @@ interface DPSchedule {
   abar_prev: number[];
 }
 
-interface ManifestModel {
-  kind: "full" | "ddpm";
+export interface ManifestModel {
+  kind: "full" | "ddpm" | "rl";
   file?: string;
   cond_file?: string;
   eps_file?: string;
+  score_file?: string;
   heldout: string;
   ckpt: string;
+  step?: number;
   schedule?: DPSchedule;
   task_input?: boolean;
+  // rl only
+  base_arm?: string;
+  run?: string;
+  base_ckpt?: string;
+  base_run?: string;
+  n_draws?: number;
+  beta?: number;
+  n_heads?: number;
+  ddim_steps?: number;
 }
 
 export interface Manifest {
   code_git_sha: string;
   models: Record<string, ManifestModel>;
   tasks?: Record<string, string[]>;
+  r6_tasks?: Record<string, string[]>;
   task_ids?: Record<string, number>;
 }
+
+/** What the RL arm decided at its last replan (UI readout). */
+export interface RLDecision {
+  replan: number;
+  idx: number;          // index into base(0..N-1) ∪ edited(N..2N-1)
+  fromEdit: boolean;
+  q: number;            // min-2 target Q of the chosen candidate
+  bestBaseQ: number;
+  bestEditQ: number;
+  pair: [number, number];
+  ms: number;
+}
+
+/** Two distinct heads of n (browser RNG; non-contract). */
+export function headPair(rng: SceneRandom, n: number): [number, number] {
+  const a = rng.randbelow(n);
+  let b = rng.randbelow(n - 1);
+  if (b >= a) b += 1;
+  return [a, b];
+}
+
+/** min over the head pair, argmax over the C candidates (first max wins,
+ * as torch.max does for ties). q is row-major [nHeads, C]. */
+export function selectCandidate(q: Float32Array | number[], nCand: number,
+                                pair: [number, number]):
+    { idx: number; qm: Float32Array } {
+  const qm = new Float32Array(nCand);
+  let idx = 0;
+  for (let c = 0; c < nCand; c++) {
+    qm[c] = Math.min(q[pair[0] * nCand + c], q[pair[1] * nCand + c]);
+    if (qm[c] > qm[idx]) idx = c;
+  }
+  return { idx, qm };
+}
+
+const yieldToUI = () => new Promise<void>((r) => setTimeout(r, 0));
 
 export const TASK_NULL = 3;
 
@@ -57,32 +113,77 @@ export class PolicyRunner {
   private buffer: number[][] = [];
   private prevFrame: Uint8Array | null = null;
   private noise = new SceneRandom(BigInt(12345));
+  private baseUrl = "";
+  private fileSessions: Record<string, Promise<ort.InferenceSession>> = {};
+  private replans = 0;
   /** united-model task token (0=push, 1=push_push, 2=pick, 3=NULL). */
   taskId = 0;
+  /** last RL replan decision (null for non-rl arms / before the first). */
+  lastDecision: RLDecision | null = null;
+  /** TEST HOOK (never set by the UI): pin the next RL replan's draw noise
+   * x_T [N,3,H] and head pair, to cross-check against the lab's
+   * act_batch on its own pinned noise (fixtures/policy_io_r6.json). */
+  injectNext: { xT: Float32Array; pair: [number, number] } | null = null;
+  /** session factory (browser: onnxruntime-web; node tests may swap it). */
+  createSession: (url: string) => Promise<ort.InferenceSession> =
+    (url) => ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
 
+  /** Fetch the manifest only; model graphs load lazily per arm
+   * (loadArm), shared by file name (the R6 RL arm reuses its base's
+   * cond/eps graphs). */
   async loadManifest(baseUrl: string): Promise<Manifest> {
     ort.env.wasm.wasmPaths = "/ort/";
     ort.env.wasm.numThreads = 1;
     const m: Manifest = await (await fetch(`${baseUrl}/manifest.json`)).json();
     this.manifest = m;
-    for (const [name, spec] of Object.entries(m.models)) {
-      if (spec.kind === "full") {
-        this.sessions[name] = await ort.InferenceSession.create(
-          `${baseUrl}/${spec.file}`, { executionProviders: ["wasm"] });
-      } else {
-        this.sessions[`${name}_cond`] = await ort.InferenceSession.create(
-          `${baseUrl}/${spec.cond_file}`, { executionProviders: ["wasm"] });
-        this.sessions[`${name}_eps`] = await ort.InferenceSession.create(
-          `${baseUrl}/${spec.eps_file}`, { executionProviders: ["wasm"] });
-      }
-    }
+    this.baseUrl = baseUrl;
     return m;
+  }
+
+  /** Node/test entry: adopt an already-parsed manifest + base path. */
+  useManifest(m: Manifest, baseUrl: string): void {
+    this.manifest = m;
+    this.baseUrl = baseUrl;
+  }
+
+  private file(name: string): Promise<ort.InferenceSession> {
+    if (!this.fileSessions[name]) {
+      const p = this.createSession(`${this.baseUrl}/${name}`);
+      // a failed load must not poison the cache (retry on next loadArm)
+      p.catch(() => { delete this.fileSessions[name]; });
+      this.fileSessions[name] = p;
+    }
+    return this.fileSessions[name];
+  }
+
+  /** Load (once) every graph an arm needs. */
+  async loadArm(arm: string): Promise<void> {
+    const spec = this.manifest?.models[arm];
+    if (!spec) throw new Error(`unknown arm ${arm}`);
+    if (spec.kind === "full") {
+      this.sessions[arm] = await this.file(spec.file!);
+      return;
+    }
+    this.sessions[`${arm}_cond`] = await this.file(spec.cond_file!);
+    this.sessions[`${arm}_eps`] = await this.file(spec.eps_file!);
+    if (spec.kind === "rl") {
+      this.sessions[`${arm}_score`] = await this.file(spec.score_file!);
+    }
+  }
+
+  isLoaded(arm: string): boolean {
+    const spec = this.manifest?.models[arm];
+    if (!spec) return false;
+    if (spec.kind === "full") return arm in this.sessions;
+    return `${arm}_eps` in this.sessions
+      && (spec.kind !== "rl" || `${arm}_score` in this.sessions);
   }
 
   arms(): string[] {
     return this.manifest ? Object.keys(this.manifest.models) : [];
   }
 
+  /** Select an arm (call loadArm first; act() throws if not loaded). */
   setArm(arm: string): void {
     if (!this.manifest?.models[arm]) throw new Error(`unknown arm ${arm}`);
     this.arm = arm;
@@ -97,6 +198,14 @@ export class PolicyRunner {
     this.buffer = [];
     this.prevFrame = null;
     this.noise = new SceneRandom(BigInt(12345));
+    this.replans = 0;
+    this.lastDecision = null;
+  }
+
+  /** Re-seed the browser noise stream (non-contract; lets a headless
+   * driver or the UI pin a replayable stream). */
+  seedNoise(seed: bigint): void {
+    this.noise = new SceneRandom(seed);
   }
 
   private obsFeeds(frame: Uint8Array, prev: Uint8Array,
@@ -187,6 +296,97 @@ export class PolicyRunner {
     return chunk;
   }
 
+  /** N base draws with ONE batched DDIM (eta=0) loop: x [N,3,H], t [N],
+   * cond tiled to [N,c] — 10 eps calls total (not 10*N). Arithmetic is
+   * the per-element DDIM branch of ddpmSample (numpy twin in
+   * scripts/export_web.py ts_ddim_draws, gated against
+   * toy_wm/rl/base.py BaseProposer.draws). -> first-8 windows [N,8,3]. */
+  async ddimDraws(cond: Float32Array, n: number, eps: ort.InferenceSession,
+                  sch: DPSchedule, nDdim: number,
+                  xT: Float32Array | null): Promise<Float32Array> {
+    const L = 3 * HORIZON;
+    const cDim = cond.length;
+    const condB = new Float32Array(n * cDim);
+    for (let r = 0; r < n; r++) condB.set(cond, r * cDim);
+    const condT = new ort.Tensor("float32", condB, [n, cDim]);
+    let x = new Float32Array(n * L);
+    if (xT !== null) x.set(xT);
+    else for (let i = 0; i < x.length; i++) x[i] = gauss(this.noise);
+    const taus: number[] = [];
+    for (let j = nDdim - 1; j >= 0; j--) {
+      taus.push(Math.round((j * (sch.n_steps - 1)) / (nDdim - 1)));
+    }
+    for (let j = 0; j < taus.length; j++) {
+      const k = taus[j];
+      const last = j + 1 >= taus.length;
+      const ab = sch.abar[k];
+      const abNext = last ? 1.0 : sch.abar[taus[j + 1]];
+      const tk = new BigInt64Array(n).fill(BigInt(k));
+      const e = (await eps.run({
+        x: new ort.Tensor("float32", x, [n, 3, HORIZON]),
+        t: new ort.Tensor("int64", tk, [n]),
+        cond: condT,
+      }))["eps"].data as Float32Array;
+      const next = new Float32Array(n * L);
+      for (let i = 0; i < next.length; i++) {
+        let x0 = (x[i] - Math.sqrt(1 - ab) * e[i]) / Math.sqrt(ab);
+        x0 = Math.max(-1, Math.min(1, x0));
+        next[i] = last ? x0
+          : Math.sqrt(abNext) * x0 + Math.sqrt(1 - abNext) * e[i];
+      }
+      x = next;
+      await yieldToUI();
+    }
+    // [N,3,H] -> first EXEC_HORIZON steps as [N,8,3], clipped
+    const out = new Float32Array(n * EXEC_HORIZON * 3);
+    for (let r = 0; r < n; r++) {
+      for (let h = 0; h < EXEC_HORIZON; h++) {
+        for (let d = 0; d < 3; d++) {
+          out[(r * EXEC_HORIZON + h) * 3 + d] = Math.max(-1, Math.min(1,
+            x[r * L + d * HORIZON + h]));
+        }
+      }
+    }
+    return out;
+  }
+
+  /** One R6 replan: base draws -> rl_score -> pair/min/argmax. Returns
+   * the chosen CONTINUOUS window [8*3] (execution clips/binarizes). */
+  async rlReplan(feeds: Record<string, ort.Tensor>): Promise<Float32Array> {
+    const t0 = typeof performance !== "undefined" ? performance.now() : 0;
+    const spec = this.manifest!.models[this.arm];
+    const n = spec.n_draws!;
+    const nH = spec.n_heads!;
+    const condOut = await this.sessions[`${this.arm}_cond`].run(feeds);
+    const cond = condOut["cond"].data as Float32Array;
+    const inj = this.injectNext;
+    this.injectNext = null;
+    const draws = await this.ddimDraws(cond, n, this.sessions[`${this.arm}_eps`],
+                                       spec.schedule!, spec.ddim_steps!,
+                                       inj ? inj.xT : null);
+    const out = await this.sessions[`${this.arm}_score`].run({
+      ...feeds,
+      draws: new ort.Tensor("float32", draws, [n, EXEC_HORIZON, 3]),
+    });
+    const edited = out["edited"].data as Float32Array;
+    const q = out["q"].data as Float32Array;
+    const pair = inj ? inj.pair : headPair(this.noise, nH);
+    const { idx, qm } = selectCandidate(q, 2 * n, pair);
+    let bestBase = -Infinity, bestEdit = -Infinity;
+    for (let c = 0; c < n; c++) bestBase = Math.max(bestBase, qm[c]);
+    for (let c = n; c < 2 * n; c++) bestEdit = Math.max(bestEdit, qm[c]);
+    const W = EXEC_HORIZON * 3;
+    const chosen = idx < n ? draws.slice(idx * W, (idx + 1) * W)
+      : edited.slice((idx - n) * W, (idx - n + 1) * W);
+    this.lastDecision = {
+      replan: this.replans, idx, fromEdit: idx >= n, q: qm[idx],
+      bestBaseQ: bestBase, bestEditQ: bestEdit, pair,
+      ms: (typeof performance !== "undefined" ? performance.now() : 0) - t0,
+    };
+    this.replans += 1;
+    return chosen;
+  }
+
   async act(frame: Uint8Array, proprioRaw: Float32Array):
       Promise<[number, number, number]> {
     if (!this.manifest) throw new Error("model not loaded");
@@ -194,9 +394,15 @@ export class PolicyRunner {
       const prev = this.prevFrame ?? frame;
       const feeds = this.obsFeeds(frame, prev, proprioRaw);
       let chunk: Float32Array;
-      if (this.manifest.models[this.arm].kind === "full") {
+      const kind = this.manifest.models[this.arm].kind;
+      if (!this.isLoaded(this.arm)) {
+        throw new Error(`arm ${this.arm} not loaded (call loadArm)`);
+      }
+      if (kind === "full") {
         const out = await this.sessions[this.arm].run(feeds);
         chunk = out["chunk"].data as Float32Array;
+      } else if (kind === "rl") {
+        chunk = await this.rlReplan(feeds);
       } else {
         const condOut = await this.sessions[`${this.arm}_cond`].run(feeds);
         chunk = await this.ddpmSample(condOut["cond"]);

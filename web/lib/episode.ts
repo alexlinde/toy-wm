@@ -12,6 +12,7 @@ import { C, TILE_COLOR_A, TILE_COLOR_B, objectHalfWidth,
          restZ } from "./scenes";
 import { AnyScene, goalsOf, pedXOf } from "./scenes2";
 import { DrawObject, downsampleToObs, drawScene256, markersFor } from "./raster";
+import { TF1Tracker, TF2Tracker, Tracker } from "./truth6";
 
 export interface EpisodeStatus {
   t: number;
@@ -23,7 +24,7 @@ export interface EpisodeStatus {
 /** The one success predicate (eval/truth.py mirror): every goal at
  * tolerance AND settled — plus, for the pedestal goal, resting ON the
  * pedestal (min-z) — held holdSteps consecutive control steps. */
-export class SuccessTracker {
+export class SuccessTracker implements Tracker {
   private hold = 0;
   private goals: [number, number][];
   private minZ: number | null;
@@ -66,9 +67,24 @@ export class SuccessTracker {
   }
 }
 
+/** The truth factory (truth.py make_tracker mirror): the R6
+ * teacher-free families dispatch on their explicit kind; everything else
+ * keeps the goal/pedestal SuccessTracker. */
+export function makeTracker(scene: AnyScene): Tracker {
+  if ("tfKind" in scene) {
+    if (scene.tfKind === "tf1") {
+      return new TF1Tracker(scene.objects.map((o) => o.shape), scene.pedX,
+                            scene.markerX);
+    }
+    if (scene.tfKind === "tf2") return new TF2Tracker();
+    throw new Error(`unknown scene kind ${(scene as { tfKind: string }).tfKind}`);
+  }
+  return new SuccessTracker(scene);
+}
+
 export class Episode {
   engine: Engine;
-  tracker: SuccessTracker;
+  tracker: Tracker;
   status: EpisodeStatus;
   private scene: AnyScene;
   private tMax: number;
@@ -84,7 +100,7 @@ export class Episode {
         o.x0, restZ(o.shape),
       ] as [string, number, number, number, number]),
       scene.effX0, scene.effZ0, pedXOf(scene));
-    this.tracker = new SuccessTracker(scene);
+    this.tracker = makeTracker(scene);
     this.tMax = goalsOf(scene).length > 1 ? C.tMaxTwoStage : C.tMax;
     this.status = { t: 0, dist: this.tracker.dist(this.engine), done: false,
                     success: false };
