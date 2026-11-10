@@ -39,6 +39,8 @@ def main() -> int:
     p.add_argument("--plan", required=True)
     p.add_argument("--concurrency", type=int, required=True)
     p.add_argument("--log", required=True)
+    p.add_argument("--poll-s", type=float, default=2.0,
+                   help="seconds between job-status polls (tests: small)")
     a = p.parse_args()
     jobs = json.load(open(a.plan))
     for j in jobs:
@@ -86,7 +88,7 @@ def main() -> int:
                     log(f"FAIL {name} rc={rc} done_present="
                         f"{os.path.exists(j['done'])}")
                     failed.append(name)
-            time.sleep(2)
+            time.sleep(a.poll_s)
     except BaseException as e:  # emit the FAILED sentinel on any abort
         log(f"R6_JOBS_FAILED: runner aborted ({type(e).__name__}: {e})")
         raise

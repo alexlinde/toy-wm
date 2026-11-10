@@ -17,6 +17,11 @@ demo corpus, exactly united_nt's rule, untouched by any own rollout); own
 rollouts go through --train-only-demos (train ONLY). So the val set is
 bit-identical every round and equal to the base's.
 
+Families (R7 amendment #2 + design §3.3/§3.4): f1/f2/f3 as R6; f4 (the
+commanded-marker task: --marker 1, the 5 trained cells, train spec
+`instr:`) and tf1/tf2 (band T) for the R7 bootstrap (--ns-root rl7boot)
+and distil (--ns-root rl7dist) rollouts.
+
 Layout under --out:
   selfsft.log                      truncated at start; stage markers
   rounds/r<k>/collect/<fam>/b<j>/  one collect.py output per batch
@@ -40,8 +45,35 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if REPO not in sys.path:
     sys.path.insert(0, REPO)
 
-# family key -> (collect.py --task, train.py family id)
-FAMILIES = {"f1": ("push", 0), "f2": ("push2", 1), "f3": ("pick", 2)}
+# family key -> (collect.py --task, train.py family id). The train id is
+# a corpus LABEL only (dataset.load_corpus_ext); F4 uses the `instr:` spec
+# form of its demo corpus (runs/r4_corpus_marker_xl).
+FAMILIES = {"f1": ("push", 0), "f2": ("push2", 1), "f3": ("pick", 2),
+            "f4": ("commanded", "instr"), "tf1": ("tf1", 3), "tf2": ("tf2", 4)}
+# rollout namespace roots: R6 A3 self-SFT, R7 Phase-2a bootstrap, R7 Phase-3
+# distil (design 2026-11-10 §3.3/§3.4); all disjoint from suite/ and demos/
+NS_ROOTS = ("rl6sft", "rl7boot", "rl7dist")
+
+
+def family_bands(fam: str, f13_bands: str) -> str:
+    """collect.py --bands per family. F1-F3: the --bands flag (A,B,C).
+    F4: the 5 TRAINED instruction cells (families.RL_CELLS4; never R4's
+    held-out combination), cycled by episode index. TF: the single band T."""
+    if fam in ("f1", "f2", "f3"):
+        return f13_bands
+    if fam == "f4":
+        from toy_wm.world.families import RL_CELLS4
+        return ",".join(f"o{o}_{g}" for o, g in RL_CELLS4)
+    if fam in ("tf1", "tf2"):
+        from toy_wm.world.scenes6 import BAND6
+        return BAND6
+    raise ValueError(f"unknown family {fam!r}")
+
+
+def family_extra_args(fam: str) -> list:
+    """Extra collect.py flags: F4 renders the goal marker in pixels (the
+    B*4 corpus / suite_f4_*_marker_v1 form). None for the others."""
+    return ["--marker", "1"] if fam == "f4" else []
 
 
 class PartialOutput(RuntimeError):
@@ -64,13 +96,16 @@ def quotas(env_steps: int, mix: dict) -> dict:
     return {k: int(round(env_steps * v)) for k, v in mix.items()}
 
 
-def batch_namespace(fam: str, seed: int, rnd: int, batch: int) -> str:
-    return f"rl6sft/{fam}/s{seed}/r{rnd}/b{batch}"
+def batch_namespace(root: str, fam: str, seed: int, rnd: int,
+                    batch: int) -> str:
+    return f"{root}/{fam}/s{seed}/r{rnd}/b{batch}"
 
 
-def check_namespace(ns: str) -> None:
+def check_namespace(ns: str, root: str) -> None:
+    if root not in NS_ROOTS:
+        raise ValueError(f"namespace root {root!r} not in {NS_ROOTS}")
     if ns.startswith("suite/") or ns.startswith("demos/") \
-            or not ns.startswith("rl6sft/"):
+            or not ns.startswith(root + "/"):
         raise ValueError(f"namespace {ns!r} not disjoint from suite/demos")
 
 
@@ -136,8 +171,8 @@ def collect_family(a, rnd: int, fam: str, quota: int, policy: str,
         n_eps = max(1, math.ceil(remaining / mean_t))
         if j > 0:
             n_eps = max(1, math.ceil(n_eps * a.overshoot_guard))
-        ns = batch_namespace(fam, a.seed, rnd, j)
-        check_namespace(ns)
+        ns = batch_namespace(a.ns_root, fam, a.seed, rnd, j)
+        check_namespace(ns, a.ns_root)
         bdir = os.path.join(rdir, "collect", fam, f"b{j}")
         if os.path.exists(os.path.join(bdir, "index.json")):
             log.say(f"SKIP collect {fam} r{rnd} b{j} (complete)")
@@ -151,10 +186,11 @@ def collect_family(a, rnd: int, fam: str, quota: int, policy: str,
                                     f"{bdir} -- remove it deliberately")
             run_cmd([a.python, "-m", "toy_wm.data.collect", "--mode", "demos",
                      "--task", task, "--episodes", str(n_eps),
-                     "--seed-namespace", ns, "--bands", a.bands,
+                     "--seed-namespace", ns, "--bands",
+                     family_bands(fam, a.bands),
                      "--policy", f"ckpt:{policy}", "--action-noise", "0.0",
                      "--sampler", "ddim10", "--device", a.device,
-                     "--out", bdir],
+                     "--out", bdir] + family_extra_args(fam),
                     os.path.join(rdir, f"collect_{fam}_b{j}.log"), log)
             idx = read_index(bdir)
         st = batch_stats(idx)
@@ -281,7 +317,9 @@ def main():
     p.add_argument("--seed", type=int, required=True)
     p.add_argument("--rounds", type=int, required=True)
     p.add_argument("--env-steps-per-round", type=int, required=True)
-    p.add_argument("--mix", required=True, help="f2:0.5,f1:0.25,f3:0.25")
+    p.add_argument("--mix", required=True,
+                   help="f2:0.5,f1:0.25,f3:0.25 (families: "
+                        "f1,f2,f3,f4,tf1,tf2)")
     p.add_argument("--bc-steps", type=int, required=True)
     p.add_argument("--lr", type=float, required=True)
     p.add_argument("--batch", type=int, required=True)
@@ -292,7 +330,12 @@ def main():
                    help="famId:dir,... exactly the base's --demos spec")
     p.add_argument("--dev-suite", required=True)
     p.add_argument("--val-episodes", type=int, required=True)
-    p.add_argument("--bands", required=True, help="e.g. A,B,C")
+    p.add_argument("--bands", required=True,
+                   help="F1-F3 bands, e.g. A,B,C (F4 = the 5 trained "
+                        "cells, TF = T; fixed by the family)")
+    p.add_argument("--ns-root", default="rl6sft", choices=list(NS_ROOTS),
+                   help="rollout namespace root: rl6sft (R6 A3), rl7boot "
+                        "(R7 2a bootstrap), rl7dist (R7 3a distil)")
     p.add_argument("--init-ep-len", type=float, required=True,
                    help="first-batch mean episode length guess (steps)")
     p.add_argument("--overshoot-guard", type=float, required=True,

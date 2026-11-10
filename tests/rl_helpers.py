@@ -9,11 +9,11 @@ from toy_wm.rl.trainer import RunConfig, RunLog, run
 from toy_wm.train.model import PolicyModel, config_for, config_to_dict
 
 
-def make_tiny_base(path: str) -> str:
+def make_tiny_base(path: str, trunk: str) -> str:
     """A randomly initialized (seeded) token-free dp base, saved like a
-    trainer checkpoint (ema_state present)."""
+    trainer checkpoint (ema_state present). trunk: ssm | ssm_aux."""
     torch.manual_seed(1234)
-    model = PolicyModel(config_for("dp", 16, "ssm"))
+    model = PolicyModel(config_for("dp", 16, trunk))
     sd = model.state_dict()
     torch.save({"arm": "dp", "config": config_to_dict(model.cfg),
                 "model_state": sd, "ema_state": sd}, path)

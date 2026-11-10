@@ -40,7 +40,10 @@ def model_from_state(cfg_d: dict, state: dict, device: str) -> PolicyModel:
     cfg = config_from_dict(cfg_d)
     if cfg.arm != "dp":
         raise ValueError(f"R6 base must be a dp head, got arm {cfg.arm!r}")
-    if cfg.trunk != "ssm":
+    # ssm_aux (R7 B*/B*4, R4.5 t3_ssm_aux): the aux head is training-only;
+    # it is loaded (strict) but never used: draws read trunk + head and the
+    # critic encoder copies model.trunk only (the same Trunk class).
+    if cfg.trunk not in ("ssm", "ssm_aux"):
         raise ValueError(f"R6 critic encoder copies an 'ssm' trunk; base "
                          f"trunk is {cfg.trunk!r}")
     model = PolicyModel(cfg)

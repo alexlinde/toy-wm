@@ -174,3 +174,39 @@ def test_legacy_config_inert_fields_accepted_and_dropped():
 def test_legacy_config_live_feature_refused(field, value):
     with pytest.raises(ValueError, match=f"removed feature {field}.*13b0256"):
         config_from_dict({**LEGACY, field: value})
+
+
+def test_ssm_aux_base_rl_encoder_and_draws():
+    """R7: an ssm_aux dp base (t3_ssm_aux_s0, the B*/B*4 trunk form) is a
+    legal RL base. The critic encoders start as copies of model.trunk
+    ONLY (the aux head is never part of the critic), and BaseProposer's
+    draws equal CheckpointPolicy's ddim10 chunk on the same pinned noise
+    (prefix p, draw 0 <-> CheckpointPolicy noise path f"{p}/0")."""
+    _need(BASES["t3_ssm_aux_s0"])
+    from toy_wm.rl.base import BaseProposer, load_base_model
+    from toy_wm.rl.trainer import build_agent
+    from toy_wm.train.policy import CheckpointPolicy
+    rel = BASES["t3_ssm_aux_s0"]
+    model, cfg_d, state = load_base_model(_p(rel), "cpu")
+    assert cfg_d["trunk"] == "ssm_aux" and model.aux_head is not None
+    agent = build_agent({"num_kp": cfg_d["num_kp"],
+                         "cond_dim": cfg_d["cond_dim"], "n_heads": 2,
+                         "hidden": 16, "layers": 2, "beta": 0.1,
+                         "alpha0": 0.01}, "cpu")
+    agent.init_encoder_from_base(model.trunk)
+    trunk = model.trunk.state_dict()
+    for enc in (agent.critic.encoder, agent.critic_target.encoder):
+        sd = enc.state_dict()
+        assert sd.keys() == trunk.keys()
+        assert all(torch.equal(sd[k], trunk[k]) for k in sd)
+    assert not any("aux" in k for k in agent.state_dict())
+    scene = _f4_scene()
+    f0, f1, prop = _frames(scene)
+    salt = "rlchk"
+    d = BaseProposer(model, "cpu", 1).draws(
+        f1[None], f0[None], prop[None], [f"sample/{salt}/{scene.seed_path}"])
+    pol = CheckpointPolicy.from_file(_p(rel), "cpu", scene.seed_path,
+                                     "ddim10", salt)
+    pol.prev_frame = f0
+    pol._replan(f1, prop)
+    assert torch.equal(d[0, 0], torch.from_numpy(np.stack(pol.buffer)))

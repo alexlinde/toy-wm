@@ -54,6 +54,7 @@ NEW_SUITES = {
     "suite_rl6dev_f1_v1.json": 24, "suite_rl6dev_f2_v1.json": 24,
     "suite_rl6dev_f3_v1.json": 24, "suite_rl6dev_tf1_v1.json": 24,
     "suite_rl6dev_tf2_v1.json": 24,
+    "suite_rl6dev_f4_v1.json": 24,           # R7 amendment #2
 }
 
 
@@ -308,6 +309,11 @@ def test_new_suites_reproduce_sizes_and_namespaces():
                          ("rl6dev_f3_v1", build_suite3, 8)):
         assert b(name, per, C)["suite_hash"] == \
             _suite(f"suite_{name}.json")["suite_hash"]
+    from toy_wm.world.scenes4 import build_suite4
+    f4 = _suite("suite_rl6dev_f4_v1.json")
+    assert f4["marker"] is True and f4["n_scenes"] == 4
+    assert build_suite4("rl6dev_f4_v1", 4, True, C)["suite_hash"] == \
+        f4["suite_hash"]
 
 
 def test_all_suites_scene_hashes_disjoint():
@@ -333,8 +339,9 @@ def test_all_suites_scene_hashes_disjoint():
 # ----------------------------------------------------------------- families
 
 def test_family_registry_t_max():
-    assert FAMILIES == ("f1", "f2", "f3", "tf1", "tf2")
-    assert [t_max(f, C) for f in FAMILIES] == [150, 300, 150, 300, 150]
+    # append-only (replay/memory store FAMILIES.index)
+    assert FAMILIES == ("f1", "f2", "f3", "tf1", "tf2", "f4")
+    assert [t_max(f, C) for f in FAMILIES] == [150, 300, 150, 300, 150, 150]
     with pytest.raises(ValueError):
         t_max("f9", C)
 
@@ -343,8 +350,11 @@ def test_rl_scene_deterministic_disjoint_and_generators():
     from toy_wm.world.scenes import SceneSpec
     from toy_wm.world.scenes2 import Scene2Spec
     from toy_wm.world.scenes3 import Scene3Spec
+    from toy_wm.world.families import RL_CELLS4
+    from toy_wm.world.scenes4 import Task4Spec
     types = {"f1": SceneSpec, "f2": Scene2Spec, "f3": Scene3Spec,
-             "tf1": Scene6TF1, "tf2": Scene6TF2}
+             "tf1": Scene6TF1, "tf2": Scene6TF2, "f4": Task4Spec}
+    cells4 = {f"o{o}_{g}" for o, g in RL_CELLS4}
     suite_hashes = set()
     for fp in glob.glob(os.path.join(REPO, "suites", "*.json")):
         suite_hashes |= {r["scene_hash"] for r in
@@ -358,7 +368,11 @@ def test_rl_scene_deterministic_disjoint_and_generators():
             assert scene_hash_of(a) not in suite_hashes
             assert a.seed_path.startswith(f"rl6/{fam}/")
             bands.add(a.band)
-        assert bands == ({"T"} if fam.startswith("tf") else {"A", "B", "C"})
+        if fam == "f4":
+            assert bands == cells4 and a.marker is True
+        else:
+            assert bands == ({"T"} if fam.startswith("tf")
+                             else {"A", "B", "C"})
         with pytest.raises(ValueError):
             rl_scene(fam, "suite/rl6dev_x", 0, C)
     with pytest.raises(ValueError):
@@ -369,9 +383,48 @@ GOLDEN_BANDS_F2 = ['C', 'A', 'B', 'B', 'C', 'C', 'C', 'C']
 
 
 def test_rl_band_draw_pinned():
-    from toy_wm.world.families import rl_band
+    from toy_wm.world.families import rl_band, rl_cell
     assert [rl_band("f2", "rl6/f2", i) for i in range(8)] == \
         GOLDEN_BANDS_F2
+    assert [rl_cell("rl6/f4", i) for i in range(8)] == GOLDEN_CELLS_F4
+
+
+GOLDEN_CELLS_F4 = [(1, "tile_a"), (0, "ped"), (1, "tile_a"),
+                   (1, "tile_a"), (1, "ped"), (0, "ped"), (0, "ped"),
+                   (0, "tile_b")]
+
+
+def test_rl_cells4_are_the_trained_cells():
+    """RL/bootstrap/distil F4 cells = INSTRUCTIONS4 minus R4's held-out
+    combination (no F4 demo corpus has it); 200 draws cover all 5 and
+    never the held-out cell."""
+    from toy_wm.world.families import RL_CELLS4, rl_cell
+    from toy_wm.world.scenes4 import HELDOUT_COMBO, INSTRUCTIONS4
+    assert HELDOUT_COMBO == (1, "tile_b")
+    assert RL_CELLS4 == tuple(c for c in INSTRUCTIONS4 if c != HELDOUT_COMBO)
+    assert {rl_cell("rl6/f4/x", i) for i in range(200)} == set(RL_CELLS4)
+
+
+def test_rl_scene_f4_renders_like_the_marker_suite():
+    """The RL env sees the suite's pixels: an rl6 F4 scene is exactly the
+    collect demos-mode construction (demo_scene4 + bind marker=1), and a
+    suite_f4_*_marker_v1 scene reset through EnvSlot renders byte-equal to
+    World(scene).render_obs with the marker drawn (differs from its
+    marker=0 twin)."""
+    import dataclasses
+    from toy_wm.rl.env import EnvSlot
+    from toy_wm.world.families import rl_cell
+    from toy_wm.world.scenes4 import bind_instruction, demo_scene4
+    t = rl_scene("f4", "rl6/f4/t", 3, C)
+    o, g = rl_cell("rl6/f4/t", 3)
+    assert t == bind_instruction(demo_scene4("rl6/f4/t", 3, C, frozenset()),
+                                 o, g, True)
+    rec = _suite("suite_f4_heldout_marker_v1.json")["scenes"][5]
+    sc = any_scene_from_dict(rec["scene"])
+    f0 = EnvSlot().reset("f4", sc, C)["frame"]
+    assert np.array_equal(f0, World(sc, C).render_obs())
+    assert not np.array_equal(
+        f0, World(dataclasses.replace(sc, marker=False), C).render_obs())
 
 
 

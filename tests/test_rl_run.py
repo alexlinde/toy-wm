@@ -22,7 +22,7 @@ MIX = (("f1", 0.5), ("f3", 0.5))
 @pytest.fixture(scope="module")
 def fx(tmp_path_factory):
     d = tmp_path_factory.mktemp("rl")
-    base = make_tiny_base(str(d / "base.pt"))
+    base = make_tiny_base(str(d / "base.pt"), "ssm")
     corpus = make_tiny_corpus(str(d / "corpus"), 1)
     runs = {}
 
@@ -188,3 +188,45 @@ def test_rl_policy_deploys_deterministically(fx):
     collect._POLICY_SCENE["noise_salt"] = ""
     with pytest.raises(ValueError, match="ddim10"):
         collect.make_policy(f"rl:{path}", scene.seed_path, "cpu")
+
+
+def test_six_family_pool_smoke_on_ssm_aux_base(tmp_path):
+    """R7 amendment #2 mixture: F1,F2,F3,F4,TF1,TF2 coexist in ONE env
+    pool. Tag 'mix6' draws the six families for episodes 0..5, so the
+    first lockstep reset of 6 envs starts every family at once. The base
+    is an ssm_aux dp (R7 B*/B*4 form): the critic encoder copies the trunk
+    only, and the saved checkpoint embeds the FULL base state (aux head
+    included) so RLPolicy reloads it strictly."""
+    import dataclasses
+    from toy_wm.rl.policy import RLPolicy
+    from toy_wm.rl.trainer import parse_mix, pick_family
+    mix = parse_mix("f2:0.25,f4:0.2,f1:0.075,f3:0.075,tf1:0.2,tf2:0.2")
+    assert sorted(pick_family(mix, "mix6", n) for n in range(6)) == \
+        sorted(families.FAMILIES)
+    base = make_tiny_base(str(tmp_path / "base.pt"), "ssm_aux")
+    cfg = dataclasses.replace(
+        tiny_cfg(base, str(tmp_path / "run"), "mix6", 0.1, (), 60, 10 ** 6,
+                 "", 1, mix), n_envs=6)
+    s, h = run_tiny(cfg)
+    assert s["env_steps"] >= 60                 # 2 lockstep ticks
+    comp = h["online"].composition()
+    assert sorted(comp) == sorted(families.FAMILIES)
+    assert all(v["transitions"] >= 1 for v in comp.values())
+    # encoder init = base trunk (untouched by learning: no updates ran)
+    trunk = h["base"].model.trunk.state_dict()
+    for enc in (h["agent"].critic.encoder, h["agent"].critic_target.encoder):
+        sd = enc.state_dict()
+        assert sd.keys() == trunk.keys()
+        assert all(torch.equal(sd[k], trunk[k]) for k in sd)
+    path = os.path.join(cfg.out, "ckpt_final.pt")
+    ck = torch.load(path, map_location="cpu", weights_only=False)
+    assert ck["base"]["config"]["trunk"] == "ssm_aux"
+    assert any(k.startswith("aux_head.") for k in ck["base"]["state"])
+    pol = RLPolicy.from_file(path, "cpu", "test/aux_deploy", "")
+    assert pol.base.model.aux_head is not None
+    for k, v in pol.base.model.state_dict().items():
+        assert torch.equal(v, ck["base"]["state"][k]), k
+    scene = families.rl_scene("f4", "test/aux_deploy", 0, C)
+    w = World(scene, C)
+    a, _ = pol.act_pixels(w.render_obs(), w.proprio())
+    assert a.shape == (3,) and a[2] in (0.0, 1.0)

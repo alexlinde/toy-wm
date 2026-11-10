@@ -33,8 +33,8 @@ from toy_wm.world.scenes4 import (INSTRUCTIONS4, bind_instruction,
 from toy_wm.world.scenes45 import (BANDS45, demo_scene45,
                                    scene45_from_dict, scene45_hash,
                                    scene45_to_dict)
-from toy_wm.world.scenes6 import (scene6_from_dict, scene6_hash,
-                                  scene6_to_dict)
+from toy_wm.world.scenes6 import (BAND6, demo_scene6, scene6_from_dict,
+                                  scene6_hash, scene6_to_dict)
 
 # F4 instruction cells, as the demos-mode "bands" vocabulary
 CELLS4 = tuple(f"o{o}_{g}" for o, g in INSTRUCTIONS4)
@@ -225,6 +225,12 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                 base = demo_scene4(namespace, i, CONSTANTS, suite_hashes)
                 scenes.append(bind_instruction(base, slot, goal,
                                                bool(marker)))
+        elif task in ("tf1", "tf2"):
+            # R6 teacher-free families (R7 bootstrap/distil rollouts): the
+            # single band "T"; same generator as the RL registry
+            for i in range(episodes):
+                scenes.append(demo_scene6(task, namespace, i, CONSTANTS,
+                                          suite_hashes))
         elif task.startswith("tile"):
             # tile1 | tile2 | tile1rec | tile2rec (R4.5 §2, §2b)
             base = task[:5]
@@ -289,7 +295,7 @@ def main():
     p.add_argument("--task", default="push",
                    choices=["push", "push2", "pick", "commanded",
                             "recovery2", "tile1", "tile2", "tile1rec",
-                            "tile2rec"],
+                            "tile2rec", "tf1", "tf2"],
                    help="demos-mode scene generator (suite mode auto-detects)")
     p.add_argument("--marker", type=int, default=0, choices=[0, 1],
                    help="task=commanded demos: render the goal marker "
@@ -314,7 +320,8 @@ def main():
         valid = {"push": BANDS, "push2": BANDS2, "pick": BANDS3,
                  "commanded": CELLS4, "recovery2": BANDS2,
                  "tile1": BANDS45, "tile2": BANDS45,
-                 "tile1rec": BANDS45, "tile2rec": BANDS45}[a.task]
+                 "tile1rec": BANDS45, "tile2rec": BANDS45,
+                 "tf1": (BAND6,), "tf2": (BAND6,)}[a.task]
         for b in bands:
             if b not in valid:
                 p.error(f"unknown band {b!r}")

@@ -1,6 +1,6 @@
 """R6 family registry: one entry point for RL/demo scene sampling.
 
-  FAMILIES                      the five R6 families
+  FAMILIES                      the five R6 families + F4 (R7 am. #2)
   rl_scene(family, ns, i, c)    scene i of namespace ns (non-suite ns only)
   t_max(family, c)              episode horizon in control steps
 
@@ -13,10 +13,26 @@ Band draw (contract): rng_for(f"{ns}/{family}/band/{i}").randbelow(3)
 indexes "ABC". Scene seed path: f"{ns}/{band}/{i}" (the demo_* form);
 TF families use the single band "T".
 
-Collision check: every call checks the scene hash against all committed
-suites in suites/ (cached once per process).
+f4 (R7 amendment #2): the F4 commanded-marker task. Base scene =
+scenes4.demo_scene4 (seed path f"{ns}/{i}", the r4 corpus form); the
+instruction cell is a seeded draw, uniform over the 5 TRAINED cells
+(contract: rng_for(f"{ns}/f4/cell/{i}").randbelow(5) indexes RL_CELLS4;
+the held-out combination is excluded); bound with marker=True — the SAME
+Task4Spec form build_suite4(..., marker=True) and `collect --task
+commanded --marker 1` produce, so World.render_obs draws the goal marker in pixels exactly as
+in suite_f4_*_marker_v1 and runs/r4_corpus_marker_xl. scene.band is the
+cell label (o{slot}_{goal}).
 
-t_max: f1, f3 single-stage -> c.t_max (150); f2 two-stage ->
+FAMILIES order is APPEND-ONLY: replay/memory files store a family as
+FAMILIES.index(family), so f4 is last (existing carry memories keep
+their codes).
+
+Collision check: every call checks the scene hash against all committed
+suites in suites/ (cached once per process); for f4 also the BOUND
+task's hash (suite rows are bound tasks).
+
+t_max: f1, f3, f4 single-stage -> c.t_max (150; rollout.py's rule for a
+single-goal scene, as the F4 suites are evaluated); f2 two-stage ->
 c.t_max_two_stage (300); tf1 two sequential placements -> 300; tf2 one
 carry-and-stack -> 150 (witness solves it well inside 150; see
 tests/test_scenes6.py).
@@ -30,10 +46,21 @@ from toy_wm.world.rng import rng_for
 from toy_wm.world.scenes import demo_scene
 from toy_wm.world.scenes2 import demo_scene2
 from toy_wm.world.scenes3 import demo_scene3
+from toy_wm.world.scenes4 import bind_instruction, demo_scene4, scene4_hash
 from toy_wm.world.scenes6 import demo_scene6
 
-FAMILIES = ("f1", "f2", "f3", "tf1", "tf2")
+FAMILIES = ("f1", "f2", "f3", "tf1", "tf2", "f4")   # append-only
 BANDS_RL = ("A", "B", "C")
+# F4 RL cells = the 5 TRAINED cells (orchestrator decision 2026-11-10).
+# Evidence: runs/r4_corpus_marker_xl (the B*4 corpus) argv --bands
+# o0_tile_a,o0_tile_b,o0_ped,o1_tile_a,o1_ped; its 1,500 episode metas
+# hold exactly 300 per cell above (all marker=True) and ZERO of
+# (1, "tile_b") = scenes4.HELDOUT_COMBO, R4's held-out combination
+# (RESULTS: trained /180 + held-out /36). RL, bootstrap and distil never
+# train on the held-out cell; suite_rl6dev_f4_v1 (6 cells) is eval-only.
+# Changing this tuple changes the draw contract (golden in test_scenes6).
+RL_CELLS4 = ((0, "tile_a"), (0, "tile_b"), (0, "ped"),
+             (1, "tile_a"), (1, "ped"))
 
 _SUITE_HASHES = {}
 
@@ -57,10 +84,25 @@ def rl_band(family: str, namespace: str, index: int) -> str:
     return BANDS_RL[rng_for(f"{namespace}/{family}/band/{index}").randbelow(3)]
 
 
+def rl_cell(namespace: str, index: int) -> tuple:
+    """F4 instruction cell (obj_slot, goal_slot), uniform over the 5
+    trained cells (RL_CELLS4)."""
+    return RL_CELLS4[rng_for(f"{namespace}/f4/cell/{index}")
+                     .randbelow(len(RL_CELLS4))]
+
+
 def rl_scene(family: str, namespace: str, index: int, c: PhysicsConstants):
     if family not in FAMILIES:
         raise ValueError(f"unknown family {family!r}")
     hashes = committed_suite_hashes()
+    if family == "f4":
+        obj_slot, goal_slot = rl_cell(namespace, index)
+        task = bind_instruction(demo_scene4(namespace, index, c, hashes),
+                                obj_slot, goal_slot, True)
+        if scene4_hash(task) in hashes:
+            raise RuntimeError(f"rl scene {task.scene_id} collides with a "
+                               "suite")
+        return task
     if family == "tf1" or family == "tf2":
         return demo_scene6(family, namespace, index, c, hashes)
     band = rl_band(family, namespace, index)
@@ -69,7 +111,7 @@ def rl_scene(family: str, namespace: str, index: int, c: PhysicsConstants):
 
 
 def t_max(family: str, c: PhysicsConstants) -> int:
-    if family in ("f1", "f3", "tf2"):
+    if family in ("f1", "f3", "f4", "tf2"):
         return c.t_max
     if family in ("f2", "tf1"):
         return c.t_max_two_stage

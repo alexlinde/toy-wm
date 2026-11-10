@@ -24,7 +24,8 @@ def _run(tmp, jobs):
     json.dump(jobs, open(plan, "w"))
     log = os.path.join(tmp, "run.log")
     rc = subprocess.run([sys.executable, RUNNER, "--plan", plan,
-                         "--concurrency", "2", "--log", log]).returncode
+                         "--concurrency", "2", "--log", log,
+                         "--poll-s", "0.05"]).returncode
     return rc, open(log).read()
 
 

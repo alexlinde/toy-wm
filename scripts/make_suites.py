@@ -73,6 +73,10 @@ def main():
                                                CONSTANTS)),
         ("rl6dev_tf2_v1", lambda: build_suite6("rl6dev_tf2_v1", "tf2", 24,
                                                CONSTANTS)),
+        # R7 amendment #2: F4 learning-curve dev census, marker in pixels
+        # (the RL env's rendering): 4 scenes x 6 cells = 24
+        ("rl6dev_f4_v1", lambda: build_suite4("rl6dev_f4_v1", 4, True,
+                                              CONSTANTS)),
     ]
     for fname, fn in builds:
         suite = fn()

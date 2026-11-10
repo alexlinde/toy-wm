@@ -9,18 +9,28 @@ Manifests are the r6 qa shape {arm: {seed: {family: eval_dir}}} with the
 reference arm under a reserved key:
 
   qg : {"ref": {seed: {fam: dir}}, "<arm>": {seed: {fam: dir}}, ...}
-       ref = base+ (paired, same scenes); families F1,F2,F3,TF1,TF2.
-       Per arm: Q-g(a) (r6 qa logic, target F2, REGRESS on F1/F3), Q-e
+       ref = base+ (paired, same scenes); families F1,F2,F3,TF1,TF2
+       (+ F4 when every arm/seed carries it: amendment #2(ii), REGRESS
+       families become F1,F3,F4).
+       Per arm: Q-g(a) (r6 qa logic, target F2, REGRESS families), Q-e
        endgame closure over ref's F2 C3 failures, Q-g(b) per TF family,
        taxonomies, exploit counts, K2.
   qd : {"ref": base+ dirs, "rl": Phase-2 policy dirs, "<dist>": distilled
        arm dirs (D1, D2, ...)}; families F1,F2,F3 plus any TF families.
        --required-families names the Q-d families (F2 + ACQUIRED TFs).
+       F4 (amendment #2(iii), when every arm/seed carries it) is decided
+       by rule, never named: RL gain (rl vs ref favourable p<0.05) ->
+       F4 is a required retention family; else F4 is a REGRESS family
+       (distilled vs base+).
   p1 : {"a0": united_nt dirs, "bstar": B* dirs, "bstarpos": B*pos dirs
        (optional)}; families F1,F2,F3. bstar is compared with a0 (P1
        REGRESS flags); bstarpos is compared with bstar (selection).
        If B* fails P1 the base is united_nt (K1) and B*pos is not
        considered.
+       Amendment #2(i): with "bstar4" (F1,F2,F3,F4) and "t3ref" (the R4.5
+       t3_ssm_aux F4 reference under DDIM-10; F4 only, same seed keys),
+       the selection is select_base4 (B*4 vs B*); bstarpos and bstar4
+       together are refused (no rule covers both).
 
 Reads eval dirs only; writes only --out.
 """
@@ -43,6 +53,7 @@ RETENTION_MIN = Fraction(3, 4)        # Q-d: (D - base)/(RL - base)
 K2_CLOSURE_MAX = Fraction(1, 4)       # K2: closure below this on all fams
 GATE_FAMILIES = ("F1", "F2", "F3")
 REGRESS_FAMILIES = ("F1", "F3")
+F4 = "F4"                             # amendment #2: commanded marker
 TF_FAMILIES = ("TF1", "TF2")
 REF_KEY = "ref"
 
@@ -107,9 +118,18 @@ def qd_verdict(per_family_results, required_families, regress_flags):
         return x["verdict"] if isinstance(x, dict) else x
     failing = sorted(f for f in required_families
                      if v(per_family_results[f]) != "PASS")
-    reg = sorted(f for f in REGRESS_FAMILIES if regress_flags[f])
+    reg = sorted(f for f in regress_flags if regress_flags[f])
     return {"verdict": "PASS" if not failing and not reg else "FAIL",
             "failing_families": failing, "regress": reg}
+
+
+def qd_f4_role(gain_cmp):
+    """Amendment #2(iii). gain_cmp: compare(rl, base+) on F4 (exploit-
+    excluded). An RL gain = favourable p<0.05 (the bar a TF family needs
+    to become a Q-d family) -> "retention" (F4 joins the required
+    families, >= 3/4 of the gain); otherwise "regress" (F4 is only
+    checked for no REGRESS, distilled vs base+)."""
+    return "retention" if r6.favourable(gain_cmp) else "regress"
 
 
 def k2_stop(f_cmps):
@@ -156,6 +176,37 @@ def select_base(bstar, bstarpos):
     return {"base": "B*pos", "reason": "B*pos F2 favourable, no REGRESS"}
 
 
+def select_base4(bstar, bstar4, f4_ref_cmp):
+    """Amendment #2(i) Phase-2 base, B*4 vs B*.
+    bstar: {"regress_flags": {F1,F2,F3: bool}} (B* vs A0).
+    bstar4: {"regress_flags_vs_a0": {F1,F2,F3: bool},
+             "regress_flags_vs_bstar": {F1,F2,F3: bool}}.
+    f4_ref_cmp: compare(B*4, t3ref) on F4 (DDIM-10, heldout marker).
+    B*4 iff P1-pass on F1-F3 vs A0 AND no REGRESS on F1-F3 vs B* AND F4
+    non-inferior to t3ref (NOT the REGRESS rule: unfavourable p<0.05 or
+    pooled delta < -5% of N). Otherwise the F1-F3 base: B*, or united_nt
+    under K1 (B* fails P1); F4 then drops to R8."""
+    for key in ("regress_flags_vs_a0", "regress_flags_vs_bstar"):
+        for f in GATE_FAMILIES:
+            if f not in bstar4[key]:
+                raise ValueError(f"select_base4 needs {key}[{f}]")
+    fallback = ("B*" if p1_pass(bstar["regress_flags"]) else "united_nt")
+    why = []
+    if not p1_pass(bstar4["regress_flags_vs_a0"]):
+        why.append("B*4 fails P1 vs A0 (REGRESS " + ",".join(
+            f for f in GATE_FAMILIES
+            if bstar4["regress_flags_vs_a0"][f]) + ")")
+    reg = [f for f in GATE_FAMILIES if bstar4["regress_flags_vs_bstar"][f]]
+    if reg:
+        why.append("B*4 REGRESS vs B* " + ",".join(reg))
+    if r6.regress_flag(f4_ref_cmp):
+        why.append("B*4 F4 inferior to t3ref")
+    if why:
+        return {"base": fallback, "f4": "R8", "reason": "; ".join(why)}
+    return {"base": "B*4", "f4": "R7",
+            "reason": "B*4 P1-pass, no REGRESS vs B*, F4 non-inferior"}
+
+
 # ----------------------------------------------------------- subcommands
 
 def pools_for(arm_seeds, fams):
@@ -164,6 +215,16 @@ def pools_for(arm_seeds, fams):
 
 def excl_cmp(arm_pool, ref_pool):
     return r6.cmp_pair(arm_pool, ref_pool, r6.view_excl)
+
+
+def f4_present(m, arms):
+    """True iff every seed of every named arm carries F4; False iff none
+    does; a partial F4 manifest fails loudly."""
+    has = [F4 in fm for arm in arms for fm in m[arm].values()]
+    if any(has) and not all(has):
+        raise ValueError("F4 present for some arms/seeds but not all: "
+                         + ",".join(arms))
+    return all(has)
 
 
 def check_seeds(m, ref_key):
@@ -194,7 +255,11 @@ def cmd_qg(a):
     if REF_KEY not in m:
         raise ValueError(f"manifest needs arm {REF_KEY}")
     check_seeds(m, REF_KEY)
+    regress_fams = list(REGRESS_FAMILIES)
     fams = list(GATE_FAMILIES) + list(TF_FAMILIES)
+    if f4_present(m, list(m)):
+        regress_fams.append(F4)
+        fams.append(F4)
     pools = {arm: pools_for(sd, fams) for arm, sd in m.items()}
     tol = tol_success()
     ref = pools[REF_KEY]
@@ -202,6 +267,7 @@ def cmd_qg(a):
           if r["row"]["success"] is False
           and r6.classify_failure(r["row"], tol) == "C3"}
     out = {"ref_taxonomy": tax(ref["F2"], tol), "taxonomy_tol": tol,
+           "regress_families": regress_fams,
            "ref_exploit": {f: exploit_stats(ref[f]) for f in fams},
            "arms": {}}
     for arm in sorted(m):
@@ -209,7 +275,7 @@ def cmd_qg(a):
             continue
         p = pools[arm]
         tc, tps = excl_cmp(p["F2"], ref["F2"])
-        oc = {f: excl_cmp(p[f], ref[f])[0] for f in REGRESS_FAMILIES}
+        oc = {f: excl_cmp(p[f], ref[f])[0] for f in regress_fams}
         qa = r6.qa_arm_verdict(
             tc, {s: (x[0], x[1]) for s, x in tps.items()}, oc)
         cl = r6.closure(tc["s_arm"], tc["s_ref"], tc["n"])
@@ -222,7 +288,7 @@ def cmd_qg(a):
                      "cmp": c,
                      "per_seed": {s: {"arm": x[0], "ref": x[1], "n": x[2]}
                                   for s, x in ps.items()}}
-        fc = dict(oc)
+        fc = {f: oc[f] for f in REGRESS_FAMILIES}       # K2: F1-F3 only
         fc["F2"] = tc
         out["arms"][arm] = {
             "qg_a": {"verdict": qa, "target": tc,
@@ -253,10 +319,26 @@ def cmd_qd(a):
         if k not in m:
             raise ValueError(f"manifest needs {k}")
     required = [f for f in a.required_families.split(",") if f]
-    fams = sorted(set(GATE_FAMILIES) | set(required))
+    if F4 in required:
+        raise ValueError("F4's Q-d role is decided by rule (amendment "
+                         "#2(iii)); do not name it in --required-families")
     check_seeds(m, REF_KEY)
+    regress_fams = list(REGRESS_FAMILIES)
+    has_f4 = f4_present(m, list(m))
+    fams = sorted(set(GATE_FAMILIES) | set(required)
+                  | ({F4} if has_f4 else set()))
     pools = {arm: pools_for(sd, fams) for arm, sd in m.items()}
-    out = {"required_families": required, "arms": {}}
+    f4_info = None
+    if has_f4:
+        gain = excl_cmp(pools["rl"][F4], pools[REF_KEY][F4])[0]
+        role = qd_f4_role(gain)
+        f4_info = {"role": role, "rl_vs_base": gain}
+        if role == "retention":
+            required.append(F4)
+        else:
+            regress_fams.append(F4)
+    out = {"required_families": required, "regress_families": regress_fams,
+           "f4": f4_info, "arms": {}}
     for arm in sorted(m):
         if arm in (REF_KEY, "rl"):
             continue
@@ -269,7 +351,7 @@ def cmd_qd(a):
                            "rl": pooled_successes(pools["rl"][f]),
                            "dist": pooled_successes(pools[arm][f])})
         cmps = {f: excl_cmp(pools[arm][f], pools[REF_KEY][f])[0]
-                for f in REGRESS_FAMILIES}
+                for f in regress_fams}
         flags = {f: r6.regress_flag(c) for f, c in cmps.items()}
         v = qd_verdict(ret, required, flags)
         out["arms"][arm] = {"qd": v, "retention": ret, "vs_base": cmps,
@@ -288,7 +370,12 @@ def cmd_p1(a):
             raise ValueError(f"manifest needs {k}")
     check_seeds(m, "a0")
     fams = list(GATE_FAMILIES)
-    pools = {arm: pools_for(sd, fams) for arm, sd in m.items()}
+    if "bstar4" in m and "bstarpos" in m:
+        raise ValueError("p1: bstar4 and bstarpos together (no rule)")
+    if ("bstar4" in m) != ("t3ref" in m):
+        raise ValueError("p1: bstar4 and t3ref come together")
+    pools = {arm: pools_for(sd, fams) for arm, sd in m.items()
+             if arm != "t3ref"}
     tol = tol_success()
     cmps = {f: excl_cmp(pools["bstar"][f], pools["a0"][f])[0] for f in fams}
     flags = {f: r6.regress_flag(c) for f, c in cmps.items()}
@@ -312,6 +399,27 @@ def cmd_p1(a):
             k: v for k, v in pos.items() if k != "f2_cmp"},
             "taxonomy": tax(pools["bstarpos"]["F2"], tol)}
     out["selection"] = select_base({"regress_flags": flags}, pos)
+    if "bstar4" in m:
+        f4p = {arm: pools_for(m[arm], [F4])[F4] for arm in ("bstar4",
+                                                             "t3ref")}
+        va0 = {f: excl_cmp(pools["bstar4"][f], pools["a0"][f])[0]
+               for f in fams}
+        vbs = {f: excl_cmp(pools["bstar4"][f], pools["bstar"][f])[0]
+               for f in fams}
+        f4c = excl_cmp(f4p["bstar4"], f4p["t3ref"])[0]
+        b4 = {"regress_flags_vs_a0": {f: r6.regress_flag(c)
+                                      for f, c in va0.items()},
+              "regress_flags_vs_bstar": {f: r6.regress_flag(c)
+                                         for f, c in vbs.items()}}
+        out["bstar4"] = {"vs_a0": va0, "vs_bstar": vbs, **b4,
+                         "f4_vs_t3ref": f4c,
+                         "f4_regress": r6.regress_flag(f4c),
+                         "taxonomy": tax(pools["bstar4"]["F2"], tol),
+                         "exploit": {f: exploit_stats(pools["bstar4"][f])
+                                     for f in fams},
+                         "f4_exploit": {k: exploit_stats(v)
+                                        for k, v in f4p.items()}}
+        out["selection"] = select_base4({"regress_flags": flags}, b4, f4c)
     r6.write_out(a.out, out)
     print("P1:", out["bstar"]["p1_pass"], "base:", out["selection"])
 

@@ -68,7 +68,8 @@ def _psum(ck):
 # be identical to omitting the flag.
 
 
-def test_default_step_unchanged_and_init_roundtrip(tiny, tmp_path):
+def test_default_step_unchanged_and_init_roundtrip(tiny, tmp_path,
+                                                   monkeypatch):
     corpus, dev = tiny
     # explicit --lr-schedule cosine == the (golden) default path
     a = torch.load(_train(corpus, dev, str(tmp_path / "a"),
@@ -79,7 +80,14 @@ def test_default_step_unchanged_and_init_roundtrip(tiny, tmp_path):
     # golden (CPU, torch 2.x): pinned values for the default 2-step run
     assert loss == pytest.approx(GOLDEN["loss"], rel=1e-3)
     assert _psum(a) == pytest.approx(GOLDEN["psum"], rel=1e-5)
-    # --init-ckpt at lr 0: weights round-trip bit-exactly
+    assert a["dev_result"]["n"] == 1        # the dev-eval path ran (once)
+    # --init-ckpt at lr 0: weights round-trip bit-exactly. The dev rollout
+    # (~5 s of DDPM-100 on CPU) is stubbed here: it reads the EMA weights
+    # only after training and cannot affect model_state; run "a" covers it.
+    from toy_wm.train import train as train_mod
+    monkeypatch.setattr(train_mod, "eval_model_bundle",
+                        lambda *args: {"suite": "stub", "successes": 0,
+                                       "n": 0})
     p = str(tmp_path / "a" / "ckpt_000001.pt")
     c = torch.load(_train(corpus, dev, str(tmp_path / "c"),
                           ["--init-ckpt", p, "--lr-schedule", "constant"],
@@ -100,6 +108,8 @@ GOLDEN = {"loss": 1.4922806024551392, "psum": 1640.6202104642393}  # pre-change 
 def test_quotas_and_mix():
     mix = drv.parse_mix("f2:0.5,f1:0.25,f3:0.25")
     assert drv.quotas(100000, mix) == {"f2": 50000, "f1": 25000, "f3": 25000}
+    m6 = drv.parse_mix("f2:0.25,f4:0.2,f1:0.075,f3:0.075,tf1:0.2,tf2:0.2")
+    assert sorted(m6) == ["f1", "f2", "f3", "f4", "tf1", "tf2"]
     with pytest.raises(ValueError):
         drv.parse_mix("f2:0.5,f1:0.25")
     with pytest.raises(ValueError):
@@ -111,15 +121,23 @@ def test_namespace_disjointness():
     for fam in ("f1", "f2", "f3"):
         for r in range(1, 6):
             for b in range(4):
-                ns = drv.batch_namespace(fam, 0, r, b)
-                drv.check_namespace(ns)
+                ns = drv.batch_namespace("rl6sft", fam, 0, r, b)
+                drv.check_namespace(ns, "rl6sft")
                 assert ns.startswith(f"rl6sft/{fam}/s0/r{r}/")
                 assert ns not in seen
                 seen.add(ns)
-    assert drv.batch_namespace("f1", 0, 1, 0) != drv.batch_namespace("f1", 1, 1, 0)
+    assert drv.batch_namespace("rl6sft", "f1", 0, 1, 0) != \
+        drv.batch_namespace("rl6sft", "f1", 1, 1, 0)
     for bad in ("suite/x", "demos/r3/push", "other/x"):
         with pytest.raises(ValueError):
-            drv.check_namespace(bad)
+            drv.check_namespace(bad, "rl6sft")
+    for root in ("rl7boot", "rl7dist"):
+        ns = drv.batch_namespace(root, "f4", 0, 1, 0)
+        drv.check_namespace(ns, root)
+        with pytest.raises(ValueError):
+            drv.check_namespace(ns, "rl6sft")
+    with pytest.raises(ValueError):
+        drv.check_namespace("rl6/f4/x/0", "rl6")         # not a root
 
 
 class Args:
@@ -130,6 +148,7 @@ class Args:
     bands = "A,B,C"
     device = "cpu"
     python = "python3"
+    ns_root = "rl6sft"
 
 
 def _fake_runner(lens_by_batch, calls):
@@ -214,3 +233,66 @@ def test_partial_train_dir_is_an_error(tmp_path, monkeypatch):
         drv.main()
     last = open(os.path.join(out, "selfsft.log")).read().strip().splitlines()[-1]
     assert "R6_SELFSFT_FAILED: PartialOutput" in last
+
+
+def test_r7_families_collect_commands(tmp_path, monkeypatch):
+    """F4: --task commanded --marker 1 over the 5 TRAINED cells (never the
+    held-out o1_tile_b); TF: band T; R7 namespace roots; own-rollout train
+    specs use the instr: label for F4. F1-F3 commands unchanged."""
+    log = drv.Log(str(tmp_path / "l.log"))
+
+    class A7(Args):
+        ns_root = "rl7boot"
+    got = {}
+    for fam in ("f1", "f4", "tf1"):
+        calls = []
+        monkeypatch.setattr(drv, "run_cmd", _fake_runner([[(10, True)]],
+                                                         calls))
+        drv.collect_family(A7, 1, fam, 10, "ck.pt", str(tmp_path / fam), log)
+        got[fam] = calls[0]
+    c4 = got["f4"]
+    assert c4[c4.index("--task") + 1] == "commanded"
+    assert c4[c4.index("--marker") + 1] == "1"
+    assert c4[c4.index("--bands") + 1] == \
+        "o0_tile_a,o0_tile_b,o0_ped,o1_tile_a,o1_ped"
+    assert c4[c4.index("--seed-namespace") + 1] == "rl7boot/f4/s0/r1/b0"
+    t1 = got["tf1"]
+    assert t1[t1.index("--task") + 1] == "tf1"
+    assert t1[t1.index("--bands") + 1] == "T" and "--marker" not in t1
+    c1 = got["f1"]                   # R6 form: no marker, --bands flag
+    assert c1[c1.index("--bands") + 1] == "A,B,C" and "--marker" not in c1
+    assert c1[:13] == ["python3", "-m", "toy_wm.data.collect", "--mode",
+                       "demos", "--task", "push", "--episodes", "1",
+                       "--seed-namespace", "rl7boot/f1/s0/r1/b0", "--bands",
+                       "A,B,C"]
+    assert drv.FAMILIES["f4"][1] == "instr"
+
+
+def test_r7_collect_cli_f4_marker_and_tf_scenes(tmp_path, monkeypatch):
+    """The driver's F4 command runs through collect.py: marker-rendered
+    Task4Spec scenes on the trained cells (episode i -> cell i % 5); the
+    TF demos-mode task builds the registry's scene6 form."""
+    import toy_wm.data.collect as col
+    from toy_wm.world.families import RL_CELLS4
+    seen = []
+
+    def stub(scene, policy_name, action_noise, out_dir, record, device):
+        from types import SimpleNamespace
+        seen.append(scene)
+        r = SimpleNamespace(success=False, termination="t", T=1,
+                            t_success=-1, initial_dist=1.0, final_dist=1.0,
+                            progress=0.0, margin=0.0, t_stage1=-1)
+        return f"e{len(seen)}", col.scene_hash_of(scene), r
+    monkeypatch.setattr(col, "collect_scene", stub)
+    bands = drv.family_bands("f4", "A,B,C").split(",")
+    col.run_collection("demos", "", 6, "rl7dist/f4/s0/r1/b0", bands,
+                       "x", 0.0, str(tmp_path / "f4"), "", "commanded", 1,
+                       "ddim10", "")
+    assert all(sc.marker for sc in seen)
+    assert [(sc.obj_slot, sc.goal_slot) for sc in seen] == \
+        list(RL_CELLS4) + [RL_CELLS4[0]]
+    seen.clear()
+    col.run_collection("demos", "", 2, "rl7boot/tf2/s0/r1/b0", ["T"], "x",
+                       0.0, str(tmp_path / "tf"), "", "tf2", 0, "ddim10", "")
+    assert [sc.tf_kind for sc in seen] == ["tf2", "tf2"]
+    assert seen[0].seed_path == "rl7boot/tf2/s0/r1/b0/T/0"

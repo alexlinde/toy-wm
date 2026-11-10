@@ -153,6 +153,56 @@ def test_select_base_matrix():
     assert r7.select_base(ok, reg)["base"] == "B*"                # MIXED
 
 
+# ------------------------------------------ amendment #2: F4 handling
+def test_select_base4_matrix():
+    ok3 = {"F1": False, "F2": False, "F3": False}
+    bstar = {"regress_flags": ok3}
+    b4 = {"regress_flags_vs_a0": dict(ok3),
+          "regress_flags_vs_bstar": dict(ok3)}
+    f4_ok = C(648, 560, 547, 30, 17, 0.07)
+    f4_unf = C(648, 520, 547, 10, 37, 0.0001)
+    sel = r7.select_base4
+    r = sel(bstar, b4, f4_ok)
+    assert (r["base"], r["f4"]) == ("B*4", "R7")
+    # F4 alone: unfavourable p<0.05 -> B*, F4 to R8 (MIXED: F1-F3 fine)
+    r = sel(bstar, b4, f4_unf)
+    assert (r["base"], r["f4"]) == ("B*", "R8") and "t3ref" in r["reason"]
+    # pooled delta boundary: -5% of 648 = -32.4 (p not significant)
+    assert sel(bstar, b4, C(648, 515, 547, 20, 52, 0.06))["base"] == "B*4"
+    assert sel(bstar, b4, C(648, 514, 547, 20, 53, 0.06))["base"] == "B*"
+    # MIXED: F4 fine but F1 REGRESS vs B*
+    reg = {**b4, "regress_flags_vs_bstar": {**ok3, "F1": True}}
+    r = sel(bstar, reg, f4_ok)
+    assert r["base"] == "B*" and "vs B* F1" in r["reason"]
+    # MIXED: F4 fine, no REGRESS vs B*, but B*4 fails P1 vs A0 (F2)
+    p1x = {**b4, "regress_flags_vs_a0": {**ok3, "F2": True}}
+    assert sel(bstar, p1x, f4_ok)["base"] == "B*"
+    # every condition fails at once: all reasons listed
+    r = sel(bstar, {"regress_flags_vs_a0": {**ok3, "F3": True},
+                    "regress_flags_vs_bstar": {**ok3, "F3": True}}, f4_unf)
+    assert r["base"] == "B*" and r["reason"].count(";") == 2
+    # fallback under K1 (B* fails P1) is united_nt; the B*4 rule itself is
+    # literal (its three conditions only)
+    k1 = {"regress_flags": {**ok3, "F2": True}}
+    assert sel(k1, p1x, f4_ok)["base"] == "united_nt"
+    assert sel(k1, b4, f4_ok)["base"] == "B*4"
+    with pytest.raises(ValueError):
+        sel(bstar, {"regress_flags_vs_a0": ok3,
+                    "regress_flags_vs_bstar": {"F1": False}}, f4_ok)
+
+
+def test_qd_f4_role_and_flag():
+    assert r7.qd_f4_role(FAV) == "retention"
+    assert r7.qd_f4_role(NUL) == "regress"
+    assert r7.qd_f4_role(UNF) == "regress"
+    assert r7.qd_f4_role(C(108, 20, 5, 15, 0, 0.05)) == "regress"
+    clean = {"F1": False, "F3": False}
+    v = r7.qd_verdict({"F2": "PASS"}, ["F2"], {**clean, "F4": True})
+    assert v["verdict"] == "FAIL" and v["regress"] == ["F4"]
+    v = r7.qd_verdict({"F2": "PASS", "F4": "FAIL"}, ["F2", "F4"], clean)
+    assert v["failing_families"] == ["F4"]
+
+
 # --------------------------------------------------------- end-to-end
 def run(argv):
     old = sys.argv
@@ -212,6 +262,7 @@ def test_cli_qg(env):
     assert a["K2"] is False
     assert a["exploit"]["F2"]["exploit"] == 0
     assert o["verdicts"]["A2"]["qe"] == "PASS"
+    assert o["regress_families"] == ["F1", "F3"]      # no F4: as before
 
 
 def test_cli_qd(env):
@@ -258,3 +309,82 @@ def test_cli_p1(env):
     o = json.load(open(env / "o2.json"))
     assert o["bstar"]["regress_flags"]["F1"] is True
     assert o["selection"]["base"] == "united_nt"
+
+
+def _arm(root, arm, ks):
+    return {str(s): {f: mk_dir(root, f"{arm}{s}{f}", bits(k))
+                     for f, k in ks.items()} for s in (0, 1)}
+
+
+def test_cli_qg_f4_regress_family(env):
+    root = str(env)
+    base = {"F1": 19, "F2": 6, "F3": 19, "TF1": 0, "TF2": 0, "F4": 18}
+    m = {"ref": _arm(root, "ref", base),
+         "A2": _arm(root, "a2", {**base, "F2": 14, "F4": 12})}
+    run(["qg", "--manifest", put(env, "m.json", m),
+         "--out", str(env / "o.json")])
+    o = json.load(open(env / "o.json"))
+    assert o["regress_families"] == ["F1", "F3", "F4"]
+    v = o["arms"]["A2"]["qg_a"]["verdict"]
+    assert v["regress"] == ["F4"] and v["label"].endswith("+REGRESS(F4)")
+    assert "F4" in o["arms"]["A2"]["exploit"]
+    m["A2"]["1"].pop("F4")                       # partial F4: loud
+    with pytest.raises(ValueError, match="F4"):
+        run(["qg", "--manifest", put(env, "m2.json", m),
+             "--out", str(env / "o2.json")])
+
+
+def test_cli_qd_f4_roles(env):
+    root = str(env)
+    ks = {"ref": {"F1": 19, "F2": 8, "F3": 19, "F4": 8},
+          "rl": {"F1": 19, "F2": 18, "F3": 19, "F4": 18},
+          "D1": {"F1": 19, "F2": 16, "F3": 19, "F4": 16}}
+    m = {a: _arm(root, a, kk) for a, kk in ks.items()}
+    run(["qd", "--manifest", put(env, "m.json", m),
+         "--out", str(env / "o.json")])
+    o = json.load(open(env / "o.json"))
+    assert o["f4"]["role"] == "retention"            # RL gain on F4
+    assert o["required_families"] == ["F2", "F4"]
+    assert o["arms"]["D1"]["retention"]["F4"]["ratio"] == 0.8
+    assert o["verdicts"] == {"D1": "PASS"}
+    # no RL gain on F4 -> only no-REGRESS vs base+; D1 drops F4 by 12/40
+    ks2 = {"ref": {**ks["ref"], "F4": 18}, "rl": ks["rl"],
+           "D1": {**ks["D1"], "F4": 12}}
+    m2 = {a: _arm(root, a + "x", kk) for a, kk in ks2.items()}
+    mp2 = put(env, "m2.json", m2)
+    run(["qd", "--manifest", mp2, "--out", str(env / "o2.json")])
+    o = json.load(open(env / "o2.json"))
+    assert o["f4"]["role"] == "regress"
+    assert o["regress_families"] == ["F1", "F3", "F4"]
+    assert o["verdicts"] == {"D1": "FAIL"}                     # MIXED
+    assert o["arms"]["D1"]["qd"]["regress"] == ["F4"]
+    assert o["arms"]["D1"]["qd"]["failing_families"] == []
+    with pytest.raises(ValueError, match="F4"):
+        run(["qd", "--manifest", mp2, "--out", str(env / "o3.json"),
+             "--required-families", "F2,F4"])
+
+
+def test_cli_p1_bstar4(env):
+    root = str(env)
+    f13 = {"F1": 19, "F2": 14, "F3": 19}
+    m = {"a0": _arm(root, "a0", {"F1": 19, "F2": 8, "F3": 19}),
+         "bstar": _arm(root, "bs", f13),
+         "bstar4": _arm(root, "b4", {**f13, "F4": 17}),
+         "t3ref": _arm(root, "t3", {"F4": 18})}
+    run(["p1", "--manifest", put(env, "m.json", m),
+         "--out", str(env / "o.json")])
+    o = json.load(open(env / "o.json"))
+    assert o["bstar4"]["f4_vs_t3ref"]["delta"] == -2
+    assert o["bstar4"]["f4_regress"] is False
+    assert o["selection"]["base"] == "B*4"
+    # MIXED: F1-F3 fine, F4 inferior to t3ref (-6/40) -> B*
+    m["bstar4"] = _arm(root, "b4b", {**f13, "F4": 15})
+    run(["p1", "--manifest", put(env, "m2.json", m),
+         "--out", str(env / "o2.json")])
+    o = json.load(open(env / "o2.json"))
+    assert o["bstar4"]["f4_regress"] is True
+    assert (o["selection"]["base"], o["selection"]["f4"]) == ("B*", "R8")
+    m.pop("t3ref")
+    with pytest.raises(ValueError, match="t3ref"):
+        run(["p1", "--manifest", put(env, "m3.json", m),
+             "--out", str(env / "o3.json")])
