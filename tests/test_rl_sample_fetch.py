@@ -168,7 +168,7 @@ def test_learner_carry_updates_identical(monkeypatch):
             tg = cache_anchor_targets(ag, mem, "cpu", 2, 0.1)
             L = Learner(ag, "cpu", 3e-4, 8, 2, 0.99, 5e-3, -12.0,
                         torch.Generator().manual_seed(3), 1.0, mem, tg,
-                        Timers("cpu"))
+                        Timers("cpu", True))
             for _ in range(2):
                 L.update_call(on, demo)
             recs.append(rec)

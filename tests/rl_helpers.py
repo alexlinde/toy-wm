@@ -51,7 +51,8 @@ def tiny_cfg(base: str, out: str, tag: str, beta: float, demos: tuple,
         update_every=4, start_episodes=start_episodes, alpha0=0.01,
         target_entropy=-12.0, n_heads=4, hidden=16, layers=2,
         save_every=10 ** 9, memory_episodes=memory_episodes,
-        carry_from=carry_from, anchor_lambda=1.0, log_every=1000)
+        carry_from=carry_from, anchor_lambda=1.0, log_every=1000,
+        fine_timers=True)
 
 
 def run_tiny(cfg: RunConfig) -> tuple:

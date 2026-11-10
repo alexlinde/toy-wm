@@ -80,6 +80,7 @@ class RunConfig:
     carry_from: str       # "" = no carry
     anchor_lambda: float
     log_every: int
+    fine_timers: bool     # per-critic-step timing (2 GPU syncs per step)
 
 
 class RunLog:
@@ -142,8 +143,13 @@ def pick_family(mix: tuple, tag: str, episode_no: int) -> str:
 
 
 class Timers:
-    def __init__(self, device: str):
+    """add(): synced, always recorded (coarse phases). fine(): per-critic-
+    step breakdown, recorded (and synced) only when fine=True — the syncs
+    cost ~2 forced GPU waits per critic step, so they are opt-in."""
+
+    def __init__(self, device: str, fine: bool):
         self.cuda = device.startswith("cuda")
+        self.fine_on = fine
         self.acc = collections.defaultdict(float)
         self.cnt = collections.defaultdict(int)
 
@@ -157,6 +163,11 @@ class Timers:
         self.acc[name] += t1 - t0
         self.cnt[name] += 1
         return t1
+
+    def fine(self, name: str, t0: float) -> float:
+        if not self.fine_on:
+            return t0
+        return self.add(name, t0)
 
     def report(self) -> dict:
         return {k: {"total_s": round(v, 3), "calls": self.cnt[k],
@@ -192,7 +203,7 @@ def run(cfg: RunConfig, log: RunLog) -> tuple:
                          "never 'suite')")
     if cfg.batch % 2:
         raise ValueError("--batch must be even (50/50 demo/online halves)")
-    timers = Timers(cfg.device)
+    timers = Timers(cfg.device, cfg.fine_timers)
     wall0 = time.perf_counter()
     log.stage("setup")
     torch.manual_seed(seed_from_path(f"init/{cfg.run_tag}") & MASK63)

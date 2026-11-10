@@ -210,16 +210,16 @@ class Learner:
         for _ in range(self.utd):
             t0 = time.perf_counter()
             b, n_cur = self.sample(online, demo)
-            t0 = self.timers.add("batch_fetch", t0)
+            t0 = self.timers.fine("batch_fetch", t0)
             losses.append(self.critic_step(b))
-            self.timers.add("critic_step", t0)
+            self.timers.fine("critic_step", t0)
         # one host read per update call (== mean of per-step float(loss))
         out = {"critic_loss": float(np.mean(torch.stack(losses).tolist()))}
         if self.agent.actor is not None:
             t0 = time.perf_counter()
             out.update(self.actor_alpha_step({k: v[:n_cur]
                                               for k, v in b.items()}))
-            self.timers.add("actor_alpha_step", t0)
+            self.timers.fine("actor_alpha_step", t0)
         return out
 
 

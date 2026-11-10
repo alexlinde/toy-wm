@@ -75,6 +75,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--anchor-lambda", type=float, default=1.0)
     p.add_argument("--log-every", type=int, default=50,
                    help="progress log line every this many lockstep ticks")
+    p.add_argument("--fine-timers", type=int, choices=[0, 1], default=0,
+                   help="1 = per-critic-step timing breakdown (forces 2 GPU "
+                        "syncs per step; profiling only)")
     p.add_argument("--threads", type=int, default=0,
                    help="torch intra-op threads in the learner process "
                         "(0 = leave torch's choice)")
@@ -102,7 +105,8 @@ def config_from_args(a):
         target_entropy=a.target_entropy, n_heads=a.n_heads, hidden=a.hidden,
         layers=a.layers, save_every=a.save_every,
         memory_episodes=a.memory_episodes, carry_from=carry,
-        anchor_lambda=a.anchor_lambda, log_every=a.log_every)
+        anchor_lambda=a.anchor_lambda, log_every=a.log_every,
+        fine_timers=bool(a.fine_timers))
 
 
 def main() -> int:

@@ -55,7 +55,7 @@ def test_td_target_terminal_truncation_midwindow():
 
 def test_backup_uses_cached_draws_and_terminal_masks():
     ag = tiny_agent(0.0)
-    timers = Timers("cpu")
+    timers = Timers("cpu", True)
     L = Learner(ag, "cpu", 3e-4, 4, 1, 0.99, 5e-3, -12.0,
                 torch.Generator().manual_seed(0), 1.0, None, None, timers)
     o_t, o_tm1, p = rand_obs(2, 1)
@@ -233,7 +233,7 @@ def test_anchor_zero_when_current_equals_previous():
     tg = cache_anchor_targets(ag, mem, "cpu", M, 0.2)
     assert tg.shape == (M, N, 24)
     L = Learner(ag, "cpu", 3e-4, 4, 1, 0.99, 5e-3, -12.0,
-                torch.Generator().manual_seed(0), 1.0, mem, tg, Timers("cpu"))
+                torch.Generator().manual_seed(0), 1.0, mem, tg, Timers("cpu", True))
     idx = np.arange(M)
     mb = mem.batch(idx, "cpu")
     for j in range(N):
@@ -254,7 +254,7 @@ def test_actor_input_is_a_base_draw_at_s():
     ag = tiny_agent(0.1)
     rep = Replay.from_arrays(synth_arrays(8, 4, 1, 8, 10.0), "on")
     L = Learner(ag, "cpu", 3e-4, 8, 1, 0.99, 5e-3, -12.0,
-                torch.Generator().manual_seed(0), 1.0, None, None, Timers("cpu"))
+                torch.Generator().manual_seed(0), 1.0, None, None, Timers("cpu", True))
     seen = []
     orig = ag.actor.sample
 
@@ -282,7 +282,7 @@ def test_carry_critic_batches_are_one_to_one_with_memory():
     mem = Replay.from_arrays(synth_arrays(7, 3, 3, 5, 20.0), "mem")
     tg = cache_anchor_targets(ag, mem, "cpu", 7, 0.1)
     L = Learner(ag, "cpu", 3e-4, 16, 2, 0.99, 5e-3, -12.0,
-                torch.Generator().manual_seed(0), 1.0, mem, tg, Timers("cpu"))
+                torch.Generator().manual_seed(0), 1.0, mem, tg, Timers("cpu", True))
     b, n_cur = L.sample(on, None)
     assert n_cur == 8 and b["k"].shape[0] == 16
     assert (b["k"][:8] == 8).all() and (b["k"][8:] == 5).all()
@@ -292,7 +292,7 @@ def test_carry_critic_batches_are_one_to_one_with_memory():
     # without memory: no memory rows
     L0 = Learner(ag, "cpu", 3e-4, 16, 1, 0.99, 5e-3, -12.0,
                  torch.Generator().manual_seed(0), 1.0, None, None,
-                 Timers("cpu"))
+                 Timers("cpu", True))
     b0, n0 = L0.sample(on, None)
     assert n0 == 16 and (b0["k"] == 8).all()
 
