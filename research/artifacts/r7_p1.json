@@ -1,0 +1,198 @@
+{
+ "a0_taxonomy": {
+  "C1": 16,
+  "C2": 9,
+  "C3": 17,
+  "EXPLOIT": 0
+ },
+ "bstar": {
+  "exploit": {
+   "F1": {
+    "K4_halt": false,
+    "exploit": 0,
+    "raw_successes": 102
+   },
+   "F2": {
+    "K4_halt": false,
+    "exploit": 0,
+    "raw_successes": 72
+   },
+   "F3": {
+    "K4_halt": false,
+    "exploit": 0,
+    "raw_successes": 95
+   }
+  },
+  "f2_paired": {
+   "arm_only": 27,
+   "delta": 6,
+   "n": 108,
+   "p": 0.4708790136217118,
+   "ref_only": 21,
+   "s_arm": 72,
+   "s_ref": 66
+  },
+  "p1_pass": true,
+  "regress_flags": {
+   "F1": false,
+   "F2": false,
+   "F3": false
+  },
+  "taxonomy": {
+   "C1": 8,
+   "C2": 1,
+   "C3": 27,
+   "EXPLOIT": 0
+  },
+  "vs_a0": {
+   "F1": {
+    "arm_only": 5,
+    "delta": 4,
+    "n": 108,
+    "p": 0.21875,
+    "ref_only": 1,
+    "s_arm": 102,
+    "s_ref": 98
+   },
+   "F2": {
+    "arm_only": 27,
+    "delta": 6,
+    "n": 108,
+    "p": 0.4708790136217118,
+    "ref_only": 21,
+    "s_arm": 72,
+    "s_ref": 66
+   },
+   "F3": {
+    "arm_only": 7,
+    "delta": -5,
+    "n": 108,
+    "p": 0.359283447265625,
+    "ref_only": 12,
+    "s_arm": 95,
+    "s_ref": 100
+   }
+  }
+ },
+ "bstar4": {
+  "exploit": {
+   "F1": {
+    "K4_halt": false,
+    "exploit": 0,
+    "raw_successes": 99
+   },
+   "F2": {
+    "K4_halt": false,
+    "exploit": 0,
+    "raw_successes": 56
+   },
+   "F3": {
+    "K4_halt": false,
+    "exploit": 0,
+    "raw_successes": 96
+   }
+  },
+  "f4_exploit": {
+   "bstar4": {
+    "K4_halt": false,
+    "exploit": 0,
+    "raw_successes": 554
+   },
+   "t3ref": {
+    "K4_halt": false,
+    "exploit": 0,
+    "raw_successes": 568
+   }
+  },
+  "f4_regress": false,
+  "f4_vs_t3ref": {
+   "arm_only": 42,
+   "delta": -14,
+   "n": 648,
+   "p": 0.18884671980890244,
+   "ref_only": 56,
+   "s_arm": 554,
+   "s_ref": 568
+  },
+  "regress_flags_vs_a0": {
+   "F1": false,
+   "F2": true,
+   "F3": false
+  },
+  "regress_flags_vs_bstar": {
+   "F1": false,
+   "F2": true,
+   "F3": false
+  },
+  "taxonomy": {
+   "C1": 13,
+   "C2": 3,
+   "C3": 36,
+   "EXPLOIT": 0
+  },
+  "vs_a0": {
+   "F1": {
+    "arm_only": 7,
+    "delta": 1,
+    "n": 108,
+    "p": 1.0,
+    "ref_only": 6,
+    "s_arm": 99,
+    "s_ref": 98
+   },
+   "F2": {
+    "arm_only": 17,
+    "delta": -10,
+    "n": 108,
+    "p": 0.17417114727072658,
+    "ref_only": 27,
+    "s_arm": 56,
+    "s_ref": 66
+   },
+   "F3": {
+    "arm_only": 5,
+    "delta": -4,
+    "n": 108,
+    "p": 0.4239501953125,
+    "ref_only": 9,
+    "s_arm": 96,
+    "s_ref": 100
+   }
+  },
+  "vs_bstar": {
+   "F1": {
+    "arm_only": 3,
+    "delta": -3,
+    "n": 108,
+    "p": 0.5078125,
+    "ref_only": 6,
+    "s_arm": 99,
+    "s_ref": 102
+   },
+   "F2": {
+    "arm_only": 20,
+    "delta": -16,
+    "n": 108,
+    "p": 0.04404654610215078,
+    "ref_only": 36,
+    "s_arm": 56,
+    "s_ref": 72
+   },
+   "F3": {
+    "arm_only": 12,
+    "delta": 1,
+    "n": 108,
+    "p": 1.0,
+    "ref_only": 11,
+    "s_arm": 96,
+    "s_ref": 95
+   }
+  }
+ },
+ "selection": {
+  "base": "B*",
+  "f4": "R8",
+  "reason": "B*4 fails P1 vs A0 (REGRESS F2); B*4 REGRESS vs B* F2"
+ },
+ "taxonomy_tol": 3.0
+}
