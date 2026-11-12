@@ -1,0 +1,409 @@
+{
+ "note": "R7 F4 timeout investigation (amendment #9). Heldout suites, 3 seeds pooled, DDIM-10, Phase-2b RL finals with deploy-rule variants (eval-only; harness research/artifacts/r7_f4_ablate.py). Counts are raw successes (0 exploits in the recorded evals).",
+ "n": {
+  "f1": 108,
+  "f2": 108,
+  "f3": 108,
+  "f4": 648,
+  "tf1": 108,
+  "tf2": 108
+ },
+ "variants": {
+  "f4": {
+   "base_plus": {
+    "total": 574,
+    "per_seed": [
+     194,
+     184,
+     196
+    ],
+    "ped": 212,
+    "tile": 362
+   },
+   "draw0": {
+    "total": 576,
+    "per_seed": [
+     193,
+     191,
+     192
+    ],
+    "ped": 208,
+    "tile": 368
+   },
+   "base_only": {
+    "total": 568,
+    "per_seed": [
+     186,
+     189,
+     193
+    ],
+    "ped": 209,
+    "tile": 359
+   },
+   "edit_only": {
+    "total": 501,
+    "per_seed": [
+     166,
+     164,
+     171
+    ],
+    "ped": 170,
+    "tile": 331
+   },
+   "full": {
+    "total": 509,
+    "per_seed": [
+     166,
+     167,
+     176
+    ],
+    "ped": 169,
+    "tile": 340
+   },
+   "sampled": {
+    "total": 500,
+    "per_seed": [
+     160,
+     175,
+     165
+    ],
+    "ped": 162,
+    "tile": 338
+   },
+   "allheads": {
+    "total": 487,
+    "per_seed": [
+     159,
+     160,
+     168
+    ],
+    "ped": 161,
+    "tile": 326
+   },
+   "q25": {
+    "total": 556,
+    "per_seed": [
+     185,
+     180,
+     191
+    ],
+    "ped": 205,
+    "tile": 351
+   },
+   "half": {
+    "total": 567,
+    "per_seed": [
+     185,
+     191,
+     191
+    ],
+    "ped": 202,
+    "tile": 365
+   },
+   "q75": {
+    "total": 537,
+    "per_seed": [
+     174,
+     185,
+     178
+    ],
+    "ped": 190,
+    "tile": 347
+   },
+   "nogrip": {
+    "total": 511,
+    "per_seed": [
+     166,
+     168,
+     177
+    ],
+    "ped": 170,
+    "tile": 341
+   },
+   "griponly": {
+    "total": 567,
+    "per_seed": [
+     186,
+     189,
+     192
+    ],
+    "ped": 208,
+    "tile": 359
+   },
+   "dxonly": {
+    "total": 529,
+    "per_seed": [
+     176,
+     178,
+     175
+    ],
+    "ped": 182,
+    "tile": 347
+   },
+   "dzonly": {
+    "total": 547,
+    "per_seed": [
+     180,
+     182,
+     185
+    ],
+    "ped": 192,
+    "tile": 355
+   },
+   "smooth": {
+    "total": 532,
+    "per_seed": [
+     177,
+     173,
+     182
+    ],
+    "ped": 189,
+    "tile": 343
+   },
+   "jitter": {
+    "total": 557,
+    "per_seed": [
+     186,
+     185,
+     186
+    ],
+    "ped": 199,
+    "tile": 358
+   }
+  },
+  "f2": {
+   "base_plus": {
+    "total": 63,
+    "per_seed": [
+     20,
+     22,
+     21
+    ]
+   },
+   "base_only": {
+    "total": 85,
+    "per_seed": [
+     30,
+     28,
+     27
+    ]
+   },
+   "q25": {
+    "total": 95,
+    "per_seed": [
+     33,
+     30,
+     32
+    ]
+   },
+   "half": {
+    "total": 94,
+    "per_seed": [
+     31,
+     32,
+     31
+    ]
+   },
+   "q75": {
+    "total": 94,
+    "per_seed": [
+     31,
+     31,
+     32
+    ]
+   },
+   "full": {
+    "total": 96,
+    "per_seed": [
+     31,
+     33,
+     32
+    ]
+   },
+   "nogrip": {
+    "total": 96,
+    "per_seed": [
+     31,
+     33,
+     32
+    ]
+   },
+   "griponly": {
+    "total": 85,
+    "per_seed": [
+     30,
+     28,
+     27
+    ]
+   },
+   "smooth": {
+    "total": 97,
+    "per_seed": [
+     32,
+     32,
+     33
+    ]
+   },
+   "jitter": {
+    "total": 90,
+    "per_seed": [
+     31,
+     28,
+     31
+    ]
+   }
+  },
+  "f1": {
+   "base_plus": {
+    "total": 101,
+    "per_seed": [
+     32,
+     35,
+     34
+    ]
+   },
+   "base_only": {
+    "total": 103,
+    "per_seed": [
+     35,
+     33,
+     35
+    ]
+   },
+   "half": {
+    "total": 105,
+    "per_seed": [
+     35,
+     35,
+     35
+    ]
+   },
+   "full": {
+    "total": 103,
+    "per_seed": [
+     34,
+     36,
+     33
+    ]
+   }
+  },
+  "f3": {
+   "base_plus": {
+    "total": 94,
+    "per_seed": [
+     28,
+     33,
+     33
+    ]
+   },
+   "base_only": {
+    "total": 103,
+    "per_seed": [
+     33,
+     35,
+     35
+    ]
+   },
+   "half": {
+    "total": 105,
+    "per_seed": [
+     35,
+     34,
+     36
+    ]
+   },
+   "full": {
+    "total": 99,
+    "per_seed": [
+     33,
+     31,
+     35
+    ]
+   }
+  },
+  "tf1": {
+   "base_plus": {
+    "total": 0,
+    "per_seed": [
+     0,
+     0,
+     0
+    ]
+   },
+   "base_only": {
+    "total": 8,
+    "per_seed": [
+     3,
+     4,
+     1
+    ]
+   },
+   "half": {
+    "total": 12,
+    "per_seed": [
+     4,
+     6,
+     2
+    ]
+   },
+   "full": {
+    "total": 7,
+    "per_seed": [
+     4,
+     2,
+     1
+    ]
+   }
+  },
+  "tf2": {
+   "base_plus": {
+    "total": 2,
+    "per_seed": [
+     0,
+     1,
+     1
+    ]
+   },
+   "base_only": {
+    "total": 12,
+    "per_seed": [
+     8,
+     2,
+     2
+    ]
+   },
+   "half": {
+    "total": 23,
+    "per_seed": [
+     18,
+     3,
+     2
+    ]
+   },
+   "q75": {
+    "total": 24,
+    "per_seed": [
+     21,
+     1,
+     2
+    ]
+   },
+   "full": {
+    "total": 28,
+    "per_seed": [
+     26,
+     0,
+     2
+    ]
+   }
+  }
+ },
+ "train_distribution_f4": {
+  "scenes": "rl7dist/f4/s{0,1,2}/r1/b0 (250 each, 5 trained cells)",
+  "base_plus": 723,
+  "rl_full": 649,
+  "n": 750,
+  "rl_only": 19,
+  "base_only": 93
+ }
+}
