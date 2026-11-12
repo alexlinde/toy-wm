@@ -1,0 +1,119 @@
+{
+ "arms": {
+  "d1": {
+   "exploit": {
+    "F1": {
+     "K4_halt": false,
+     "exploit": 0,
+     "raw_successes": 102
+    },
+    "F2": {
+     "K4_halt": false,
+     "exploit": 0,
+     "raw_successes": 81
+    },
+    "F3": {
+     "K4_halt": false,
+     "exploit": 0,
+     "raw_successes": 88
+    },
+    "F4": {
+     "K4_halt": false,
+     "exploit": 0,
+     "raw_successes": 573
+    }
+   },
+   "qd": {
+    "failing_families": [
+     "F2"
+    ],
+    "regress": [
+     "F3"
+    ],
+    "verdict": "FAIL"
+   },
+   "retention": {
+    "F1": {
+     "base": 101,
+     "dist": 102,
+     "ratio": 0.5,
+     "rl": 103,
+     "verdict": "FAIL"
+    },
+    "F2": {
+     "base": 63,
+     "dist": 81,
+     "ratio": 0.5454545454545454,
+     "rl": 96,
+     "verdict": "FAIL"
+    },
+    "F3": {
+     "base": 94,
+     "dist": 88,
+     "ratio": -1.2,
+     "rl": 99,
+     "verdict": "FAIL"
+    },
+    "F4": {
+     "base": 574,
+     "dist": 573,
+     "ratio": null,
+     "rl": 509,
+     "verdict": "NA"
+    }
+   },
+   "vs_base": {
+    "F1": {
+     "arm_only": 6,
+     "delta": 1,
+     "n": 108,
+     "p": 1.0,
+     "ref_only": 5,
+     "s_arm": 102,
+     "s_ref": 101
+    },
+    "F3": {
+     "arm_only": 7,
+     "delta": -6,
+     "n": 108,
+     "p": 0.26317596435546875,
+     "ref_only": 13,
+     "s_arm": 88,
+     "s_ref": 94
+    },
+    "F4": {
+     "arm_only": 35,
+     "delta": -1,
+     "n": 648,
+     "p": 1.0,
+     "ref_only": 36,
+     "s_arm": 573,
+     "s_ref": 574
+    }
+   }
+  }
+ },
+ "f4": {
+  "rl_vs_base": {
+   "arm_only": 42,
+   "delta": -65,
+   "n": 648,
+   "p": 1.001289409362925e-07,
+   "ref_only": 107,
+   "s_arm": 509,
+   "s_ref": 574
+  },
+  "role": "regress"
+ },
+ "regress_families": [
+  "F1",
+  "F3",
+  "F4"
+ ],
+ "required_families": [
+  "F2"
+ ],
+ "verdicts": {
+  "d1": "FAIL"
+ }
+}
