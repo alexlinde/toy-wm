@@ -27,8 +27,10 @@ from toy_wm.world.scenes2 import (BANDS2, demo_scene2, scene2_from_dict,
                                   scene2_hash, scene2_to_dict)
 from toy_wm.world.scenes3 import (BANDS3, demo_scene3, scene3_from_dict,
                                   scene3_hash, scene3_to_dict)
-from toy_wm.world.scenes4 import (INSTRUCTIONS4, bind_instruction,
-                                  demo_scene4, scene4_from_dict, scene4_hash,
+from toy_wm.world.scenes4 import (INSTRUCTIONS4, RecoveryInfeasible,
+                                  bind_instruction,
+                                  demo_recovery4, demo_scene4,
+                                  scene4_from_dict, scene4_hash,
                                   scene4_to_dict)
 from toy_wm.world.scenes45 import (BANDS45, demo_scene45,
                                    scene45_from_dict, scene45_hash,
@@ -225,6 +227,26 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                 base = demo_scene4(namespace, i, CONSTANTS, suite_hashes)
                 scenes.append(bind_instruction(base, slot, goal,
                                                bool(marker)))
+        elif task == "commanded_rec":
+            # R7 amendment #12: F4 near-miss starts, same cell vocabulary.
+            # An index with no legal near-miss (RecoveryInfeasible, ~4%)
+            # is skipped; cells cycle over the scenes actually produced.
+            i = 0
+            while len(scenes) < episodes:
+                if i >= 4 * episodes + 50:
+                    raise RuntimeError("commanded_rec: too many infeasible "
+                                       f"indices in {namespace}")
+                cell = bands[len(scenes) % len(bands)]
+                slot, goal = int(cell[1]), cell[3:]
+                try:
+                    base = demo_recovery4(namespace, i, slot, goal,
+                                          CONSTANTS, suite_hashes)
+                except RecoveryInfeasible:
+                    i += 1
+                    continue
+                i += 1
+                scenes.append(bind_instruction(base, slot, goal,
+                                               bool(marker)))
         elif task in ("tf1", "tf2"):
             # R6 teacher-free families (R7 bootstrap/distil rollouts): the
             # single band "T"; same generator as the RL registry
@@ -294,7 +316,7 @@ def main():
                    help="required for ckpt: policies (e.g. cpu, cuda:0)")
     p.add_argument("--task", default="push",
                    choices=["push", "push2", "pick", "commanded",
-                            "recovery2", "tile1", "tile2", "tile1rec",
+                            "commanded_rec", "recovery2", "tile1", "tile2", "tile1rec",
                             "tile2rec", "tf1", "tf2"],
                    help="demos-mode scene generator (suite mode auto-detects)")
     p.add_argument("--marker", type=int, default=0, choices=[0, 1],
@@ -318,7 +340,8 @@ def main():
                 p.error(f"--{arg.replace('_', '-')} is required in mode=demos")
         bands = a.bands.split(",")
         valid = {"push": BANDS, "push2": BANDS2, "pick": BANDS3,
-                 "commanded": CELLS4, "recovery2": BANDS2,
+                 "commanded": CELLS4, "commanded_rec": CELLS4,
+                 "recovery2": BANDS2,
                  "tile1": BANDS45, "tile2": BANDS45,
                  "tile1rec": BANDS45, "tile2rec": BANDS45,
                  "tf1": (BAND6,), "tf2": (BAND6,)}[a.task]

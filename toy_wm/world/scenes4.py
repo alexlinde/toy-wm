@@ -3,11 +3,14 @@ ALL candidate goals visible, task specified only by a bound instruction
 (object slot x goal slot = 6 per scene). Contract draw order (web twin):
 shapes(2), tile_xa, tile_xb, ped_x, obj_x0, obj_x1, eff_x, eff_z, each
 with pinned rejection rules. Object slot IS color: 0 = red, 1 = green.
+R7 amendment #12 near-miss starts (recovery_scene4): base scene unchanged,
+then extra draws from rng_for(seed_path + "/recovery"): ped mode (always),
+then <=50 x (side, offset in REC4_OFFSET) for the TARGET object only.
 """
 
 import hashlib
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 from toy_wm.world.constants import PhysicsConstants
 from toy_wm.world.rng import grid_uniform, rng_for
@@ -213,6 +216,68 @@ def demo_scene4(namespace: str, index: int, c: PhysicsConstants,
     if namespace.startswith("suite"):
         raise ValueError("demo namespaces must not start with 'suite'")
     s = generate_scene4(f"{namespace}/{index}", c)
+    if scene4_hash(s) in suite_hashes:
+        raise RuntimeError(f"demo scene {s.seed_path} collides with a suite")
+    return s
+
+
+# ---- R7 amendment #12: near-miss recovery starts -------------------------
+REC4_OFFSET = (3.25, 8.0)   # near-miss offset from the goal centre, u (tol_success = 3.0)
+REC4_PED_MODES = ("on", "beside")
+
+
+class RecoveryInfeasible(RuntimeError):
+    """No legal near-miss position for this (scene, instruction): the
+    wall or the other object blocks all 50 draws (~4% of draws, mostly
+    ped "beside"). Collectors skip the index; nothing else is caught."""
+
+
+def recovery_scene4(seed_path: str, obj_slot: int, goal_slot: str,
+                    c: PhysicsConstants) -> Scene4Spec:
+    """Base scene (unchanged) with the target object left 3.25-8 u from
+    its goal. Draw order after the base: ped mode (always drawn; used only
+    for ped goals), then up to 50 x (side, offset)."""
+    if obj_slot not in (0, 1) or goal_slot not in GOALS4:
+        raise ValueError(f"bad instruction ({obj_slot}, {goal_slot})")
+    base = generate_scene4(seed_path, c)
+    rng = rng_for(seed_path + "/recovery")
+    mode = rng.choice(REC4_PED_MODES)
+    target, other = base.objects[obj_slot], base.objects[1 - obj_slot]
+    w = object_half_width(target.shape, c)
+    w_other = object_half_width(other.shape, c)
+    goal_x = {"tile_a": base.tile_xa, "tile_b": base.tile_xb,
+              "ped": base.ped_x}[goal_slot]
+    for _try in range(50):
+        side = rng.choice((1, -1))
+        offset = grid_uniform(rng, REC4_OFFSET[0], REC4_OFFSET[1] + 0.25)
+        if goal_slot != "ped" or mode == "on":
+            x = goal_x + side * offset
+        else:
+            open_side = 1 if base.ped_x < 32.0 else -1
+            x = base.ped_x + open_side * (
+                c.ped_half_w + w + (offset - REC4_OFFSET[0]) + 0.25)
+        if not (c.wall_x_lo + w + 1.0 <= x <= c.wall_x_hi - w - 1.0):
+            continue
+        if abs(x - other.x0) < w + w_other + 1.0:
+            continue
+        if (goal_slot != "ped" or mode == "beside") \
+                and abs(x - base.ped_x) < c.ped_half_w + w:
+            continue
+        objs = list(base.objects)
+        objs[obj_slot] = replace(target, x0=x)
+        return replace(base, objects=tuple(objs),
+                       scene_id=base.scene_id + "_rec")
+    raise RecoveryInfeasible(
+        f"recovery_scene4: no legal near-miss for {seed_path} "
+        f"({obj_slot}, {goal_slot})")
+
+
+def demo_recovery4(namespace: str, index: int, obj_slot: int,
+                   goal_slot: str, c: PhysicsConstants,
+                   suite_hashes: frozenset) -> Scene4Spec:
+    if namespace.startswith("suite"):
+        raise ValueError("demo namespaces must not start with 'suite'")
+    s = recovery_scene4(f"{namespace}/{index}", obj_slot, goal_slot, c)
     if scene4_hash(s) in suite_hashes:
         raise RuntimeError(f"demo scene {s.seed_path} collides with a suite")
     return s
