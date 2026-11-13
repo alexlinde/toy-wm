@@ -152,6 +152,28 @@ def aux_targets_instr(sc: dict) -> np.ndarray:
     return aux
 
 
+AUX_DIM_GROUND = 6
+_GOAL_X_KEY = ("tile_xa", "tile_xb", "ped_x")       # by goal id
+
+
+def aux_targets_ground(sc: dict) -> np.ndarray:
+    """Instruction-GROUNDED aux targets for instr == "filmg" models (the
+    FiLM trunk sees the instruction, so its cond vector can be asked where
+    the instruction points): 6-d = 2 pairs x (present, commanded object's
+    x0n, commanded destination's xn), in instruction order; an absent
+    pair is all-zero (present = mask)."""
+    ids = instr_ids(sc)
+    aux = np.zeros(AUX_DIM_GROUND, dtype=np.float32)
+    for k in range(INSTR_LEN // 2):
+        o, g = int(ids[2 * k]), int(ids[2 * k + 1])
+        if (o, g) == (NULL_INSTR[0], NULL_INSTR[1]):
+            continue
+        aux[3 * k] = 1.0
+        aux[3 * k + 1] = sc["objects"][o]["x0"] / 32.0 - 1.0
+        aux[3 * k + 2] = sc[_GOAL_X_KEY[g]] / 32.0 - 1.0
+    return aux
+
+
 @dataclass
 class ChunkDataset:
     frames: torch.Tensor     # [F, 64, 64, 3] uint8 (device)
@@ -165,6 +187,8 @@ class ChunkDataset:
     # the scene carries no slot/goal structure
     aux_instr: torch.Tensor  # [S, 12] float32 instruction-independent aux
     # targets (aux_targets_instr) for instr != "none" models
+    aux_ground: torch.Tensor  # [S, 6] float32 instruction-grounded aux
+    # targets (aux_targets_ground) for instr == "filmg" models
     instr: torch.Tensor      # [S, 4] int64 instruction ids (instr_ids)
     n_samples: int
 
@@ -177,6 +201,7 @@ class ChunkDataset:
             "valid": self.valid[idx],
             "aux": self.aux[idx],
             "aux_instr": self.aux_instr[idx],
+            "aux_ground": self.aux_ground[idx],
             "instr": self.instr[idx],
         }
 
@@ -252,15 +277,20 @@ def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
     def build(split_rows):
         frames_l, ft_l, ftm1_l, prop_l, ch_l, va_l, aux_l = \
             [], [], [], [], [], [], []
-        auxi_l, ins_l = [], []
+        auxi_l, auxg_l, ins_l = [], [], []
         offset = 0
         for r in split_rows:
             arrays, meta = read_episode(
                 os.path.join(r["_dir"], f"{r['episode_id']}.npz"))
             obs, ft, ftm1, prop, ch, va = _episode_samples(arrays, horizon)
-            aux = aux_targets(meta["scene"])  # fail loudly: scene required
+            # the marker-era target is undefined for two-pair scenes (no
+            # single commanded goal); such corpora only train instr models
+            aux = np.zeros(8, dtype=np.float32) if "pairs" in meta["scene"] \
+                else aux_targets(meta["scene"])  # fail loudly otherwise
             aux_l.append(np.tile(aux, (len(ft), 1)))
             auxi_l.append(np.tile(aux_targets_instr(meta["scene"]),
+                                  (len(ft), 1)))
+            auxg_l.append(np.tile(aux_targets_ground(meta["scene"]),
                                   (len(ft), 1)))
             ins_l.append(np.tile(instr_ids(meta["scene"]), (len(ft), 1)))
             frames_l.append(obs)
@@ -279,6 +309,7 @@ def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
             valid=torch.from_numpy(np.concatenate(va_l)).to(device),
             aux=torch.from_numpy(np.concatenate(aux_l)).to(device),
             aux_instr=torch.from_numpy(np.concatenate(auxi_l)).to(device),
+            aux_ground=torch.from_numpy(np.concatenate(auxg_l)).to(device),
             instr=torch.from_numpy(np.concatenate(ins_l)).to(device),
             n_samples=int(sum(len(x) for x in ft_l)),
         )

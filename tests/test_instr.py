@@ -334,3 +334,41 @@ def test_rl_base_refuses_instr_models():
     m = PolicyModel(config_for("dp", 16, "ssm", "late"))
     with pytest.raises(ValueError, match="not supported here yet"):
         model_from_state(config_to_dict(m.cfg), m.state_dict(), "cpu")
+
+
+def test_aux_targets_ground_single_and_double():
+    from toy_wm.train.dataset import aux_targets_ground
+    from toy_wm.world.constants import CONSTANTS
+    from toy_wm.world.scenes4 import (bind_instruction, bind_instructions2,
+                                      generate_scene4, scene4_to_dict)
+    base = generate_scene4("test/ground/0", CONSTANTS)
+    n = lambda x: x / 32.0 - 1.0
+    one = aux_targets_ground(scene4_to_dict(
+        bind_instruction(base, 1, "tile_a", False)))
+    assert one.tolist() == pytest.approx(
+        [1.0, n(base.objects[1].x0), n(base.tile_xa), 0.0, 0.0, 0.0])
+    two = aux_targets_ground(scene4_to_dict(
+        bind_instructions2(base, ((0, "ped"), (1, "tile_a")), False)))
+    assert two.tolist() == pytest.approx(
+        [1.0, n(base.objects[0].x0), n(base.ped_x),
+         1.0, n(base.objects[1].x0), n(base.tile_xa)])
+
+
+def test_filmg_loss_uses_grounded_targets():
+    from toy_wm.train.dataset import AUX_DIM_GROUND, AUX_DIM_INSTR
+    cfg = config_for("dp", 16, "ssm_aux", "filmg")
+    m = PolicyModel(cfg)
+    assert m.aux_head[-1].out_features == AUX_DIM_INSTR + AUX_DIM_GROUND
+    g = torch.Generator().manual_seed(0)
+    B = 4
+    batch = {"obs_t": torch.rand(B, 3, 64, 64), "obs_tm1": torch.rand(B, 3, 64, 64),
+             "proprio": torch.rand(B, 4), "chunks": torch.rand(B, 16, 3),
+             "valid": torch.ones(B, 16, dtype=torch.bool),
+             "aux_instr": torch.zeros(B, AUX_DIM_INSTR),
+             "aux_ground": torch.zeros(B, AUX_DIM_GROUND),
+             "instr": torch.tensor([[0, 0, 2, 3]] * B)}
+    a = m.loss(batch, torch.Generator().manual_seed(1))
+    batch["aux_ground"] = torch.tensor([[1.0, 0.9, -0.9, 0.0, 0.0, 0.0]] * B)
+    b = m.loss(batch, torch.Generator().manual_seed(1))
+    assert float(b) > float(a)          # the grounded term is live
+    b.backward()

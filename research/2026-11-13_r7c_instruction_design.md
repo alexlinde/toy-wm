@@ -155,3 +155,85 @@ Program ≈ $215 of $500 at the start of R7c.
   false start: about 5 idle minutes on three boxes. Launched at commit
   41b622d on 3 × A100 (us-east-1), one seed per box. Jobs:
   `artifacts/r7c_p0_jobs.py`.
+- **#2 (2026-11-13): Phase 0 read — K-i fires (neither arm VIABLE);
+  FiLM is close; Phase 0b pre-registered** (`artifacts/r7c_p0.json`,
+  read script `r7c_p0_read.py`). 9 trainings of 137k steps, 18 evals,
+  0 job failures; corpus twins bit-exact on all three boxes.
+  - **Heldout, pooled over 3 seeds, paired vs MARK (+arm-only /
+    −MARK-only, exact McNemar p):**
+
+    | arm | F4 trained /540 | recovery trained /516 | never-trained pairing /216 |
+    |---|---|---|---|
+    | MARK (marker, F4-only) | 529 | 495 | 52 |
+    | LATE | **438** (+2/−93, REGRESS) | **392** (+9/−112, REGRESS) | 74 (+59/−37, p = 0.03) |
+    | FILM | 520 (+6/−15, p = 0.08) | **476** (+14/−33, p = 0.008, REGRESS) | 92 (+63/−23, p = 2e-5) |
+
+  - **Q-i(a):** LATE fails on both suites. FILM passes on heldout F4
+    and fails on the recovery suite. **Neither is VIABLE → K-i: no
+    retrain is launched on either arm as it stands.**
+  - **Q-i(b):** both instruction arms do the never-trained pairing
+    better than the F4-only marker (FILM 92 vs 52). FILM vs LATE there:
+    92 vs 74, p = 0.13.
+  - **FILM vs LATE on trained pairings:** 520 vs 438 and 476 vs 392
+    (p < 1e-15 both). Early fusion is the lever R4 was missing.
+  - **Sanity, and a finding:** MARK (F4-only) vs R3 (joint F1–F4, same
+    marker): trained 529 vs 537 (p = 0.04) and 495 vs 495, but the
+    never-trained pairing **52 vs 143 of 216** (p = 2e-18). Per seed
+    MARK gets 15 / 13 / 24 of 72 where R3 gets 22 / 61 / 60. Training
+    alongside other task families is what made the marker compose; an
+    F4-only model, marker or tokens, composes poorly.
+  - **K-i probe — what the failures are (trained pairings; F4 +
+    recovery; classified from privileged state):**
+
+    | | MARK | LATE | FILM |
+    |---|---|---|---|
+    | failures | 32 | 226 | 60 |
+    | right object, wrong destination | 2 | 101 | 10 |
+    | both objects moved | 15 | 43 | 23 |
+    | nothing moved | 6 | 35 | 14 |
+    | right object, short or far | 5 | 30 | 12 |
+    | wrong object only | 4 | 17 | 1 |
+
+    LATE picks the right object and takes it to the wrong tile: the
+    trunk does not hand the head a usable "which tile is which"
+    (o0→tile_a and o0→tile_b carry 149 of its 226 failures; pedestal
+    cells 33). FILM removes that class almost entirely; what is left
+    looks like MARK's own failure mix at about twice the count, worst
+    on o0→tile_b (26 of 60).
+  - **Proposal taken forward as Phase 0b (pre-registered here, before
+    any of its models train). Two levers, crossed:**
+    - **Grounding (arm suffix G):** FiLM plus an aux target that asks
+      the cond vector where the instruction points — per pair, the
+      commanded object's x and the commanded destination's x. The
+      marker-era aux target contained exactly this (the commanded
+      goal's x); Phase 0's instruction arms had it removed because a
+      late-fusion trunk cannot know it. A FiLM trunk can.
+      (`--instr filmg`.)
+    - **Joint data (arm suffix J):** singles plus the two-instruction
+      task (F4x2, commit 4d33d10; teacher census 432/432 heldout, 0
+      exploits). The R3-vs-MARK gap above says task diversity matters
+      for composition; the doubles are the diversity this family has.
+      Corpus: 1,200 two-instruction demos over the 8 trained ordered
+      cells (150 each), namespace `demos/r7c/f4x2`.
+    - **Arms × 3 seeds:** FILMG (singles, 137k steps), FILM-J and
+      FILMG-J (singles + doubles, 285k steps = the same per-frame
+      exposure). FILM (singles) and MARK are Phase 0's.
+    - **Reads:** as Phase 0 on heldout F4 and the recovery suite, plus
+      the two-instruction heldout suite (432 per seed: 288 trained-cell
+      rows, 144 rows containing the never-trained pairing); FILMG
+      (singles) is also run on it zero-shot, report-only.
+    - **Bars:** VIABLE as Q-i(a) (no REGRESS vs MARK on trained cells
+      of heldout F4 and of the recovery suite). A joint arm is the
+      **retrained base** iff it is VIABLE and solves ≥ 85% of the
+      two-instruction trained-cell rows pooled (864). If both joint
+      arms qualify: the one with more never-trained-pairing successes
+      (singles 216 + doubles 432 pooled); no difference at p < 0.05 →
+      FILM-J (simpler). Never-trained-pairing results are reported for
+      every arm. If no joint arm qualifies, FILMG's result says
+      whether grounding alone closes the single-instruction gap, and
+      the next step comes back to the user.
+    - **Why this is not "launching the retrain blind":** the joint
+      arms are what Phase 1 sketched, run now as gated pilot arms on
+      idle boxes; nothing ships unless the bars above are met.
+  - **Budget:** Phase 0 ≈ 3 boxes × 1.7 h ≈ $10. Phase 0b: 3 boxes ×
+    ≈ 2 h ≈ $12. R7c ≈ $22 of $60 after 0b; program ≈ $237 of $500.

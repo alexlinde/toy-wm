@@ -98,7 +98,7 @@ def main():
                    choices=["ssm", "ssm_aux"],
                    help="R4.5 trunk variant (design §3)")
     p.add_argument("--instr", default="none",
-                   choices=["none", "late", "film"],
+                   choices=["none", "late", "film", "filmg"],
                    help="instruction tokens: none = marker-era model (no "
                         "instruction input); late = embeddings concatenated "
                         "to the head cond; film = late + FiLM of the trunk "

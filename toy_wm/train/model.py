@@ -22,7 +22,8 @@ from dataclasses import asdict, dataclass
 import torch
 import torch.nn as nn
 
-from toy_wm.train.dataset import (AUX_DIM_INSTR, INSTR_LEN, N_GOAL_IDS,
+from toy_wm.train.dataset import (AUX_DIM_GROUND, AUX_DIM_INSTR, INSTR_LEN,
+                                  N_GOAL_IDS,
                                   N_OBJ_IDS)
 from toy_wm.train.heads.dp import DPHead
 from toy_wm.train.trunk import Trunk
@@ -34,7 +35,8 @@ AUX_W = 0.1        # ssm_aux reconstruction weight (R4.5 §3, pinned)
 ARMS = ("dp",)
 TRUNKS = ("ssm", "ssm_aux")
 SAMPLERS = ("ddpm100", "ddim10")
-INSTR_MODES = ("none", "late", "film")
+INSTR_MODES = ("none", "late", "film", "filmg")
+FILM_MODES = ("film", "filmg")
 INSTR_EMB = 16                 # per-token embedding width
 INSTR_VEC = INSTR_LEN * INSTR_EMB   # 64-d instruction vector
 AUX_DIM = 8                    # instr == "none" aux target (aux_targets)
@@ -97,12 +99,15 @@ class PolicyModel(nn.Module):
         # same parameters, same creation order (seeded-init parity), same
         # state-dict keys. New modules are created only for instr modes.
         self.trunk = Trunk(num_kp=cfg.num_kp, cond_dim=cfg.cond_dim,
-                           film_dim=INSTR_VEC if cfg.instr == "film" else 0)
+                           film_dim=INSTR_VEC if cfg.instr in FILM_MODES else 0)
         # ssm_aux (R4.5 B10 candidate b): attribute-reconstruction head
         # on the cond vector, trained jointly (weight AUX_W), discarded
         # at deploy. instr none: per slot present, x0, goal_x, shape (8);
         # instr modes: aux_targets_instr layout (12, no goal_x).
+        # "filmg" adds the instruction-grounded targets (aux_targets_ground).
         aux_dim = AUX_DIM if cfg.instr == "none" else AUX_DIM_INSTR
+        if cfg.instr == "filmg":
+            aux_dim += AUX_DIM_GROUND
         self.aux_head = nn.Sequential(
             nn.Linear(cfg.cond_dim, 64), nn.ReLU(), nn.Linear(64, aux_dim)) \
             if cfg.trunk == "ssm_aux" else None
@@ -127,7 +132,7 @@ class PolicyModel(nn.Module):
                              "instruction ids (got None)")
         ivec = self.instr_enc(instr)
         feats = self.trunk(obs_t, obs_tm1, proprio,
-                           ivec if self.cfg.instr == "film" else None)
+                           ivec if self.cfg.instr in FILM_MODES else None)
         return {**feats,
                 "head_cond": torch.cat([feats["cond"], ivec], dim=-1)}
 
@@ -140,8 +145,16 @@ class PolicyModel(nn.Module):
         main = self.head.loss(feats["head_cond"], batch["chunks"],
                               batch["valid"], gen)
         if self.aux_head is not None and self.cfg.instr != "none":
+            pred = self.aux_head(feats["cond"])
             main = main + AUX_W * self._aux_loss_instr(
-                self.aux_head(feats["cond"]), batch["aux_instr"])
+                pred[:, :AUX_DIM_INSTR], batch["aux_instr"])
+            if self.cfg.instr == "filmg":
+                tg = batch["aux_ground"]             # [B, 6]
+                pg = pred[:, AUX_DIM_INSTR:]
+                pm = tg[:, 0::3]                     # [B, 2] pair present
+                l1g = ((pg[:, 1::3] - tg[:, 1::3]).abs()
+                       + (pg[:, 2::3] - tg[:, 2::3]).abs()) * pm
+                main = main + AUX_W * l1g.sum() / pm.sum().clamp(min=1.0)
         elif self.aux_head is not None and "aux" in batch:
             tgt = batch["aux"]                       # [B, 8]
             pred = self.aux_head(feats["cond"])
