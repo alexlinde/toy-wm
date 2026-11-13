@@ -1,0 +1,148 @@
+# R7b — from-scratch retrain with recovery starts (design + pre-registration)
+
+2026-11-13. User gate: "let's do the from-scratch retrain" (after R7
+amendments #9–#14). This rung rebuilds the R7 stack from scratch with
+the two things R7's reads added, in gated phases as R7 did:
+
+1. **Recovery starts in the demonstration corpus** (R7 #12–#14: LEVER).
+2. **A reduced edit strength at deploy** (R7 #9: exploratory, confirmed
+   here on new checkpoints or dropped).
+
+Parent record: `2026-11-10_r7_design.md` (amendments #1–#14). Nothing
+here changes physics, suites, or the R7 reads.
+
+## 1. What R7 established (inputs to this design)
+
+| policy (heldout, 3 seeds pooled) | F1 /108 | F2 /108 | F3 /108 | F4 /648 | TF1 | TF2 | critic at deploy |
+|---|---|---|---|---|---|---|---|
+| B\*4b (from scratch, 156k) | 104 | 72 | 96 | 597 | — | — | no |
+| base⁺ (B\*4b + TF bootstrap) | 101 | 63 | 94 | 574 | 0 | 2 | no |
+| RL full (β 0.1) | 103 | 96 | 99 | 509 | 7 | 28 | yes |
+| RL, edit scale 0.5 (exploratory) | 105 | 94 | 105 | 567 | 12 | 23 | yes |
+| D¹ (distilled from RL full) | 102 | 81 | 88 | 573 | 12 | 16 | no |
+| REC (base⁺ + 300 F4 recovery demos, BC) | 103 | 87 | 105 | 598 | — | — | no |
+
+- B\*4b row: `artifacts/r7_p1b.json` (R7 #5).
+- **The R7 2a bootstrap step cost the base** (R7 #15, found while
+  writing this design): base⁺ vs B\*4b on heldout is F2 63 vs 72
+  (REGRESS by the 5% rule) and F4 574 vs 597 (p = 0.002, REGRESS). The
+  2a gate read 72 dev scenes and passed. Every R7 "vs base⁺" comparison
+  is therefore against a degraded reference.
+  - CTL (base⁺ + 20k BC steps, no new data) is back at B\*4b's level
+    (104 / 74 / 100 / 589): its "trend up" in #14 was repair, not
+    under-training.
+  - REC vs B\*4b: F2 87 vs 72 (p = 0.014), F3 105 vs 96 (p = 0.004),
+    F1 103 vs 104, **F4 598 vs 597 (flat)**. Against the from-scratch
+    reference the recovery demos lift F2 and F3 and the near-miss
+    starts, not F4's ordinary heldout score.
+- Base selection below is against B\*4b, the from-scratch reference.
+
+## 2. The remaining failures (census of REC, the best critic-free policy)
+
+Recorded evals only (`runs/r7/rec`), 3 seeds.
+
+- **F4 heldout, 50 failures of 648.**
+  - **35 are the held-out combination** (o1_tile_b: 73/108; trained
+    cells 525/540 = 0.97). In 17 of the 35 the WRONG object is moved;
+    16 reach the true goal at some point and do not stay. This is
+    instruction-binding generalisation, not recovery, and no lever in
+    this rung addresses it. It stays held out here (every R4–R7 read
+    depends on it); whether the team demo trains on all six cells is a
+    separate choice.
+  - Trained cells: 12 uncorrected near-misses (3–6 u), 3 other.
+- **F2 heldout, 21 failures of 108:** C3 (endgame) 14, C1 4, C2 3.
+  RL full leaves C3 at 7. F2 got no recovery demos in #13/#14; R3's
+  `recovery2` generator (one object done, the other 3–8 u short) makes
+  exactly the C3 state.
+- **Near-miss starts, 492 unrecovered of 1,800:**
+  - **Never touches the object: 239** (ped-on 111, ped-beside 24, tile
+    104). The policy treats the scene as finished.
+    - Tile: a boundary effect. Never-touched share by start offset:
+      3–4 u 0.27, 4–5 u 0.10, 5–6 u 0.02, > 6 u 0.00.
+    - Pedestal-on: no such gradient (0.21–0.51, worst at 7–8.5 u); the
+      corpus has only 59 pedestal-on demos.
+  - Tries and leaves it 3–6 u off again: 82 (70 tile). Tries and leaves
+    it far: 84.
+  - Still working at t_max: 81. Successes from pedestal starts have p90
+    T = 113 of 150.
+- **RL-side facts carried from R7 #9/#11:** the edit actor's steady
+  motion bias costs F4 at full strength; the critic values a stalled
+  near-miss at ~0.60 (t_max is bootstrapped, never a zero target); TF
+  acquisition took off on one seed of three and the TF foothold
+  successes were never in the replay buffer.
+
+**What this rung does about each:**
+
+| remaining failure | in this rung | how |
+|---|---|---|
+| near-miss never noticed / not corrected (F4) | yes | F4 recovery corpus in the base (Phase 1) |
+| F2 endgame (C3) | yes, as a selected arm | F2 recovery corpus (R2 vs R1) |
+| edit damage on F4 | yes | deploy edit scale 0.5 as the primary rule (Phase 2) |
+| distil loses half the F2 gain | yes | distil from the scale-0.5 policy over a recovery-capable base (Phase 3) |
+| held-out combination | no | recorded; a binding question for R8 |
+| critic blind to stalls; TF demos in buffer | Phase-2 candidates | decided by amendment at the Phase-1 read |
+| pedestal-on coverage, boundary oversampling | not yet | reported per-mode; a corpus-mix follow-up if G2 is short |
+
+## 3. Phase 1 — bases from scratch (pre-registered here)
+
+- **Corpora** (all teacher, action noise 0, marker F4):
+  - F1 `r3_corpus_push` 200, F2 `r3_corpus_push2` 200, F3
+    `r3_corpus_pick` 200, F4 `r4_corpus_marker_xl` 1,500 (the B\*4b set).
+  - **F4 recovery** `r7_corpus_f4rec`: 300 demos, 5 trained cells
+    (R7 #13; 12,856 frames).
+  - **F2 recovery** `r7_corpus_f2rec`: 102 `teacher:push2_color` demos
+    from `recovery2` starts, bands A/B/C × 34, namespace
+    `r7rec/corpus_f2`, 102/102 successes, 4,070 frames, zero overlap
+    with any suite. Eyes on `runs/r7/eyes/rec_f2_corpus`: genuine.
+- **Arms, 3 seeds each, the B\*4b recipe** (dp, ssm_aux, lr 1e-4, batch
+  64, warmup 500, horizon 16), recovery corpora as `--train-only-demos`
+  (no val carve-out), steps scaled by frames so per-family exposure
+  matches B\*4b (124,404 frames at 156k steps):
+  - **R1** = B\*4b corpora + F4 recovery. 137,260 frames → **172,000 steps**.
+  - **R2** = R1 + F2 recovery. 141,330 frames → **177,000 steps**.
+- **Reads** (DDIM-10, final checkpoint, exploit-excluded, paired exact
+  McNemar pooled over seeds; reference = B\*4b's recorded evals):
+  - Heldout F1, F2, F3, F4 (the Q-g suites).
+  - **`suite_f4_recovery_marker_v1`** (new committed census: 36 scenes
+    × 6 instructions of `recovery_scene4` starts, infeasible pairs
+    skipped). B\*4b is evaluated on it too (eval-only) as the reference.
+- **Rules:**
+  - **G1 (no cost):** no REGRESS (R6 rule) vs B\*4b on F1–F4 heldout.
+  - **G2 (the lever, from scratch):** recovery suite > B\*4b with
+    p < 0.05, and pedestal-on rows ≥ 0.50 pooled.
+  - **Selection:** R2 iff R2 > R1 on F2 heldout with p < 0.05 and no
+    REGRESS of R2 vs R1 on F1, F3, F4 and the recovery suite; otherwise
+    R1 (the simpler corpus). The selected arm must pass G1.
+  - G1 fails for the selected arm → stop and report. G2 failing does not
+    stop the rung; it is reported (the from-scratch lever is then
+    weaker than the fine-tune in #14).
+  - Reported, not gating: F2 taxonomy; per-mode recovery; the held-out
+    cell; the #11 near-miss census on F4 heldout episodes.
+
+## 4. Phases 2–3 (sketch; each pre-registered by amendment at the gate before it)
+
+- **2a** TF footholds WITHOUT changing the base: R7's bootstrap BC
+  bought no measurable TF rate (dev TF p0 stayed ~1%, R7 #7) and cost
+  F2/F4 (R7 #15). Default for this rung: collect the foothold successes
+  as R7 2a did and put them in the RL demo buffer only. A BC'd base⁺ is
+  used only if an amendment argues for it, and then it is gated on the
+  heldout suites, not on 72 dev scenes.
+- **2b** joint RL, R7 2b settings unless amended at the Phase-1 read
+  (candidates: recovery corpora and TF footholds in the demo buffer;
+  t_max as a zero target). **Deploy read at edit scale 0.5 is primary;
+  scale 1.0 and select-only are reported.** This is the pre-registered
+  confirmation R7 #9 asked for.
+- **3** distil from the scale-0.5 policy; Q-d as R7.
+- Demo candidate: the best critic-free policy that passes Q-d; else the
+  RL policy at scale 0.5.
+
+## 5. Budget
+
+Lambda 1×A100 @ $1.99/h. Phase 1 ≈ 2.5 box-h (6 trainings concurrent +
+evals) ≈ $5. Phases 2–3 ≈ 8–10 box-h ≈ $16–20. **R7b line: $30**, with
+a check at each gate. Program ≈ $195 of $500 before this rung. Boxes
+idle > 1 h are torn down; chains run box-side.
+
+## Amendment log
+
+(none yet)
