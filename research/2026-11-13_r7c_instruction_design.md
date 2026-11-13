@@ -320,3 +320,75 @@ Program ≈ $215 of $500 at the start of R7c.
     the recovery suite and so needs the user's go. (B) one more pilot
     before declaring a base (e.g. FILMG-J with the recovery corpora
     up-weighted or enlarged with cluttered near-miss starts).
+- **#4 (2026-11-13, PRE-REGISTERED before any perturbed corpus
+  exists): the user takes option A; Phase 2 — perturbation and
+  takeover demonstrations on the FILMG-J base.**
+  - **Decision (user, 2026-11-13):** "let's proceed with A". The
+    grounded two-instruction model (FILMG-J, Phase 0b, 3 seeds) is the
+    base as it stands; the VIABLE bar on the recovery suite is set
+    aside by the user, and closing that gap is this phase's explicit
+    target. Phase 1 as sketched in §4 is therefore not run separately:
+    FILMG-J is that recipe.
+  - **Local checks before this registration (CPU, at 8f7b6c7):**
+    two-instruction teacher under shake + bursts 155/160; takeover
+    from near-miss starts with FILMG-J seed 0 as driver, t* ~ U[10,
+    60]: 24 episodes kept, teacher finishes 24/24, 13 driver-solved
+    scenes skipped; a 40-step fine-tune from the base checkpoint runs
+    end to end. Strengths below are R7b amendment #4's, frozen.
+  - **Perturbed corpora (teacher, marker-free, per box):**
+    - SHK: singles, five trained cells, 300 episodes, shake 3 × 16
+      u/s, window 60.
+    - BST: same, bursts 2 × 4 steps, motion 0.8, grip-flip 0.3,
+      window 60.
+    - TKO_s: same cells, 300 episodes; driver = base seed s under SHK
+      + BST for t* ~ U[20, 100] steps, teacher finishes.
+    - **RTK_s (new, aimed at the recovery gap):** near-miss starts
+      (`commanded_rec`), five trained cells, 300 episodes; driver =
+      base seed s, unperturbed, t* ~ U[10, 60], teacher finishes. This
+      puts demonstrations at the states the policy itself reaches
+      from a near miss, including the wedge between two adjacent
+      objects amendment #3 saw.
+    - X2P: two-instruction task, 8 trained ordered cells, 4 × 300
+      episodes, shake + bursts.
+    - Namespaces `r7cpert/*`, disjoint from every suite and from the
+      base's corpora.
+  - **Arms (3 seeds, one box per seed; fine-tune from base seed s,
+    20k steps, lr 5e-5 cosine, `--instr filmg`):** PERT = the base's
+    corpora (singles 1,500, doubles 1,200, near-miss 300 + 280) +
+    SHK + BST + TKO_s + RTK_s + X2P. CTL = the base's corpora alone.
+  - **Reads (DDIM-10, exploit-excluded, paired on identical scenes
+    and identical perturbation schedules; base, CTL and PERT all run
+    on the same box):** unperturbed heldout F4, recovery suite and
+    two-instruction suite; heldout F4 under `shk`, `bst`, `both` and
+    report-only `strong` (shake 5 × 20, bursts 3 × 6 at 1.0, grip-flip
+    0.5, window 80); the two-instruction suite under `both`
+    (report-only).
+  - **Bars:**
+    - **P-i robustness (trained cells of F4 `both`, 540 pooled):**
+      LEVER iff PERT beats CTL at p < 0.05 and PERT_both − CTL_both ≥
+      0.5 × (CTL_unperturbed − CTL_both). PARTIAL iff p < 0.05 but
+      less than half. NULL otherwise.
+    - **P-ii the near-miss gap (recovery suite, trained cells, 516
+      pooled, unperturbed):** CLOSED iff PERT shows no REGRESS against
+      MARK's Phase 0 census (495) by the standing rule (unfavourable
+      p < 0.05 or Δ < −5% of N). PERT vs CTL and vs base are reported
+      paired.
+    - **P-iii no cost:** no REGRESS of PERT vs CTL on unperturbed
+      heldout F4 trained cells (540) or on two-instruction trained
+      rows (864), and PERT's two-instruction trained rows stay ≥ 85%.
+    - Reported, no bar: the never-trained pairing (singles and
+      doubles); `strong`; per-kind censuses; the two-instruction
+      `both` census; failure classes; base re-evaluated on the new
+      boxes against its Phase 0b census.
+  - **Consequence:** P-iii met and P-ii CLOSED → PERT's recipe is the
+    demo base recipe; next are the viewer update and the R8 design.
+    P-iii met, P-ii not closed, P-i LEVER or PARTIAL → PERT replaces
+    FILMG-J as the base and the remaining gap goes back to the user.
+    P-iii not met → PERT is not adopted and FILMG-J stands. A
+    from-scratch retrain with the perturbed corpora in the recipe
+    remains the user's decision.
+  - **Launch:** 3 × A100, code pinned at 8f7b6c7 (the job generator
+    `artifacts/r7c_p2_jobs.py` is shipped beside it; the clean-up
+    commits after 8f7b6c7 are not on the boxes). Projected ≈ 1.2 h ×
+    3 boxes ≈ $7–10 (the user's go covered ≈ $10). R7c ≈ $35 of $60
+    after it; program ≈ $250 of $500.
