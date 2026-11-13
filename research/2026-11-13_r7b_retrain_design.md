@@ -372,3 +372,60 @@ idle > 1 h are torn down; chains run box-side.
     box-h ≈ $19. R7b ≈ $19 of its $35 line; program ≈ $215 of $500.
     Both boxes terminated; all outputs pulled with matching file
     counts.
+- **#4 (2026-11-13, PRE-REGISTERED before any perturbed corpus is
+  trained on; launch awaits the user's go): mid-episode recovery
+  demonstrations — shake, action bursts, takeover.**
+  - **Correction to #3's stall diagnostic:** 73 of R3's 97 F4 +
+    recovery-suite failures are on the never-trained pairing
+    (o1 → tile_b: F4 40/108, recovery 33/108 failed); on trained
+    pairings R3 fails 3/540 and 21/516. The hover in R3's own failures
+    is therefore mostly an untrained instruction, not a missing
+    recovery. The RL-added failures are on trained pairings (edit 0.5:
+    17/540 and 37/516), so that part of #3 stands. The unperturbed
+    suites leave this lever almost no headroom; the perturbed censuses
+    below do.
+  - **Collector (commit 9c5b1d6):** `--shake-*` (velocity impulses on
+    free bodies, physics resolves; user's suggestion), `--perturb-*`
+    (bursts on the executed action incl. grip flips, clean labels),
+    `--takeover-*` (a driver acts t* ~ U[lo, hi] steps, the teacher
+    finishes; only the teacher's segment is saved).
+  - **Local checks before this registration (CPU; F4 marker):**
+    teacher auto4_v2 240/240 unperturbed, 239 shake, 236 bursts, 235
+    both. R3 seed 2, heldout F4 trained cells (of 180): 179
+    unperturbed, 157 shake, 136 bursts, 132 both. Takeover with R3
+    seed 2 as driver: teacher finishes 28/30. Perturbation strengths
+    were first guesses and are frozen here as the census definition.
+  - **Corpora (teacher auto4_v2, F4 marker, the five trained cells,
+    300 episodes each):** SHK (shake 3 × 16 u/s, window 60), BST
+    (bursts 2 × 4 steps, motion 0.8, grip-flip 0.3, window 60), TKO_s
+    (driver = R3 seed s under SHK + BST, t* ~ U[20, 100]). Namespaces
+    `r7bpert/*`, disjoint from every suite.
+  - **Arms (3 seeds each, fine-tune from R3 seed s, 20k steps, lr
+    5e-5 cosine, as #13):** PERT = R3's corpus + SHK + BST + TKO_s;
+    CTL = R3's corpus alone.
+  - **Reads (DDIM-10, exploit-excluded, paired on identical scenes
+    and identical perturbation schedules):**
+    - Perturbed censuses on heldout F4 (648): `shk`, `bst`, `both`,
+      and report-only `strong` (shake 5 × 20, bursts 3 × 6 at 1.0,
+      grip-flip 0.5, window 80 — outside the training strengths).
+      Report-only: `both` on heldout F1, F2, F3 (no perturbed demos
+      exist for those families). R3 itself on all of these.
+    - Unperturbed heldout F1–F4 and the recovery suite.
+  - **Bars:**
+    - **Primary (trained cells of the `both` census, 540 pooled):**
+      LEVER iff PERT beats CTL at p < 0.05 and recovers at least half
+      of CTL's perturbation loss, i.e. PERT_both − CTL_both ≥ 0.5 ×
+      (CTL_unperturbed − CTL_both) on the same cells. PARTIAL iff
+      p < 0.05 but less than half. NULL otherwise.
+    - **No cost:** no REGRESS of PERT vs CTL on unperturbed F1, F2,
+      F3, F4 and the recovery suite.
+    - Reported, no bar: the never-trained pairing; `strong`;
+      per-kind censuses; F1–F3 transfer; closed-on-nothing stall
+      counts.
+  - **Consequence:** LEVER with no cost → perturbed corpora join the
+    demo recipe and the R8 corpus design (a from-scratch retrain with
+    them is the user's decision). NULL → recorded; the stall is then
+    not a coverage problem at these strengths.
+  - **Budget:** one A100, 5 collections + 6 fine-tunes + 93 evals,
+    projected 1.5–2 box-h ≈ $3–4 (R7b ≈ $19 of $35 so far). Jobs:
+    `artifacts/r7b_pert_jobs.py`.
