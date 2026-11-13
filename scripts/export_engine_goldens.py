@@ -10,8 +10,8 @@ import json
 import numpy as np
 
 from toy_wm.teachers.pick_place import PickPlaceTeacher
-from toy_wm.teachers.push import PushTeacher
-from toy_wm.teachers.push2 import Push2Teacher
+from toy_wm.teachers.push import STOP_FRAC_V1, PushTeacher
+from toy_wm.teachers.push2 import REOPEN_FRAC_V1, Push2Teacher
 from toy_wm.world.constants import CONSTANTS
 from toy_wm.world.scenes import generate_scene, object_half_width, rest_z
 from toy_wm.world.scenes2 import generate_scene2
@@ -61,9 +61,10 @@ def main():
     c = CONSTANTS
     rows = {}
     s1 = generate_scene("golden/push/B/0", "B", c)
-    rows["push"] = run_scenario(s1, PushTeacher(c), c, 100)
+    rows["push"] = run_scenario(s1, PushTeacher(c, STOP_FRAC_V1), c, 100)
     s2 = generate_scene2("golden/push2/B/0", "B", c)
-    rows["push2"] = run_scenario(s2, Push2Teacher(c, "color", s2.seed_path),
+    rows["push2"] = run_scenario(s2, Push2Teacher(c, "color", s2.seed_path,
+                                           STOP_FRAC_V1, REOPEN_FRAC_V1),
                                  c, 160)
     s3 = generate_scene3("golden/pick/B/0", "B", c)
     rows["pick"] = run_scenario(s3, PickPlaceTeacher(c, c.ground_z + c.ped_height), c, 120)

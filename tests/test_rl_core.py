@@ -18,7 +18,7 @@ from toy_wm.rl.nets import (Agent, candidates, exec_window, exec_window_st,
 from toy_wm.rl.replay import (Replay, demo_windows, memory_composition,
                               memory_last_n_per_family)
 from toy_wm.rl.trainer import Timers, parse_mix, pick_family
-from toy_wm.teachers.push import PushTeacher
+from toy_wm.teachers.push import STOP_FRAC_V1, PushTeacher
 from toy_wm.world import families
 from toy_wm.world.constants import CONSTANTS as C
 
@@ -137,7 +137,7 @@ def test_grip_scored_binarized_consistently():
 
 def _teacher_episode(family: str, idx: int):
     scene = families.rl_scene(family, "test/rl_env", idx, C)
-    res = rollout(scene, PushTeacher(C), C, 0.0, scene.seed_path, False)
+    res = rollout(scene, PushTeacher(C, STOP_FRAC_V1), C, 0.0, scene.seed_path, False)
     return scene, res
 
 

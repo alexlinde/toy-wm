@@ -54,8 +54,8 @@ from toy_wm.rl.nets import WIN, candidates, exec_window, head_pair_from_path
 from toy_wm.rl.policy import eval_tag
 from toy_wm.rl.trainer import CKPT_KIND, build_agent
 from toy_wm.teachers.pick_place import PickPlaceTeacher
-from toy_wm.teachers.push import PushTeacher
-from toy_wm.teachers.push2 import Push2Teacher
+from toy_wm.teachers.push import STOP_FRAC_V1, PushTeacher
+from toy_wm.teachers.push2 import REOPEN_FRAC_V1, Push2Teacher
 from toy_wm.train.model import PolicyModel, config_from_dict
 from toy_wm.util import git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH
@@ -115,9 +115,10 @@ def sample_policy_inputs():
     """Two mid-rollout (obs_t, obs_tm1, proprio) rows per F1-F3 family."""
     out = []
     fams = [
-        ("push", BANDS, generate_scene, lambda s: PushTeacher(CONSTANTS)),
+        ("push", BANDS, generate_scene, lambda s: PushTeacher(CONSTANTS, STOP_FRAC_V1)),
         ("push_push", BANDS2, generate_scene2,
-         lambda s: Push2Teacher(CONSTANTS, "color", s.seed_path)),
+         lambda s: Push2Teacher(CONSTANTS, "color", s.seed_path,
+                                  STOP_FRAC_V1, REOPEN_FRAC_V1)),
         ("pick_place", BANDS3, generate_scene3,
          lambda s: PickPlaceTeacher(CONSTANTS, CONSTANTS.ground_z + CONSTANTS.ped_height)),
     ]

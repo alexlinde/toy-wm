@@ -26,7 +26,7 @@ import numpy as np
 
 from toy_wm.teachers.base import PHASE_RETREAT, Policy
 from toy_wm.teachers.pick_place import PickPlaceTeacher
-from toy_wm.teachers.push import PushTeacher
+from toy_wm.teachers.push import STOP_FRAC_V1, PushTeacher
 from toy_wm.world.constants import PhysicsConstants
 from toy_wm.world.world import ObservableState
 
@@ -39,7 +39,7 @@ class TileTeacher(Policy):
 
     def __init__(self, c: PhysicsConstants):
         self.c = c
-        self.push = PushTeacher(c)
+        self.push = PushTeacher(c, STOP_FRAC_V1)
         self.pick = PickPlaceTeacher(c, c.ground_z)
 
     def _sub_state(self, s: ObservableState, gi: int) -> ObservableState:

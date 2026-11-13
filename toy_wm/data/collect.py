@@ -17,8 +17,9 @@ import sys
 from toy_wm.data.rollout import rollout
 from toy_wm.data.schema import SCHEMA_VERSION, write_episode
 from toy_wm.eval.truth import aggregate, scene_row
-from toy_wm.teachers.push import PushTeacher
-from toy_wm.teachers.push2 import Push2Teacher
+from toy_wm.teachers.push import STOP_FRAC_V1, STOP_FRAC_V2, PushTeacher
+from toy_wm.teachers.push2 import (REOPEN_FRAC_V1, REOPEN_FRAC_V2,
+                                   Push2Teacher)
 from toy_wm.util import dep_versions, git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION
 from toy_wm.world.scenes import (BANDS, demo_scene, load_suite, scene_from_dict,
@@ -97,13 +98,43 @@ def task_family_of(scene) -> str:
     return "push_to_goal"
 
 
+def _auto4_policy(stop_frac: float):
+    # F4 (world v3): per-scene dispatch by the bound instruction —
+    # ped goal -> place; tile goal -> push, EXCEPT when the other
+    # object blocks the push corridor (train delivery is unreliable
+    # near tolerance: solver spring-back), where the demonstrator
+    # CARRIES to the tile. Method is a pure function of initial
+    # geometry — no demonstrator ambiguity is introduced.
+    from toy_wm.teachers.pick_place import PickPlaceTeacher
+    scene = _POLICY_SCENE.get("scene")
+    if scene is None or not hasattr(scene, "goal_kind"):
+        raise ValueError("teacher:auto4[_v2] requires a bound F4 scene")
+    if scene.goal_kind == "ped":
+        return PickPlaceTeacher(CONSTANTS,
+                                CONSTANTS.ground_z + CONSTANTS.ped_height)
+    tgt = scene.objects[scene.target_idx]
+    lo = min(tgt.x0, scene.goal_x) - 2.0
+    hi = max(tgt.x0, scene.goal_x) + 2.0
+    blocked = any(lo <= o.x0 <= hi for i, o in enumerate(scene.objects)
+                  if i != scene.target_idx)
+    return PickPlaceTeacher(CONSTANTS, CONSTANTS.ground_z) if blocked \
+        else PushTeacher(CONSTANTS, stop_frac)
+
+
 def make_policy(name: str, seed_path: str, device: str):
     if name == "teacher:push_v1":
-        return PushTeacher(CONSTANTS)
+        return PushTeacher(CONSTANTS, STOP_FRAC_V1)
+    if name == "teacher:push_v2":
+        return PushTeacher(CONSTANTS, STOP_FRAC_V2)
     if name == "teacher:push2_color":
-        return Push2Teacher(CONSTANTS, "color", seed_path)
+        return Push2Teacher(CONSTANTS, "color", seed_path,
+                            STOP_FRAC_V1, REOPEN_FRAC_V1)
+    if name == "teacher:push2_color_v2":
+        return Push2Teacher(CONSTANTS, "color", seed_path,
+                            STOP_FRAC_V2, REOPEN_FRAC_V2)
     if name == "teacher:push2_seed":
-        return Push2Teacher(CONSTANTS, "seed", seed_path)
+        return Push2Teacher(CONSTANTS, "seed", seed_path,
+                            STOP_FRAC_V1, REOPEN_FRAC_V1)
     if name == "teacher:pick_place":
         from toy_wm.teachers.pick_place import PickPlaceTeacher
         return PickPlaceTeacher(CONSTANTS,
@@ -112,26 +143,9 @@ def make_policy(name: str, seed_path: str, device: str):
         from toy_wm.teachers.tile import TileTeacher
         return TileTeacher(CONSTANTS)
     if name == "teacher:auto4":
-        # F4 (world v3): per-scene dispatch by the bound instruction —
-        # ped goal -> place; tile goal -> push, EXCEPT when the other
-        # object blocks the push corridor (train delivery is unreliable
-        # near tolerance: solver spring-back), where the demonstrator
-        # CARRIES to the tile. Method is a pure function of initial
-        # geometry — no demonstrator ambiguity is introduced.
-        from toy_wm.teachers.pick_place import PickPlaceTeacher
-        scene = _POLICY_SCENE.get("scene")
-        if scene is None or not hasattr(scene, "goal_kind"):
-            raise ValueError("teacher:auto4 requires a bound F4 scene")
-        if scene.goal_kind == "ped":
-            return PickPlaceTeacher(CONSTANTS,
-                                    CONSTANTS.ground_z + CONSTANTS.ped_height)
-        tgt = scene.objects[scene.target_idx]
-        lo = min(tgt.x0, scene.goal_x) - 2.0
-        hi = max(tgt.x0, scene.goal_x) + 2.0
-        blocked = any(lo <= o.x0 <= hi for i, o in enumerate(scene.objects)
-                      if i != scene.target_idx)
-        return PickPlaceTeacher(CONSTANTS, CONSTANTS.ground_z) if blocked \
-            else PushTeacher(CONSTANTS)
+        return _auto4_policy(STOP_FRAC_V1)
+    if name == "teacher:auto4_v2":
+        return _auto4_policy(STOP_FRAC_V2)
     if name.startswith("ckpt:"):
         if not device:
             raise ValueError("ckpt policies require an explicit --device")
