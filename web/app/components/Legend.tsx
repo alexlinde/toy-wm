@@ -1,6 +1,7 @@
 import {
   COLOR_BG, COLOR_EFFECTOR, COLOR_EFFECTOR_GRIP, COLOR_GROUND, OBJECT_COLORS,
 } from "../../lib/raster";
+import { TILE_COLOR_A, TILE_COLOR_B } from "../../lib/scenes";
 import { LEGEND, taskCopy } from "../content";
 import styles from "./viewer.module.css";
 
@@ -54,6 +55,17 @@ export default function Legend({ task }: { task: string }) {
             {sw(<rect x="6" y="12" width="12" height="9"
                  fill={rgb(COLOR_GROUND)} />)}
             <span>{I.pedestal}</span>
+          </li>
+        )}
+        {t.hasTiles && (
+          <li>
+            {sw(<>
+              <rect x="1" y="17" width="10" height="7"
+                fill={rgb(TILE_COLOR_A)} />
+              <rect x="13" y="17" width="10" height="7"
+                fill={rgb(TILE_COLOR_B)} />
+            </>)}
+            <span>{I.tiles}</span>
           </li>
         )}
         <li>

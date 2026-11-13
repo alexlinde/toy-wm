@@ -8,15 +8,17 @@ export const SITE = {
   title: "toy-wm — policy viewer",
   heading: "toy-wm policy viewer",
   description:
-    "Watch a learned policy push, pick and stack objects in a tiny 2D "
-    + "robot world, running live in your browser, and compare an "
-    + "imitation-only policy with one improved by reinforcement learning "
-    + "on the identical scene.",
+    "Watch a learned policy push, place and follow instructions in a tiny "
+    + "2D robot world, running live in your browser, and compare a "
+    + "reference imitation model with a retrained one on the identical "
+    + "scene.",
   intro:
     "A small learned robot controller moves a gripper to push, place and "
-    + "stack objects in a tiny 2D world, running live in your browser. "
-    + "Compare the imitation-only policy with the reinforcement-learning "
-    + "policy on exactly the same scene.",
+    + "follow instructions in a tiny 2D world, running live in your "
+    + "browser. Both policies here were trained by imitation. The "
+    + "retrained one learned from a more precise demonstrator and from "
+    + "demonstrations that start at a near miss. Compare them on exactly "
+    + "the same scene, and nudge the object to see how each recovers.",
 };
 
 /** The scene the page opens on: a hand-picked EXAMPLE (found by running
@@ -24,12 +26,12 @@ export const SITE = {
  * note states the lab's held-out totals so one scene is not mistaken
  * for the result. */
 export const EXAMPLE = {
-  task: "push_push", seed: "16", band: "B",
-  note: "Example scene, picked because the two policies differ here: "
-    + "imitation alone leaves a push unfinished, reinforcement learning "
-    + "completes it. Press New scene for a random one. Outcomes vary scene "
-    + "to scene; over the lab's 108 held-out scenes the totals are 66 "
-    + "(imitation only) and 87 (with reinforcement learning).",
+  task: "push_push", seed: "5", band: "B",
+  note: "Example scene, picked because the two models differ here: the "
+    + "reference model times out and the retrained model succeeds. Press "
+    + "New scene for a random one. Outcomes vary scene to scene; over the "
+    + "lab's 108 held-out two-object scenes the totals are 72 (reference) "
+    + "and 105 (retrained).",
 };
 
 export interface TaskCopy {
@@ -47,12 +49,13 @@ export interface TaskCopy {
   distPlain: string;
   /** what a band means for this task (from the scene generators) */
   bandHint: string;
-  /** legend: is a goal marker drawn / is there a pedestal */
+  /** legend: is a goal marker drawn / is there a pedestal / are there tiles */
   hasMarker: boolean;
   hasPedestal: boolean;
+  hasTiles: boolean;
 }
 
-export const TASK_ORDER = ["push", "push_push", "pick_place", "tf2_stack"];
+export const TASK_ORDER = ["push", "push_push", "pick_place", "commanded"];
 
 export const TASKS: Record<string, TaskCopy> = {
   push: {
@@ -63,7 +66,7 @@ export const TASKS: Record<string, TaskCopy> = {
     bandHint: "How far the object starts from its goal marker: A is "
       + "8–16 units, B is 16–28, C is 28–38 (the scene is "
       + "64 units wide).",
-    hasMarker: true, hasPedestal: false,
+    hasMarker: true, hasPedestal: false, hasTiles: false,
   },
   push_push: {
     name: "Push two objects", code: "F2",
@@ -73,7 +76,7 @@ export const TASKS: Record<string, TaskCopy> = {
     bandHint: "How far the two objects have to travel in total: A is "
       + "16–19 units, B is 19–22, C is 22–24 (the scene is "
       + "64 units wide).",
-    hasMarker: true, hasPedestal: false,
+    hasMarker: true, hasPedestal: false, hasTiles: false,
   },
   pick_place: {
     name: "Pick and place", code: "F3",
@@ -83,18 +86,17 @@ export const TASKS: Record<string, TaskCopy> = {
     bandHint: "How far the object starts from the pedestal: A is "
       + "8–16 units, B is 16–28, C is 28–38 (the scene is "
       + "64 units wide).",
-    hasMarker: true, hasPedestal: true,
+    hasMarker: true, hasPedestal: true, hasTiles: false,
   },
-  tf2_stack: {
-    name: "Stack two blocks (learned without a teacher)", code: "TF2",
-    goal: "Stack one block on top of the other and let the tower settle, "
-      + "in either order.",
-    goalLab: "stack one block on the other and let the tower settle "
-      + "(either order; no goal cue is drawn and no scripted teacher "
-      + "exists — success is a symmetric predicate)",
-    distLabel: "|x₀−x₁|", distPlain: "Gap between the blocks",
-    bandHint: "This task has a single band, T.",
-    hasMarker: false, hasPedestal: false,
+  commanded: {
+    name: "Follow an instruction", code: "F4",
+    // the live sentence comes from instructionSentence()
+    goal: "Carry out the instruction.",
+    goalLab: "carry out the bound instruction (object × destination); it "
+      + "reaches the policy only as the goal marker drawn in the scene",
+    distLabel: "|target−goal|", distPlain: "Object to destination",
+    bandHint: "",
+    hasMarker: true, hasPedestal: true, hasTiles: true,
   },
 };
 
@@ -102,6 +104,7 @@ export function taskCopy(id: string): TaskCopy {
   return TASKS[id] ?? {
     name: id, code: id, goal: "", goalLab: "", distLabel: "distance",
     distPlain: "Distance", bandHint: "", hasMarker: true, hasPedestal: false,
+    hasTiles: false,
   };
 }
 
@@ -112,27 +115,17 @@ export interface ArmCopy {
 }
 
 export const ARMS: Record<string, ArmCopy> = {
-  r6_base: {
-    label: "Imitation only",
-    blurb: "A0: the frozen base alone — R3 token-free united "
-      + "Diffusion Policy, one DDIM-10 draw per replan",
+  r7b_before: {
+    label: "Before: reference model",
+    blurb: "the reference imitation model (a diffusion policy trained on "
+      + "teacher demonstrations; one 10-step DDIM draw per replan)",
   },
-  r6_rl: {
-    label: "With reinforcement learning",
-    blurb: "A2: the SAME frozen base proposes 32 draws per replan; a "
-      + "β=0.1 edit actor nudges each; the critic (10-head target "
-      + "ensemble, min of a random pair) picks the best of 64; 8 steps "
-      + "execute",
-  },
-  r6_base_tf2: {
-    label: "Imitation only",
-    blurb: "the frozen base of the TF2 seed (R3 token-free united dp, "
-      + "seed 2) — it never saw a stack",
-  },
-  r6_rl_tf2: {
-    label: "With reinforcement learning",
-    blurb: "A2-carry on TF2 (β=0.3, no demos, sparse success reward "
-      + "only) — seed 2, the one seed that acquired stacking",
+  r7b_after: {
+    label: "After: retrained model",
+    blurb: "the retrained imitation model: the same architecture, trained "
+      + "on demonstrations from a more precise demonstrator (it parks "
+      + "objects near the goal centre instead of at the tolerance edge) "
+      + "plus demonstrations that start at a near miss",
   },
 };
 
@@ -141,11 +134,44 @@ export function armCopy(id: string): ArmCopy {
   return ARMS[id] ?? { label: id, blurb: "" };
 }
 
-// the lab's 8 heldout TF2 successes (seed 2): typed into the seed box
-// they load that exact suite scene (the browser noise stream differs, so
-// the outcome may too)
-export const TF2_LAB_WINS = [5, 7, 12, 14, 15, 18, 31, 32];
-export const TF2_SUITE_PREFIX = "suite/tf2_heldout_v1/T/";
+/** F4 instruction vocabulary (slot order = the lab's: object slot IS the
+ * object colour; tile A is yellow, tile B magenta, as drawn in raster.ts). */
+export const F4 = {
+  objLegend: "Object",
+  goalLegend: "Destination",
+  objects: [
+    { value: "0", label: "red object", noun: "red object" },
+    { value: "1", label: "green object", noun: "green object" },
+  ],
+  goals: [
+    { value: "tile_a", label: "yellow tile", where: "on the yellow tile" },
+    { value: "tile_b", label: "magenta tile", where: "on the magenta tile" },
+    { value: "ped", label: "pedestal", where: "on the pedestal" },
+  ],
+  heldout: "Never demonstrated in training",
+  heldoutHint: "Training never included this object-and-destination "
+    + "combination; the lab held it out to test generalisation.",
+  markerLine: "The policy is never given the instruction as text: it "
+    + "learns it only from the goal marker drawn in the scene.",
+  nearMiss: "Start from a near miss",
+  nearMissHint: "The object starts a few units from its destination "
+    + "instead of far away.",
+  nearMissNone: "This seed has no legal near-miss start for this "
+    + "instruction, so the normal scene is shown.",
+};
+
+/** The F4 instruction as a sentence (the Goal box). */
+export function instructionSentence(obj: string, goal: string): string {
+  const o = F4.objects.find((x) => x.value === obj)?.noun ?? "object";
+  const g = F4.goals.find((x) => x.value === goal)?.where ?? "on the target";
+  return `Put the ${o} ${g}.`;
+}
+
+/** The one instruction the lab never demonstrated: green -> magenta tile
+ * (toy_wm/world/scenes4.py HELDOUT_COMBO = (1, "tile_b")). */
+export function isHeldoutInstruction(obj: string, goal: string): boolean {
+  return obj === "1" && goal === "tile_b";
+}
 
 export const UI = {
   loadingModel: "Loading model…",
@@ -162,6 +188,10 @@ export const UI = {
   replay: "Replay",
   pause: "Pause",
   resume: "Resume",
+  nudge: "Nudge it",
+  nudgeHint: "Moves the object 4 to 7 units off its goal (success needs "
+    + "it within 3), then both models carry on from there with a fresh "
+    + "time budget.",
   timeBar: "Time used",
   timeText: (t: number, max: number) => `step ${t} of ${max}`,
   show: "Show",
@@ -174,14 +204,8 @@ export const UI = {
   band: "Band",
   policy: "Policy (single view)",
   fast: "Fast sampling (DDIM-10)",
-  ddpmWarn: "DDPM-100 selected: the R6 numbers are for DDIM-10 "
-    + "(G-DDIM adopted).",
-  tf2Chips: "Lab’s listed winning scenes",
-  tf2ChipsHint: "The lab’s held-out TF2 successes (seed 2). Each "
-    + "button loads that exact suite scene; the browser’s own noise "
-    + "stream stacks on some of them, not all.",
-  seedHint: "The same seed, band and task always give the same scene. "
-    + "A TF2 seed may be a full suite path such as ",
+  ddpmWarn: "DDPM-100 selected: the lab’s numbers are for DDIM-10.",
+  seedHint: "The same seed, band and task always give the same scene.",
   criticLabel: "Critic’s estimate of success",
   criticHint: "Value the critic assigns to the chosen action window "
     + "(clamped to 0–1 for display).",
@@ -192,8 +216,6 @@ export const UI = {
   unedited: "Latest choice: an unedited draw straight from the base "
     + "policy.",
   distance: "Distance",
-  tf2Short: "Only 1 of 3 training seeds learned this task — this is "
-    + "that seed. See Details for the caveats.",
   loadError: "Could not load or run the model",
   canvasPlaying: "playing",
   sceneWord: "Scene",
@@ -214,6 +236,9 @@ export const LEGEND = {
       + "work out what counts as success.",
     pedestal: "Pedestal: a raised grey platform; the object must rest on "
       + "top of it.",
+    tiles: "Tiles: a yellow and a magenta strip painted on the ground, "
+      + "candidate destinations. Only the instruction’s destination gets "
+      + "a goal marker.",
     ground: "Ground and side walls: grey. The background is near-black.",
   },
 };
@@ -225,27 +250,27 @@ export const DETAILS = {
     + "diverge from the lab at NN-inference float level (~1e-6/call) at "
     + "contact bifurcations — physics replay of identical actions "
     + "cannot.",
-  r6Title: "Outcome-reward RL on a frozen imitation base",
-  r6: "(R6, closed 2026-11-07). Reward was only the sparse success "
-    + "predicate. The base never changes; the RL arm learns a critic and "
-    + "a small edit actor around it. Held-out F2: base 66 → RL 87 "
-    + "/108 (half the gap to the teacher closed, p = 0.0025), F1/F3 "
-    + "unchanged. Same seed + switch arm = the identical scene.",
-  compute: "Browser compute: one RL replan = 10 batched denoiser calls "
-    + "over 32 draws + one critic call, every 8 steps (expect a pause "
-    + "there on phones). The draw noise and head pair use the "
-    + "browser’s own RNG, so per-scene outcomes differ from the lab "
-    + "census; the held-out numbers are the lab’s.",
-  tf2: (first: number, rest: string) =>
-    `1 of 3 seeds acquired TF2 (8/36 heldout); this is that seed — `
-    + `the other two seeds and TF1 stayed at ~0. Base 0/108. This panel `
-    + `deliberately departs from the median-seed rule every other panel `
-    + `follows. Acquisition happened only where the base had a foothold `
-    + `(highest base rate, 3.6%), and the TF2 carry runs forgot their F2 `
-    + `gains (pooled 87 → 63). The lab’s wins on this seed are `
-    + `suite scenes — e.g. ${TF2_SUITE_PREFIX}${first} (others: `
-    + `…/T/${rest}); the browser’s own noise stream stacks on `
-    + `some of them, not all.`,
+  resultsTitle: "Reference model vs retrained model",
+  results: "Totals are the lab’s held-out scenes with the three training "
+    + "seeds pooled. Reference vs retrained: one object (F1) 104 vs 106 of "
+    + "108; two objects (F2) 72 vs 105 of 108; pick and place (F3) 96 vs "
+    + "101 of 108; follow an instruction (F4) 597 vs 605 of 648. Starting "
+    + "from a near miss: 330 vs 570 of 624 (starting off-centre on the pedestal: "
+    + "7 vs 106 of 108). The retrained model’s pushes finish a median 1.4 "
+    + "units from the goal centre on F2 (reference 2.4) and 0.6 on F1 "
+    + "(reference 2.0); success means within 3 units. The held-out "
+    + "instruction (green object, magenta tile) did not improve: 75 vs 68 "
+    + "of 108, not a significant difference. This page shows one training "
+    + "seed of each model (seed 2, the median of three); that seed’s own "
+    + "totals are listed under each policy below.",
+  compute: "Browser compute: each policy replans every 8 steps with 10 "
+    + "denoising passes (expect a short pause on phones). The sampling "
+    + "noise uses the browser’s own RNG, so per-scene outcomes differ from "
+    + "the lab census; the held-out numbers are the lab’s.",
+  interactive: "“Nudge it” and the near-miss start are interactive "
+    + "features of this page. The near-miss scenes use the lab’s "
+    + "recovery-start construction (twinned and tested), but nudges and "
+    + "this page’s random draws are not part of any lab census.",
   goalLab: "Lab wording of the goal",
   armsHeading: "Policies for this task",
   heldout: "held-out",

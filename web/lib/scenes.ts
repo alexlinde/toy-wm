@@ -45,9 +45,13 @@ export const C = {
   latchGap: 0.5,
   pedHalfW: 6.0,
   pedHeight: 6.0,
+  tileHalfW: 5.0,
   ballMass: 1.0,
   blockMass: 1.4,
 };
+
+export const TILE_COLOR_A = [230, 200, 60] as const;
+export const TILE_COLOR_B = [200, 70, 200] as const;
 
 export interface ObjectSpec {
   shape: Shape;

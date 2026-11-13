@@ -18,9 +18,13 @@ import {
 } from "../../lib/policy";
 import { HI } from "../../lib/raster";
 import {
-  EXAMPLE, SITE, TASK_ORDER, TF2_LAB_WINS, TF2_SUITE_PREFIX, UI, armCopy, taskCopy,
+  EXAMPLE, F4, SITE, TASK_ORDER, UI, armCopy, instructionSentence,
+  isHeldoutInstruction, taskCopy,
 } from "../content";
-import { bandsFor, defaultBand, makeScene, seedPathFor } from "../tasks";
+import {
+  DEFAULT_INSTRUCTION, Instruction, bandsFor, defaultBand, isGoal4,
+  makeScene, seedPathFor,
+} from "../tasks";
 import Details from "./Details";
 import Legend from "./Legend";
 import ScenePanel, { PanelState, emptyPanel } from "./ScenePanel";
@@ -38,8 +42,10 @@ interface Cfg {
   seed: string;
   band: string;
   mode: Mode;
-  /** single-view policy arm id (null = the task's RL arm) */
+  /** single-view policy arm id (null = the task's last arm) */
   policy: string | null;
+  /** F4 instruction and near-miss start (ignored by the other tasks) */
+  instr: Instruction;
 }
 
 interface Progress { frac: number; done: number; total: number }
@@ -54,8 +60,15 @@ function readUrl(): Cfg {
   const band = bandsFor(task).includes(b) ? b : defaultBand(task);
   const policy = q.get("policy");
   const wide = window.matchMedia("(min-width: 900px)").matches;
+  const o = q.get("obj");
+  const g = q.get("goal");
+  const instr: Instruction = {
+    obj: o === "0" || o === "1" ? o : DEFAULT_INSTRUCTION.obj,
+    goal: isGoal4(g) ? g : DEFAULT_INSTRUCTION.goal,
+    nearMiss: q.get("nm") === "1",
+  };
   return {
-    task, band, seed: q.get("seed") || DEFAULT_SEED, policy,
+    task, band, seed: q.get("seed") || DEFAULT_SEED, policy, instr,
     mode: policy ? "single" : wide ? "compare" : "single",
   };
 }
@@ -68,6 +81,8 @@ export default function Viewer() {
   const genRef = useRef(0);
   const chainRef = useRef<Promise<void>>(Promise.resolve());
   const pausedRef = useRef(false);
+  const loopActiveRef = useRef(false);
+  const pendingNudgeRef = useRef<number | null>(null);
   const fastRef = useRef(true);
   const fetchedRef = useRef<Record<string, { loaded: number; total: number }>>(
     {});
@@ -77,7 +92,7 @@ export default function Viewer() {
   const [hydrated, setHydrated] = useState(false);
   const [cfg, setCfg] = useState<Cfg>({
     task: DEFAULT_TASK, seed: DEFAULT_SEED, band: defaultBand(DEFAULT_TASK),
-    mode: "single", policy: null,
+    mode: "single", policy: null, instr: DEFAULT_INSTRUCTION,
   });
   const [seedInput, setSeedInput] = useState(DEFAULT_SEED);
   const [epoch, setEpoch] = useState(0);
@@ -87,6 +102,7 @@ export default function Viewer() {
   const [fast, setFast] = useState(true);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [nmUnavailable, setNmUnavailable] = useState(false);
 
   const getRunners = useCallback(() => {
     if (!runnersRef.current) {
@@ -124,6 +140,57 @@ export default function Viewer() {
     setPanels((prev) => prev.map((p, j) => j === i ? { ...p, ...patch } : p));
   }, []);
 
+  /** The lockstep loop over episodesRef: one control step per policy per
+   * iteration, awaited sequentially (wasm sessions must not run
+   * concurrently). A pending nudge is applied between iterations, to both
+   * panels with the same displacement, and the policies restart fresh. */
+  const runLoop = useCallback(async (gen: number) => {
+    const stale = () => gen !== genRef.current;
+    const eps = episodesRef.current;
+    const runners = getRunners();
+    if (loopActiveRef.current || eps.length === 0) return;
+    loopActiveRef.current = true;
+    try {
+      for (;;) {
+        if (stale()) return;
+        const dx = pendingNudgeRef.current;
+        if (dx !== null) {
+          pendingNudgeRef.current = null;
+          eps.forEach((ep) => ep.nudge(dx));
+          runners.forEach((r) => r.reset());
+          pausedRef.current = false;
+          setPaused(false);
+          eps.forEach((ep, i) => {
+            paint(i, ep);
+            patchPanel(i, { phase: "running", t: 0, dist: ep.status.dist,
+                            ms: 0, decision: null });
+          });
+        }
+        if (pausedRef.current) { await sleep(100); continue; }
+        const t0 = performance.now();
+        for (let i = 0; i < eps.length; i++) {
+          if (eps[i].status.done) continue;
+          const t1 = performance.now();
+          const st = await eps[i].tick(runners[i]);
+          if (stale()) return;
+          paint(i, eps[i]);
+          const d = runners[i].lastDecision;
+          patchPanel(i, {
+            phase: st.done ? (st.success ? "success" : "timeout")
+              : "running",
+            t: st.t, dist: st.dist, ms: performance.now() - t1,
+            ...(d ? { decision: { ...d } } : {}),
+          });
+        }
+        if (eps.every((ep) => ep.status.done)
+            && pendingNudgeRef.current === null) return;
+        await sleep(Math.max(0, STEP_MS - (performance.now() - t0)));
+      }
+    } finally {
+      loopActiveRef.current = false;
+    }
+  }, [getRunners, paint, patchPanel]);
+
   const begin = useCallback((gen: number, c: Cfg) => {
     const prev = chainRef.current;
     const stale = () => gen !== genRef.current;
@@ -144,8 +211,8 @@ export default function Viewer() {
           setManifest(m);
           if (stale()) return;
         }
-        const list = m.r6_tasks?.[c.task]?.length
-          ? m.r6_tasks[c.task] : Object.keys(m.models);
+        const list = m.tasks?.[c.task]?.length
+          ? m.tasks[c.task] : Object.keys(m.models);
         const single = c.policy && list.includes(c.policy)
           ? c.policy : list[list.length - 1];
         armIds = c.mode === "compare" && list.length > 1
@@ -191,9 +258,11 @@ export default function Viewer() {
           runners[i].ddimSteps = fastRef.current ? 10 : 0;
         });
 
-        const scene = await makeScene(
-          c.task, seedPathFor(c.seed, c.band, c.task), c.band);
+        const made = await makeScene(
+          c.task, seedPathFor(c.seed, c.band, c.task), c.band, c.instr);
         if (stale()) return;
+        setNmUnavailable(made.nearMissUnavailable);
+        const scene = made.scene;
         const eps = armIds.map(() => new Episode(scene));
         episodesRef.current = eps;
         runners.forEach((r) => r.reset());
@@ -204,29 +273,7 @@ export default function Viewer() {
         await sleep(0);
         eps.forEach((ep, i) => paint(i, ep));
 
-        // lockstep loop: one control step per policy per iteration,
-        // awaited sequentially (wasm sessions must not run concurrently)
-        for (;;) {
-          if (stale()) return;
-          if (pausedRef.current) { await sleep(100); continue; }
-          const t0 = performance.now();
-          for (let i = 0; i < eps.length; i++) {
-            if (eps[i].status.done) continue;
-            const t1 = performance.now();
-            const st = await eps[i].tick(runners[i]);
-            if (stale()) return;
-            paint(i, eps[i]);
-            const d = runners[i].lastDecision;
-            patchPanel(i, {
-              phase: st.done ? (st.success ? "success" : "timeout")
-                : "running",
-              t: st.t, dist: st.dist, ms: performance.now() - t1,
-              ...(d ? { decision: { ...d } } : {}),
-            });
-          }
-          if (eps.every((ep) => ep.status.done)) return;
-          await sleep(Math.max(0, STEP_MS - (performance.now() - t0)));
-        }
+        await runLoop(gen);
       } catch (e) {
         if (stale()) return;
         const msg = e instanceof Error ? e.message : String(e);
@@ -236,12 +283,14 @@ export default function Viewer() {
           .map((p) => ({ ...p, phase: "error", error: msg })));
       }
     })();
-  }, [getRunners, paint, patchPanel]);
+  }, [getRunners, paint, patchPanel, runLoop]);
 
   // (re)start whenever the scene or the view changes: autoplay
   useEffect(() => {
     if (!hydrated) return;
     genRef.current += 1;
+    pendingNudgeRef.current = null;
+    episodesRef.current = [];
     begin(genRef.current, cfg);
   }, [hydrated, cfg, epoch, begin]);
 
@@ -254,9 +303,14 @@ export default function Viewer() {
     const q = new URLSearchParams();
     q.set("task", cfg.task);
     q.set("seed", cfg.seed);
-    q.set("band", cfg.band);
+    if (cfg.band) q.set("band", cfg.band);
+    if (cfg.task === "commanded") {
+      q.set("obj", cfg.instr.obj);
+      q.set("goal", cfg.instr.goal);
+      if (cfg.instr.nearMiss) q.set("nm", "1");
+    }
     if (cfg.mode === "single") {
-      const list = manifest?.r6_tasks?.[cfg.task] ?? [];
+      const list = manifest?.tasks?.[cfg.task] ?? [];
       const pol = cfg.policy && list.includes(cfg.policy) ? cfg.policy
         : list[list.length - 1];
       if (pol) q.set("policy", pol);
@@ -266,7 +320,7 @@ export default function Viewer() {
     } catch { /* ignore */ }
   }, [hydrated, cfg, manifest]);
 
-  const taskArms = manifest?.r6_tasks?.[cfg.task] ?? [];
+  const taskArms = manifest?.tasks?.[cfg.task] ?? [];
   const armLast = taskArms[taskArms.length - 1];
   const singleArm = cfg.policy && taskArms.includes(cfg.policy)
     ? cfg.policy : armLast;
@@ -280,18 +334,14 @@ export default function Viewer() {
     else setCfg({ ...cfg, seed });
   };
   const newScene = () => {
-    // TF2 suite paths and numeric seeds alike: always a fresh numeric seed
     loadSeed(String(Math.floor(Math.random() * 1e9)));
   };
   const switchTask = (task: string) => {
     if (task === cfg.task) return;
-    const next = manifest?.r6_tasks?.[task] ?? [];
+    const next = manifest?.tasks?.[task] ?? [];
     const idx = Math.max(0, taskArms.indexOf(singleArm));
-    const seed = cfg.seed.includes("/") ? String(Math.floor(Math.random() * 1e9))
-      : cfg.seed;
-    setSeedInput(seed);
     setCfg({
-      ...cfg, task, seed, band: defaultBand(task),
+      ...cfg, task, band: defaultBand(task),
       policy: cfg.mode === "single" && cfg.policy
         ? (next[idx] ?? null) : null,
     });
@@ -299,6 +349,22 @@ export default function Viewer() {
   const setView = (v: string) => {
     if (v === "compare") setCfg({ ...cfg, mode: "compare" });
     else setCfg({ ...cfg, mode: "single", policy: v });
+  };
+  const setInstr = (patch: Partial<Instruction>) =>
+    setCfg({ ...cfg, instr: { ...cfg.instr, ...patch } });
+  const nudge = () => {
+    if (episodesRef.current.length === 0) return;
+    // random signed 4-7 u, the same for both panels
+    const dx = (Math.random() < 0.5 ? -1 : 1) * (4 + 3 * Math.random());
+    pendingNudgeRef.current = dx;
+    if (loopActiveRef.current) return;
+    const gen = genRef.current;
+    const prev = chainRef.current;
+    chainRef.current = (async () => {
+      await prev;
+      if (gen !== genRef.current) return;
+      await runLoop(gen);
+    })();
   };
   const togglePause = () => {
     pausedRef.current = !pausedRef.current;
@@ -315,6 +381,11 @@ export default function Viewer() {
   ] : [];
   const ddpmSelected = panels.some(
     (p) => manifest?.models[p.arm]?.kind === "ddpm");
+  const canNudge = panels.length > 0 && episodesRef.current.length > 0
+    && panels.every((p) => p.phase === "running" || p.phase === "success"
+                           || p.phase === "timeout");
+  const f4 = cfg.task === "commanded";
+  const heldout = f4 && isHeldoutInstruction(cfg.instr.obj, cfg.instr.goal);
   const allDone = panels.length > 0
     && panels.every((p) => p.phase === "success" || p.phase === "timeout");
   const bands = bandsFor(cfg.task);
@@ -327,21 +398,45 @@ export default function Viewer() {
       </header>
 
       <TaskPicker task={cfg.task} onChange={switchTask}
-        tasks={manifest ? Object.keys(manifest.r6_tasks ?? {}).filter(
-          (t) => TASK_ORDER.includes(t)).concat(
-          Object.keys(manifest.r6_tasks ?? {}).filter(
-            (t) => !TASK_ORDER.includes(t))) : TASK_ORDER} />
+        tasks={manifest ? TASK_ORDER.filter(
+          (t) => (manifest.tasks?.[t] ?? []).length > 0) : TASK_ORDER} />
 
       <div className={styles.goal}>
         <span className={styles.goalLabel}>Goal</span>
-        <p className={styles.goalText}>{tc.goal}</p>
+        <p className={styles.goalText}>
+          {f4 ? instructionSentence(cfg.instr.obj, cfg.instr.goal) : tc.goal}
+        </p>
+        {heldout && (
+          <p className={styles.heldout} title={F4.heldoutHint}>
+            {F4.heldout}</p>)}
+        {f4 && <p className={styles.small}>{F4.markerLine}</p>}
         {cfg.task === EXAMPLE.task && cfg.seed === EXAMPLE.seed
           && cfg.band === EXAMPLE.band && (
           <p className={styles.exampleNote}>{EXAMPLE.note}</p>)}
-        {cfg.task === "tf2_stack" && (
-          <p className={styles.small}>{UI.tf2Short}</p>
-        )}
       </div>
+
+      {f4 && (
+        <div className={styles.instr}>
+          <Segmented legend={F4.objLegend} name="f4obj" value={cfg.instr.obj}
+            options={F4.objects.map((o) => ({ value: o.value, label: o.label }))}
+            onChange={(v) => setInstr({ obj: v })} />
+          <Segmented legend={F4.goalLegend} name="f4goal"
+            value={cfg.instr.goal}
+            options={F4.goals.map((g) => ({ value: g.value, label: g.label }))}
+            onChange={(v) => isGoal4(v) && setInstr({ goal: v })} />
+          <div className={styles.field}>
+            <label className={styles.check}>
+              <input type="checkbox" checked={cfg.instr.nearMiss}
+                onChange={(e) => setInstr({ nearMiss: e.target.checked })} />
+              {F4.nearMiss}
+            </label>
+            <span className={styles.small}>
+              {cfg.instr.nearMiss && nmUnavailable
+                ? F4.nearMissNone : F4.nearMissHint}
+            </span>
+          </div>
+        </div>
+      )}
 
       <div className={styles.controls}>
         <button type="button" className={`${styles.btn} ${styles.btnPrimary}`}
@@ -351,11 +446,16 @@ export default function Viewer() {
         <button type="button" className={styles.btn} onClick={togglePause}
           disabled={allDone || panels.every((p) => p.phase !== "running")}>
           {paused ? UI.resume : UI.pause}</button>
+        <button type="button" className={styles.btn} onClick={nudge}
+          disabled={!canNudge} aria-describedby="nudge-hint">
+          {UI.nudge}</button>
         {viewOptions.length > 0 && (
           <Segmented legend={UI.show} name="view" value={viewValue}
             options={viewOptions} onChange={setView} />
         )}
       </div>
+
+      <p id="nudge-hint" className={styles.small}>{UI.nudgeHint}</p>
 
       <div className={compare ? `${styles.panels} ${styles.panelsTwo}`
                               : styles.panels}>
@@ -382,10 +482,9 @@ export default function Viewer() {
             </div>
             <span className={styles.small}>
               {UI.seedHint}
-              <code>{TF2_SUITE_PREFIX}{TF2_LAB_WINS[0]}</code>.
             </span>
           </form>
-          <div className={styles.field}>
+          {bands.length > 0 && <div className={styles.field}>
             <label htmlFor="band">{UI.band}</label>
             <select id="band" className={styles.input} value={cfg.band}
               disabled={bands.length < 2}
@@ -393,7 +492,7 @@ export default function Viewer() {
               {bands.map((b) => <option key={b} value={b}>{b}</option>)}
             </select>
             <span className={styles.small}>{tc.bandHint}</span>
-          </div>
+          </div>}
           {taskArms.length > 0 && (
             <div className={styles.field}>
               <label htmlFor="policy">{UI.policy}</label>
@@ -421,20 +520,6 @@ export default function Viewer() {
                 {UI.fast}
               </label>
               {!fast && <span className={styles.warn}>{UI.ddpmWarn}</span>}
-            </div>
-          )}
-          {cfg.task === "tf2_stack" && (
-            <div className={styles.field}>
-              <span id="chips-l">{UI.tf2Chips}</span>
-              <div className={styles.chips} role="group"
-                aria-labelledby="chips-l">
-                {TF2_LAB_WINS.map((n) => (
-                  <button key={n} type="button" className={styles.chip}
-                    onClick={() => loadSeed(`${TF2_SUITE_PREFIX}${n}`)}>
-                    {n}</button>
-                ))}
-              </div>
-              <span className={styles.small}>{UI.tf2ChipsHint}</span>
             </div>
           )}
         </div>

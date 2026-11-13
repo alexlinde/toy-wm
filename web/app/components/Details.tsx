@@ -1,7 +1,5 @@
 import { Manifest, RLDecision } from "../../lib/policy";
-import {
-  DETAILS, TF2_LAB_WINS, armCopy, taskCopy,
-} from "../content";
+import { DETAILS, armCopy, taskCopy } from "../content";
 import { PanelState } from "./ScenePanel";
 import styles from "./viewer.module.css";
 
@@ -28,11 +26,9 @@ export default function Details({ task, manifest, taskArms, panels }: {
       <summary>{DETAILS.heading}</summary>
       <div className={styles.disclosureBody}>
         <p>{DETAILS.contract}</p>
-        <p><b>{DETAILS.r6Title}</b> {DETAILS.r6}</p>
+        <p><b>{DETAILS.resultsTitle}</b> {DETAILS.results}</p>
         <p>{DETAILS.compute}</p>
-        {task === "tf2_stack" && (
-          <p>{DETAILS.tf2(TF2_LAB_WINS[0], TF2_LAB_WINS.slice(1).join(", "))}</p>
-        )}
+        <p>{DETAILS.interactive}</p>
         <p><b>{DETAILS.goalLab}:</b> {tc.goalLab}.{" "}
           <span className={styles.mono}>{tc.distLabel}</span></p>
         {manifest && (

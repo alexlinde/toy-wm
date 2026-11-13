@@ -55,7 +55,7 @@ export interface ManifestModel {
 export interface Manifest {
   code_git_sha: string;
   models: Record<string, ManifestModel>;
-  r6_tasks?: Record<string, string[]>;
+  tasks?: Record<string, string[]>;
 }
 
 /** What the RL arm decided at its last replan (UI readout). */

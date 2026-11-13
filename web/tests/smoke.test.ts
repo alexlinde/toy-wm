@@ -1,5 +1,5 @@
-// Headless end-to-end R6 smoke (opt-in: R6_SMOKE=1 npx vitest run
-// tests/r6_smoke.test.ts). Drives the REAL browser PolicyRunner + Episode
+// Headless end-to-end smoke (opt-in: R6_SMOKE=1 npx vitest run
+// tests/smoke.test.ts). Drives the REAL browser PolicyRunner + Episode
 // with onnxruntime-node sessions on the exported graphs: base and RL arms
 // on one F2 scene and one TF2 scene, to completion. Outcomes are
 // informational (non-contract noise stream); the assertion is that the
@@ -10,7 +10,7 @@ import * as ortNode from "onnxruntime-node";
 import { Episode } from "../lib/episode";
 import { Manifest, PolicyRunner } from "../lib/policy";
 import { AnyScene, generateScene2 } from "../lib/scenes2";
-import { generateScene6 } from "../lib/scenes6";
+import { bindInstruction, generateScene4 } from "../lib/scenes4";
 
 const SMOKE = !!process.env.R6_SMOKE;
 
@@ -44,23 +44,21 @@ async function drive(arm: string, scene: AnyScene) {
   return out;
 }
 
-describe.skipIf(!SMOKE)("R6 headless smoke (onnxruntime-node)", () => {
-  it("F2 scene: r6_base and r6_rl run to completion", async () => {
+describe.skipIf(!SMOKE)("headless smoke (onnxruntime-node)", () => {
+  it("F2 scene: both arms run to completion", async () => {
     const s = await generateScene2("web/1234/B/0", "B");
-    for (const arm of ["r6_base", "r6_rl"]) {
+    for (const arm of ["r7b_before", "r7b_after"]) {
       const o = await drive(arm, s);
       expect(o.t).toBeGreaterThan(0);
-      if (arm === "r6_rl") expect(o.replans).toBeGreaterThan(0);
     }
   }, 600000);
 
-  it("TF2 scene: r6_base_tf2 and r6_rl_tf2 run to completion", async () => {
-    for (const sp of ["suite/tf2_heldout_v1/T/32", "web/1234/T/0"]) {
-      const s = await generateScene6("tf2", sp);
-      for (const arm of ["r6_base_tf2", "r6_rl_tf2"]) {
-        const o = await drive(arm, s);
-        expect(o.t).toBeGreaterThan(0);
-      }
+  it("F4 scene (held-out instruction): both arms run to completion", async () => {
+    const base = await generateScene4("web/1234/B/0");
+    const s = bindInstruction(base, 1, "tile_b", true);
+    for (const arm of ["r7b_before", "r7b_after"]) {
+      const o = await drive(arm, s);
+      expect(o.t).toBeGreaterThan(0);
     }
   }, 600000);
 });

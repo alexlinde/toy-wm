@@ -1,38 +1,32 @@
-"""Web export (the R6 viewer). The R3-R4.5 imitation panels (united dp
-with task token, l1, F4 marker trunks) were removed 2026-11-10; this
-writes only the R6 graphs and the fixtures the remaining web tests use.
+"""Web export (the R7b before/after viewer). Writes the ONNX graphs of two
+plain diffusion-policy checkpoints and the cross-language fixtures the web
+tests use.
 
-  web/public/model/manifest.json  arms, R6 task->arm table, heldout notes,
-                                  DDPM schedule for the TS sampling loop
-  web/fixtures/*                  golden fixtures (rng/scenes/scenes2/
-                                  scenes3/frames* for F1-F3, R6 below).
+  web/public/model/manifest.json  arms, task->arm table ("tasks"), heldout
+                                  notes, DDPM schedule for the TS sampler
+  web/public/model/<arm>_cond.onnx / <arm>_eps.onnx
+                                  cond graph (batch 1) + eps graph with a
+                                  DYNAMIC batch axis, same I/O contract for
+                                  every dp arm
+  web/fixtures/*                  golden fixtures: rng/scenes/scenes2/
+                                  scenes3/frames* (F1-F3, unchanged),
+                                  scenes4/frames4 (F4 generation + raster),
+                                  scenes4_rec (near-miss recovery starts,
+                                  incl. an infeasible triple),
+                                  engine_ped_start (pedestal start-height
+                                  rule), policy_io_r7b (cond + eps + one
+                                  pinned-noise DDIM draw per exported arm).
                                   Physics parity is gated separately by
                                   fixtures/engine_goldens.json (bit-exact).
 
-The dp browser sampler uses its own noise stream (non-contract): eps
-parity is the gate, not full-chunk parity.
+The R6 teacher-free (TF) fixtures (scenes6/frames6/tf_episodes) and
+policy_io_r6.json are no longer written here; the committed copies stay
+and are still checked by their web tests.
 
-R6 (outcome-reward RL, research/2026-11-07_r6_design.md) adds:
-  r6_base{,_tf2}_cond.onnx / _eps.onnx   frozen token-free base dp; the
-                                  eps graph has a DYNAMIC batch axis (the
-                                  RL arm decodes N=32 draws per call)
-  r6_rl{,_tf2}_score.onnx         (obs_t, obs_tm1, proprio, draws [N,8,3])
-                                  -> (edited [N,8,3] = clip(draw + beta *
-                                  tanh(mu)), q [n_heads, 2N] = the critic
-                                  TARGET ensemble on exec_window of
-                                  base ∪ edited). The browser does only the
-                                  head-pair choice, min-2, argmax, execute.
-  fixtures/policy_io_r6.json      eps (batched) + rl_score goldens
-  fixtures/scenes6.json, frames6.json   TF1/TF2 generation + t=0 raster
-  fixtures/tf_episodes.json       lab TF episodes (recorded RL actions)
-                                  replayed: engine checkpoints, per-step
-                                  tracker hold counts, mid-episode frames
-Gates: batched-eps parity; draw parity (ORT eps + the numpy twin of the
-TS batched DDIM loop vs BaseProposer.draws on the pinned noise); full
-rl_score output parity; and a SEMANTICS gate — on the same draws and
-head pair, argmax over the ORT outputs must pick the same candidate (and
-Q) as toy_wm/rl/act.py act_batch. The browser's draw noise and head-pair
-choice are non-contract (its own RNG), as for dp.
+The dp browser sampler uses its own noise stream (non-contract): eps
+parity is the gate, not full-chunk parity. The RL export path (RLScore /
+export_rl / load_rl, R6 design) is kept behind the optional --rl-ckpt for
+the next step; it is not exercised by the current export.
 """
 
 import argparse
@@ -46,7 +40,6 @@ import numpy as np
 import torch
 
 from toy_wm.data.rollout import rollout
-from toy_wm.eval.truth import make_tracker
 from toy_wm.rl.act import act_batch, redq_path
 from toy_wm.rl.base import (N_DDIM, BaseProposer, draw_noise, draw_prefix,
                             model_from_state)
@@ -59,12 +52,14 @@ from toy_wm.teachers.push2 import REOPEN_FRAC_V1, Push2Teacher
 from toy_wm.train.model import PolicyModel, config_from_dict
 from toy_wm.util import git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH
-from toy_wm.world.rng import SceneRandom, seed_from_path
+from toy_wm.world.rng import SceneRandom, rng_for, seed_from_path
 from toy_wm.world.scenes import BANDS, generate_scene, scene_to_dict
 from toy_wm.world.scenes2 import BANDS2, generate_scene2, scene2_to_dict
 from toy_wm.world.scenes3 import BANDS3, generate_scene3, scene3_to_dict
-from toy_wm.world.scenes6 import (BAND6, generate_scene6, scene6_hash,
-                                  scene6_to_dict)
+from toy_wm.world.scenes4 import (INSTRUCTIONS4, REC4_PED_MODES,
+                                  RecoveryInfeasible, bind_instruction,
+                                  generate_scene4, recovery_scene4,
+                                  scene4_to_dict)
 from toy_wm.world.world import World
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -443,112 +438,145 @@ def export_rl(agent, ck, base_model, out_dir: str, ex, prefix: str,
     return rows, gate
 
 
-def tf_rows_from_episode(ep_dir: str, kind: str, ts: tuple) -> list:
-    """(obs_t, obs_tm1, proprio) rows from the first SUCCESSFUL recorded
-    lab episode of a teacher-free family (no teacher exists to roll out)."""
-    with open(os.path.join(ep_dir, "index.json")) as f:
-        idx = json.load(f)
-    e = [r for r in idx["episodes"] if r["success"]][0]
-    z = np.load(os.path.join(ep_dir, f"{e['episode_id']}.npz"))
-    return [(z["obs"][t], z["obs"][max(t - 1, 0)],
-             z["proprio"][t].astype(np.float32)) for t in ts]
+def fixtures_r4(out_dir: str) -> None:
+    """F4 commanded scenes: generation (all six bound instructions) and
+    byte-exact t=0 frames incl. tiles, pedestal and goal marker."""
+    scenes, frames = [], []
+    for i in range(4):
+        base = generate_scene4(f"webfix4/{i}", CONSTANTS)
+        for k, (o, g) in enumerate(INSTRUCTIONS4):
+            t4 = bind_instruction(base, o, g, True)
+            scenes.append({"seed_path": t4.seed_path, "instr": [o, g],
+                           "scene": scene4_to_dict(t4)})
+            if (i + k) % 2 == 0:
+                frames.append({"seed_path": t4.seed_path, "instr": [o, g],
+                               "obs_b64": b64(World(t4, CONSTANTS).render_obs())})
+    with open(os.path.join(out_dir, "scenes4.json"), "w") as f:
+        json.dump(scenes, f, indent=1)
+    with open(os.path.join(out_dir, "frames4.json"), "w") as f:
+        json.dump(frames, f, indent=1)
 
 
-def tf_goldens(ep_dir: str, kind: str, n_succ: int, n_fail: int) -> list:
-    c = CONSTANTS
-    with open(os.path.join(ep_dir, "index.json")) as f:
-        idx = json.load(f)
-    eps = [r for r in idx["episodes"] if r["success"]][:n_succ] + \
-        [r for r in idx["episodes"] if not r["success"]][:n_fail]
+def _rec_mode(seed_path: str) -> str:
+    return rng_for(seed_path + "/recovery").choice(REC4_PED_MODES)
+
+
+def fixtures_r4_rec(out_dir: str) -> list:
+    """recovery_scene4 goldens (R7 amendment #12): tile, pedestal-on and
+    pedestal-beside starts plus infeasible triples recorded as such.
+    Returns the feasible triples (for the engine golden)."""
+    want = {"tile_a": 3, "tile_b": 3, "ped_on": 3, "ped_beside": 3,
+            "infeasible": 2}
+    got = {k: 0 for k in want}
+    rows, feasible = [], []
+    for i in range(60):
+        sp = f"webfix4r/{i}"
+        mode = _rec_mode(sp)
+        for o, g in INSTRUCTIONS4:
+            try:
+                sc = recovery_scene4(sp, o, g, CONSTANTS)
+                ok = True
+            except RecoveryInfeasible:
+                sc, ok = None, False
+            cat = "infeasible" if not ok else (
+                g if g != "ped" else f"ped_{mode}")
+            if got[cat] >= want[cat]:
+                continue
+            got[cat] += 1
+            rows.append({"seed_path": sp, "obj_slot": o, "goal_slot": g,
+                         "ped_mode": mode, "feasible": ok,
+                         "scene": scene4_to_dict(sc) if ok else None})
+            if ok:
+                feasible.append((sp, o, g, mode))
+    if got != want:
+        raise SystemExit(f"recovery fixture coverage short: {got}")
+    with open(os.path.join(out_dir, "scenes4_rec.json"), "w") as f:
+        json.dump(rows, f, indent=1)
+    return feasible
+
+
+def fixtures_ped_start(out_dir: str, feasible: list, n_steps: int) -> None:
+    """Engine golden for the pedestal start-height rule (World.__init__,
+    R7 amendment #12): N zero-action steps from a near-miss start. Records
+    the initial and per-10-step states of every body so the TS Episode's
+    constructor is pinned. One tile start (no footprint overlap) is the
+    control; ped-on starts rest on the pedestal top."""
+    on = [t for t in feasible if t[2] == "ped" and t[3] == "on"]
+    picks = [on[0], next(t for t in on if t[0] != on[0][0]),
+             next(t for t in feasible if t[2] == "ped" and t[3] == "beside"),
+             next(t for t in feasible if t[2] == "tile_a")]
     out = []
-    for e in eps:
-        scene = generate_scene6(kind, e["seed_path"], c)
-        if scene6_hash(scene) != e["scene_hash"]:
-            raise SystemExit(f"scene hash mismatch {e['seed_path']}")
-        z = np.load(os.path.join(ep_dir, f"{e['episode_id']}.npz"))
-        acts = z["actions"]
-        world = World(scene, c)
-        tracker = make_tracker(c, scene)
-        frame_ts = sorted({0, len(acts) // 2, len(acts)})
-        frames, checks, holds = {}, {}, []
-        succ_t = -1
+    for sp, o, g, mode in picks:
+        scene = bind_instruction(recovery_scene4(sp, o, g, CONSTANTS), o, g,
+                                 True)
+        world = World(scene, CONSTANTS)
 
         def state():
             en = world.engine
-            o = [en.eff_x, en.eff_z]
+            r = [en.eff_x, en.eff_z]
             for bd in en.bodies:
-                o.extend([bd.x, bd.z, bd.vx, bd.vz])
-            return o
+                r.extend([bd.x, bd.z, bd.vx, bd.vz])
+            return r
 
-        checks["0"] = state()
-        frames["0"] = world.render_obs()
-        for t, a in enumerate(acts):
-            world.step(a)
-            done = tracker.update(world.priv_state())
-            holds.append(tracker.hold)
-            if (t + 1) % 10 == 0 or t == len(acts) - 1:
+        checks = {"0": state()}
+        for t in range(n_steps):
+            world.step(np.array([0.0, 0.0, 0.0]))
+            if (t + 1) % 10 == 0:
                 checks[str(t + 1)] = state()
-            if t + 1 in frame_ts:
-                frames[str(t + 1)] = world.render_obs()
-            if done:
-                succ_t = t
-                if t != len(acts) - 1:
-                    raise SystemExit(f"replay succeeded early {e['seed_path']}")
-        if (succ_t >= 0) != bool(e["success"]):
-            raise SystemExit(f"replay success mismatch {e['seed_path']}")
-        for t, fr in frames.items():
-            if not np.array_equal(fr, z["obs"][int(t)]):
-                raise SystemExit(f"replay frame mismatch {e['seed_path']} t={t}")
-        out.append({"kind": kind, "seed_path": e["seed_path"],
-                    "scene": scene6_to_dict(scene),
-                    "actions": [[float(v) for v in a] for a in acts],
-                    "holds": holds, "success": succ_t >= 0, "T": len(acts),
-                    "checks": checks,
-                    "frames": {t: b64(fr) for t, fr in frames.items()}})
-    return out
+        out.append({"seed_path": sp, "obj_slot": o, "goal_slot": g,
+                    "ped_mode": mode, "n_steps": n_steps,
+                    "scene": scene4_to_dict(scene), "checks": checks})
+    with open(os.path.join(out_dir, "engine_ped_start.json"), "w") as f:
+        json.dump(out, f, indent=1)
 
 
-def fixtures_r6(out_dir: str, tf1_dir: str, tf2_dir: str) -> None:
-    scenes, frames = [], []
-    i = 0
-    for kind in ("tf1", "tf2"):
-        for k in range(8):
-            sp = f"webfix6/{kind}/{BAND6}/{k}"
-            sc = generate_scene6(kind, sp, CONSTANTS)
-            scenes.append({"seed_path": sp, "kind": kind,
-                           "scene": scene6_to_dict(sc)})
-            if i % 3 == 0:
-                frames.append({"seed_path": sp, "kind": kind,
-                               "obs_b64": b64(World(sc, CONSTANTS).render_obs())})
-            i += 1
-    with open(os.path.join(out_dir, "scenes6.json"), "w") as f:
-        json.dump(scenes, f, indent=1)
-    with open(os.path.join(out_dir, "frames6.json"), "w") as f:
-        json.dump(frames, f, indent=1)
-    eps = tf_goldens(tf2_dir, "tf2", 3, 1) + tf_goldens(tf1_dir, "tf1", 1, 0)
-    with open(os.path.join(out_dir, "tf_episodes.json"), "w") as f:
-        json.dump(eps, f)
-    print("tf episode goldens:",
-          [(e["kind"], e["seed_path"], e["T"], e["success"]) for e in eps])
+def ddim_golden(model, sc, se, rows_ex, seed_tag: str, n: int) -> list:
+    """Per exported dp arm: the lab's torch DDIM draw on pinned noise
+    (BaseProposer.draws) vs the numpy twin of the TS batched DDIM loop on
+    the ORT eps graph; gated, and stored for web/tests/policy_io.test.ts."""
+    sched = schedule_of(model)
+    proposer = BaseProposer(model, "cpu", n)
+    tag = eval_tag("")
+    rows, worst = [], 0.0
+    for i, row in enumerate(rows_ex):
+        obs_t, obs_tm1, prop = row
+        prefix_d = draw_prefix(tag, f"webio7b/{seed_tag}/{i}", 0)
+        with torch.no_grad():
+            d_t = proposer.draws(obs_t[None], obs_tm1[None], prop[None],
+                                 [prefix_d])[0].numpy()
+        f = feeds_plain(row)
+        cond = sc.run(["cond"], f)[0]
+        noise = draw_noise(prefix_d, n, model.cfg.horizon).numpy()
+        d_ts = ts_ddim_draws(se, cond, noise, sched["abar"],
+                             sched["n_steps"], N_DDIM)
+        worst = max(worst, float(np.abs(d_ts - d_t).max()))
+        rows.append({"obs_t_b64": b64(obs_t), "obs_tm1_b64": b64(obs_tm1),
+                     "proprio": prop.tolist(), "n": n, "ddim_steps": N_DDIM,
+                     "noise_b64": b64(noise),
+                     "draws_b64": b64(d_t.astype(np.float32))})
+    if worst >= 1e-3:
+        raise SystemExit(f"DDIM draw parity fail: {worst}")
+    print(f"ddim draws parity ok ({worst:.2e})")
+    return rows
 
 
 def main():
-    p = argparse.ArgumentParser(description="R6 web export")
-    p.add_argument("--r6-base-ckpt", required=True,
-                   help="frozen token-free base dp of the F1-F3 R6 panel")
-    p.add_argument("--r6-rl-ckpt", required=True,
-                   help="R6 RL checkpoint trained on --r6-base-ckpt")
-    p.add_argument("--r6-tf2-base-ckpt", required=True,
-                   help="frozen base of the TF2 panel's RL seed")
-    p.add_argument("--r6-tf2-rl-ckpt", required=True,
-                   help="R6 TF2 RL checkpoint trained on --r6-tf2-base-ckpt")
-    p.add_argument("--tf2-episodes", required=True,
-                   help="recorded heldout_tf2 episode dir (index.json + "
-                        "npz) of --r6-tf2-rl-ckpt: tracker/raster goldens")
-    p.add_argument("--tf1-episodes", required=True,
-                   help="recorded heldout_tf1 episode dir with >=1 success")
+    p = argparse.ArgumentParser(description="R7b web export")
+    p.add_argument("--before-ckpt", required=True,
+                   help="reference imitation model (arm r7b_before)")
+    p.add_argument("--after-ckpt", required=True,
+                   help="retrained imitation model (arm r7b_after)")
     p.add_argument("--heldout-note", required=True,
-                   help='JSON: {"r6_base": "F1 .. F2 .. F3 .. /108", ...}')
+                   help='JSON object: arm id -> heldout note string')
+    p.add_argument("--rl-ckpt", default=None,
+                   help="optional R6-style RL checkpoint (wired for the "
+                        "next step; not used by the current export)")
+    p.add_argument("--rl-base-arm", choices=("r7b_before", "r7b_after"),
+                   default="r7b_after",
+                   help="dp arm whose checkpoint --rl-ckpt was trained on")
+    p.add_argument("--n-batch", type=int, default=32,
+                   help="eps parity / DDIM golden batch size")
+    p.add_argument("--ped-start-steps", type=int, default=60)
     p.add_argument("--out-model-dir", required=True)
     p.add_argument("--out-fixtures-dir", required=True)
     a = p.parse_args()
@@ -556,69 +584,79 @@ def main():
     os.makedirs(a.out_model_dir, exist_ok=True)
     os.makedirs(a.out_fixtures_dir, exist_ok=True)
     notes = json.loads(a.heldout_note)
+    arms = (("r7b_before", a.before_ckpt), ("r7b_after", a.after_ckpt))
+    for arm, _ in arms:
+        if arm not in notes:
+            raise SystemExit(f"--heldout-note lacks arm {arm}")
     ex = sample_policy_inputs()
 
     manifest = {"code_git_sha": git_sha(REPO), "constants_hash": CONSTANTS_HASH,
                 "exec_horizon": 8, "horizon": 16, "models": {}}
-
-    # ---- R6: base vs RL on identical scenes (F1-F3) + the TF2 stack panel
-    ex_tf2 = tf_rows_from_episode(a.tf2_episodes, "tf2", (8, 40, 72))
-    io6 = {}
-    r6_gates = {}
-    for base_arm, rl_arm, base_ck, rl_ck, rows_ex, family_note in (
-            ("r6_base", "r6_rl", a.r6_base_ckpt, a.r6_rl_ckpt, ex,
-             "f123"),
-            ("r6_base_tf2", "r6_rl_tf2", a.r6_tf2_base_ckpt, a.r6_tf2_rl_ckpt,
-             ex_tf2, "tf2")):
-        agent, rck = load_rl(rl_ck, base_ck)
-        meta = rck["agent_meta"]
-        model, ckpt = load_model(base_ck)
-        rows, schedule, g_eps = export_dp_batched(
-            model, a.out_model_dir, rows_ex, base_arm, meta["n_draws"])
-        io6[f"{base_arm}_eps"] = rows[:2]
-        manifest["models"][base_arm] = {
-            "kind": "ddpm", "cond_file": f"{base_arm}_cond.onnx",
-            "eps_file": f"{base_arm}_eps.onnx",
-            "ckpt": os.path.basename(base_ck), "step": ckpt.get("step"),
-            "heldout": notes.get(base_arm, "?"), "schedule": schedule,
+    io = {}
+    parity = {}
+    import onnxruntime as ort
+    loaded = {}
+    for arm, ck in arms:
+        model, ckpt = load_model(ck)
+        rows, schedule, gate = export_dp_batched(
+            model, a.out_model_dir, ex, arm, a.n_batch)
+        sc = ort.InferenceSession(os.path.join(a.out_model_dir, f"{arm}_cond.onnx"))
+        se = ort.InferenceSession(os.path.join(a.out_model_dir, f"{arm}_eps.onnx"))
+        io[f"{arm}_eps"] = rows[:2]
+        io[f"{arm}_ddim"] = ddim_golden(model, sc, se, ex[:2], arm, a.n_batch)
+        parity[arm] = gate
+        loaded[arm] = (model, ckpt, ck)
+        manifest["models"][arm] = {
+            "kind": "ddpm", "cond_file": f"{arm}_cond.onnx",
+            "eps_file": f"{arm}_eps.onnx",
+            "ckpt": os.path.basename(ck), "step": ckpt.get("step"),
+            "heldout": notes[arm], "schedule": schedule,
         }
-        base_model = model_from_state(rck["base"]["config"],
-                                      rck["base"]["state"], "cpu")
-        rows, g_rl = export_rl(agent, rck, base_model, a.out_model_dir,
-                               rows_ex, rl_arm, base_arm, family_note)
-        io6[f"{rl_arm}_score"] = rows[:3]
-        r6_gates[base_arm] = g_eps
-        r6_gates[rl_arm] = g_rl
+    if a.rl_ckpt:
+        # wired for the next step: adds an RL arm on top of one dp arm; the
+        # task->arm table below is NOT extended here (decide at that step)
+        _, _, base_ck = loaded[a.rl_base_arm]
+        agent, rck = load_rl(a.rl_ckpt, base_ck)
+        rl_arm = "r7b_rl"
+        meta = rck["agent_meta"]
+        rl_model = model_from_state(rck["base"]["config"],
+                                    rck["base"]["state"], "cpu")
+        rows, g_rl = export_rl(agent, rck, rl_model, a.out_model_dir, ex,
+                               rl_arm, a.rl_base_arm, "rl")
+        io[f"{rl_arm}_score"] = rows[:3]
+        parity[rl_arm] = g_rl
         manifest["models"][rl_arm] = {
-            "kind": "rl", "base_arm": base_arm,
-            "cond_file": f"{base_arm}_cond.onnx",
-            "eps_file": f"{base_arm}_eps.onnx",
+            "kind": "rl", "base_arm": a.rl_base_arm,
+            "cond_file": f"{a.rl_base_arm}_cond.onnx",
+            "eps_file": f"{a.rl_base_arm}_eps.onnx",
             "score_file": f"{rl_arm}_score.onnx",
-            "ckpt": os.path.basename(rl_ck),
-            "run": os.path.basename(os.path.dirname(rl_ck)),
+            "ckpt": os.path.basename(a.rl_ckpt),
+            "run": os.path.basename(os.path.dirname(a.rl_ckpt)),
             "step": rck["env_steps"], "step_unit": "env_steps",
             "base_ckpt": os.path.basename(base_ck),
             "base_run": os.path.basename(os.path.dirname(base_ck)),
-            "heldout": notes.get(rl_arm, "?"), "schedule": schedule,
+            "heldout": notes.get(rl_arm, "?"),
+            "schedule": manifest["models"][a.rl_base_arm]["schedule"],
             "sampler": "ddim10", "ddim_steps": N_DDIM,
             "n_draws": meta["n_draws"], "beta": meta["beta"],
             "n_heads": meta["n_heads"], "exec_window": WIN,
         }
-    manifest["r6_tasks"] = {"push": ["r6_base", "r6_rl"],
-                            "push_push": ["r6_base", "r6_rl"],
-                            "pick_place": ["r6_base", "r6_rl"],
-                            "tf2_stack": ["r6_base_tf2", "r6_rl_tf2"]}
-    manifest["r6_parity"] = r6_gates
-    with open(os.path.join(a.out_fixtures_dir, "policy_io_r6.json"), "w") as f:
-        json.dump(io6, f)
-    fixtures_r6(a.out_fixtures_dir, a.tf1_episodes, a.tf2_episodes)
+    both = [arm for arm, _ in arms]
+    manifest["tasks"] = {t: list(both) for t in
+                         ("push", "push_push", "pick_place", "commanded")}
+    manifest["parity"] = parity
+    with open(os.path.join(a.out_fixtures_dir, "policy_io_r7b.json"), "w") as f:
+        json.dump(io, f)
 
     fixtures_static(a.out_fixtures_dir)
     fixtures_r2(a.out_fixtures_dir)
     fixtures_r3(a.out_fixtures_dir)
+    fixtures_r4(a.out_fixtures_dir)
+    feasible = fixtures_r4_rec(a.out_fixtures_dir)
+    fixtures_ped_start(a.out_fixtures_dir, feasible, a.ped_start_steps)
     with open(os.path.join(a.out_model_dir, "manifest.json"), "w") as f:
         json.dump(manifest, f, indent=1)
-    print(f"exported R6 -> {a.out_model_dir}")
+    print(f"exported R7b -> {a.out_model_dir}")
 
 
 if __name__ == "__main__":

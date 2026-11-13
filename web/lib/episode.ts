@@ -8,7 +8,7 @@
 
 import { Engine } from "./engine";
 import { PolicyRunner } from "./policy";
-import { C, objectHalfWidth, restZ } from "./scenes";
+import { C, TILE_COLOR_A, TILE_COLOR_B, objectHalfWidth, restZ } from "./scenes";
 import { AnyScene, goalsOf, pedXOf } from "./scenes2";
 import { DrawObject, downsampleToObs, drawScene256, markersFor } from "./raster";
 import { TF1Tracker, TF2Tracker, Tracker } from "./truth6";
@@ -31,7 +31,12 @@ export class SuccessTracker implements Tracker {
   constructor(scene: AnyScene) {
     this.goals = goalsOf(scene);
     const pedX = pedXOf(scene);
-    if (pedX !== null) {
+    // world-v3 bound instructions carry goalKind: F4 scenes always
+    // have a pedestal, so min-z applies only to PED goals (truth.py
+    // make_tracker contract)
+    const kind = (scene as { goalKind?: string }).goalKind;
+    const pedGoal = kind !== undefined ? kind === "ped" : pedX !== null;
+    if (pedGoal && pedX !== null) {
       const t = scene.objects[this.goals[0][0]];
       this.minZ = C.groundZ + C.pedHeight + objectHalfWidth(t.shape) - 0.5;
     } else {
@@ -87,13 +92,19 @@ export class Episode {
 
   constructor(scene: AnyScene) {
     this.scene = scene;
+    const pedX = pedXOf(scene);
     this.engine = new Engine(
-      scene.objects.map((o) => [
-        o.shape, objectHalfWidth(o.shape),
-        o.shape === "ball" ? C.ballMass : C.blockMass,
-        o.x0, restZ(o.shape),
-      ] as [string, number, number, number, number]),
-      scene.effX0, scene.effZ0, pedXOf(scene));
+      scene.objects.map((o) => {
+        const half = objectHalfWidth(o.shape);
+        // R7 amendment #12 spawn rule (world.py): a body whose x0 lies
+        // over the pedestal footprint starts on its top
+        const onPed = pedX !== null && Math.abs(o.x0 - pedX) < C.pedHalfW + half;
+        return [
+          o.shape, half, o.shape === "ball" ? C.ballMass : C.blockMass,
+          o.x0, restZ(o.shape) + (onPed ? C.pedHeight : 0),
+        ] as [string, number, number, number, number];
+      }),
+      scene.effX0, scene.effZ0, pedX);
     this.tracker = makeTracker(scene);
     this.tMax = goalsOf(scene).length > 1 ? C.tMaxTwoStage : C.tMax;
     this.status = { t: 0, dist: this.tracker.dist(this.engine), done: false,
@@ -113,10 +124,81 @@ export class Episode {
   }
 
   render256(): Uint8Array {
-    const sc = this.scene as { marker?: boolean };
+    const sc = this.scene as { tileXa?: number; tileXb?: number;
+                               marker?: boolean };
+    const tiles: [number, readonly number[]][] = [];
+    if (sc.tileXa !== undefined) tiles.push([sc.tileXa, TILE_COLOR_A]);
+    if (sc.tileXb !== undefined) tiles.push([sc.tileXb, TILE_COLOR_B]);
     const markers = sc.marker === false ? [] : markersFor(this.scene);
     return drawScene256(this.engine.effX, this.engine.effZ, this.gripPrev,
-      this.drawObjects(), markers, pedXOf(this.scene));
+      this.drawObjects(), markers, pedXOf(this.scene),
+      tiles.length ? tiles : null);
+  }
+
+  /**
+   * Interactive "nudge" (no Python counterpart): put the target object
+   * `offset` world units (signed) from its GOAL centre, so a nudge of
+   * more than the success tolerance always knocks it out of its goal
+   * whichever side it was resting on. Clamped inside the walls, never
+   * overlapping another object or the pedestal body. An object resting
+   * on the pedestal that is still over its footprint stays on top;
+   * otherwise it is placed at ground rest height. Velocity is zeroed, any
+   * latch released, and the episode clock and success hold restart so
+   * the policy gets a fresh time budget. The target is the goal object
+   * currently closest to its goal (the one a nudge undoes). Returns the
+   * displacement actually applied.
+   */
+  nudge(offset: number): number {
+    const goals = goalsOf(this.scene);
+    let ti = goals[0][0];
+    let tgx = goals[0][1];
+    let best = Infinity;
+    for (const [i, gx] of goals) {
+      const d = Math.abs(this.engine.bodies[i].x - gx);
+      if (d < best) { best = d; ti = i; tgx = gx; }
+    }
+    const eng = this.engine;
+    const b = eng.bodies[ti];
+    const pedX = eng.pedX;
+    const x0 = b.x;
+    const dx = tgx + offset - x0;
+    const s = dx >= 0 ? 1 : -1;
+    const wasOnPed = pedX !== null && Math.abs(x0 - pedX) < C.pedHalfW + b.half
+      && b.z >= C.groundZ + C.pedHeight + b.half - 0.5;
+    const lo = C.wallXLo + b.half + 1.0;
+    const hi = C.wallXHi - b.half - 1.0;
+    let x = Math.max(lo, Math.min(hi, x0 + dx));
+    for (let i = 0; i < eng.bodies.length; i++) {
+      if (i === ti) continue;
+      const o = eng.bodies[i];
+      const gap = b.half + o.half + 1.0;
+      if (Math.abs(x - o.x) < gap) x = o.x - s * gap;
+    }
+    if (pedX !== null && !wasOnPed
+        && Math.abs(x - pedX) < C.pedHalfW + b.half) {
+      x = pedX - s * (C.pedHalfW + b.half + 0.25);
+    }
+    x = Math.max(lo, Math.min(hi, x));
+    // squeezed out by walls / neighbours / the pedestal: stay where it was
+    const stillOnPed = wasOnPed && pedX !== null
+      && Math.abs(x - pedX) < C.pedHalfW + b.half;
+    const clash = eng.bodies.some((o, i) => i !== ti
+      && Math.abs(x - o.x) < b.half + o.half + 0.5)
+      || (pedX !== null && !stillOnPed
+          && Math.abs(x - pedX) < C.pedHalfW + b.half);
+    if (clash) x = x0;
+    const finalOnPed = wasOnPed && pedX !== null
+      && Math.abs(x - pedX) < C.pedHalfW + b.half;
+    b.x = x;
+    b.z = finalOnPed ? C.groundZ + C.pedHeight + b.half : restZ(b.shape);
+    b.vx = 0.0;
+    b.vz = 0.0;
+    eng.latchedIdx = null;
+    this.t = 0;
+    this.tracker = makeTracker(this.scene);
+    this.status = { t: 0, dist: this.tracker.dist(eng), done: false,
+                    success: false };
+    return x - x0;
   }
 
   proprio(): Float32Array {

@@ -1,0 +1,366 @@
+[
+ {
+  "seed_path": "webfix4r/0",
+  "obj_slot": 0,
+  "goal_slot": "tile_a",
+  "ped_mode": "beside",
+  "feasible": true,
+  "scene": {
+   "scene_id": "webfix4r_0_rec",
+   "seed_path": "webfix4r/0",
+   "objects": [
+    {
+     "shape": "block",
+     "color_idx": 0,
+     "x0": 24.75
+    },
+    {
+     "shape": "ball",
+     "color_idx": 1,
+     "x0": 54.75
+    }
+   ],
+   "tile_xa": 30.25,
+   "tile_xb": 44.75,
+   "ped_x": 14.5,
+   "eff_x0": 55.25,
+   "eff_z0": 34.5,
+   "v": 4
+  }
+ },
+ {
+  "seed_path": "webfix4r/0",
+  "obj_slot": 0,
+  "goal_slot": "tile_b",
+  "ped_mode": "beside",
+  "feasible": true,
+  "scene": {
+   "scene_id": "webfix4r_0_rec",
+   "seed_path": "webfix4r/0",
+   "objects": [
+    {
+     "shape": "block",
+     "color_idx": 0,
+     "x0": 39.25
+    },
+    {
+     "shape": "ball",
+     "color_idx": 1,
+     "x0": 54.75
+    }
+   ],
+   "tile_xa": 30.25,
+   "tile_xb": 44.75,
+   "ped_x": 14.5,
+   "eff_x0": 55.25,
+   "eff_z0": 34.5,
+   "v": 4
+  }
+ },
+ {
+  "seed_path": "webfix4r/0",
+  "obj_slot": 0,
+  "goal_slot": "ped",
+  "ped_mode": "beside",
+  "feasible": true,
+  "scene": {
+   "scene_id": "webfix4r_0_rec",
+   "seed_path": "webfix4r/0",
+   "objects": [
+    {
+     "shape": "block",
+     "color_idx": 0,
+     "x0": 27.0
+    },
+    {
+     "shape": "ball",
+     "color_idx": 1,
+     "x0": 54.75
+    }
+   ],
+   "tile_xa": 30.25,
+   "tile_xb": 44.75,
+   "ped_x": 14.5,
+   "eff_x0": 55.25,
+   "eff_z0": 34.5,
+   "v": 4
+  }
+ },
+ {
+  "seed_path": "webfix4r/0",
+  "obj_slot": 1,
+  "goal_slot": "tile_a",
+  "ped_mode": "beside",
+  "feasible": true,
+  "scene": {
+   "scene_id": "webfix4r_0_rec",
+   "seed_path": "webfix4r/0",
+   "objects": [
+    {
+     "shape": "block",
+     "color_idx": 0,
+     "x0": 37.5
+    },
+    {
+     "shape": "ball",
+     "color_idx": 1,
+     "x0": 24.75
+    }
+   ],
+   "tile_xa": 30.25,
+   "tile_xb": 44.75,
+   "ped_x": 14.5,
+   "eff_x0": 55.25,
+   "eff_z0": 34.5,
+   "v": 4
+  }
+ },
+ {
+  "seed_path": "webfix4r/0",
+  "obj_slot": 1,
+  "goal_slot": "tile_b",
+  "ped_mode": "beside",
+  "feasible": true,
+  "scene": {
+   "scene_id": "webfix4r_0_rec",
+   "seed_path": "webfix4r/0",
+   "objects": [
+    {
+     "shape": "block",
+     "color_idx": 0,
+     "x0": 37.5
+    },
+    {
+     "shape": "ball",
+     "color_idx": 1,
+     "x0": 48.0
+    }
+   ],
+   "tile_xa": 30.25,
+   "tile_xb": 44.75,
+   "ped_x": 14.5,
+   "eff_x0": 55.25,
+   "eff_z0": 34.5,
+   "v": 4
+  }
+ },
+ {
+  "seed_path": "webfix4r/0",
+  "obj_slot": 1,
+  "goal_slot": "ped",
+  "ped_mode": "beside",
+  "feasible": true,
+  "scene": {
+   "scene_id": "webfix4r_0_rec",
+   "seed_path": "webfix4r/0",
+   "objects": [
+    {
+     "shape": "block",
+     "color_idx": 0,
+     "x0": 37.5
+    },
+    {
+     "shape": "ball",
+     "color_idx": 1,
+     "x0": 27.0
+    }
+   ],
+   "tile_xa": 30.25,
+   "tile_xb": 44.75,
+   "ped_x": 14.5,
+   "eff_x0": 55.25,
+   "eff_z0": 34.5,
+   "v": 4
+  }
+ },
+ {
+  "seed_path": "webfix4r/1",
+  "obj_slot": 0,
+  "goal_slot": "tile_a",
+  "ped_mode": "on",
+  "feasible": true,
+  "scene": {
+   "scene_id": "webfix4r_1_rec",
+   "seed_path": "webfix4r/1",
+   "objects": [
+    {
+     "shape": "ball",
+     "color_idx": 0,
+     "x0": 28.0
+    },
+    {
+     "shape": "ball",
+     "color_idx": 1,
+     "x0": 10.25
+    }
+   ],
+   "tile_xa": 34.75,
+   "tile_xb": 18.25,
+   "ped_x": 49.5,
+   "eff_x0": 21.25,
+   "eff_z0": 41.5,
+   "v": 4
+  }
+ },
+ {
+  "seed_path": "webfix4r/1",
+  "obj_slot": 0,
+  "goal_slot": "tile_b",
+  "ped_mode": "on",
+  "feasible": true,
+  "scene": {
+   "scene_id": "webfix4r_1_rec",
+   "seed_path": "webfix4r/1",
+   "objects": [
+    {
+     "shape": "ball",
+     "color_idx": 0,
+     "x0": 23.25
+    },
+    {
+     "shape": "ball",
+     "color_idx": 1,
+     "x0": 10.25
+    }
+   ],
+   "tile_xa": 34.75,
+   "tile_xb": 18.25,
+   "ped_x": 49.5,
+   "eff_x0": 21.25,
+   "eff_z0": 41.5,
+   "v": 4
+  }
+ },
+ {
+  "seed_path": "webfix4r/1",
+  "obj_slot": 0,
+  "goal_slot": "ped",
+  "ped_mode": "on",
+  "feasible": true,
+  "scene": {
+   "scene_id": "webfix4r_1_rec",
+   "seed_path": "webfix4r/1",
+   "objects": [
+    {
+     "shape": "ball",
+     "color_idx": 0,
+     "x0": 42.75
+    },
+    {
+     "shape": "ball",
+     "color_idx": 1,
+     "x0": 10.25
+    }
+   ],
+   "tile_xa": 34.75,
+   "tile_xb": 18.25,
+   "ped_x": 49.5,
+   "eff_x0": 21.25,
+   "eff_z0": 41.5,
+   "v": 4
+  }
+ },
+ {
+  "seed_path": "webfix4r/1",
+  "obj_slot": 1,
+  "goal_slot": "ped",
+  "ped_mode": "on",
+  "feasible": true,
+  "scene": {
+   "scene_id": "webfix4r_1_rec",
+   "seed_path": "webfix4r/1",
+   "objects": [
+    {
+     "shape": "ball",
+     "color_idx": 0,
+     "x0": 28.25
+    },
+    {
+     "shape": "ball",
+     "color_idx": 1,
+     "x0": 42.75
+    }
+   ],
+   "tile_xa": 34.75,
+   "tile_xb": 18.25,
+   "ped_x": 49.5,
+   "eff_x0": 21.25,
+   "eff_z0": 41.5,
+   "v": 4
+  }
+ },
+ {
+  "seed_path": "webfix4r/2",
+  "obj_slot": 0,
+  "goal_slot": "ped",
+  "ped_mode": "beside",
+  "feasible": true,
+  "scene": {
+   "scene_id": "webfix4r_2_rec",
+   "seed_path": "webfix4r/2",
+   "objects": [
+    {
+     "shape": "ball",
+     "color_idx": 0,
+     "x0": 25.75
+    },
+    {
+     "shape": "ball",
+     "color_idx": 1,
+     "x0": 36.75
+    }
+   ],
+   "tile_xa": 30.75,
+   "tile_xb": 45.0,
+   "ped_x": 15.5,
+   "eff_x0": 48.5,
+   "eff_z0": 42.0,
+   "v": 4
+  }
+ },
+ {
+  "seed_path": "webfix4r/4",
+  "obj_slot": 0,
+  "goal_slot": "ped",
+  "ped_mode": "beside",
+  "feasible": false,
+  "scene": null
+ },
+ {
+  "seed_path": "webfix4r/5",
+  "obj_slot": 0,
+  "goal_slot": "ped",
+  "ped_mode": "beside",
+  "feasible": false,
+  "scene": null
+ },
+ {
+  "seed_path": "webfix4r/6",
+  "obj_slot": 0,
+  "goal_slot": "ped",
+  "ped_mode": "on",
+  "feasible": true,
+  "scene": {
+   "scene_id": "webfix4r_6_rec",
+   "seed_path": "webfix4r/6",
+   "objects": [
+    {
+     "shape": "block",
+     "color_idx": 0,
+     "x0": 22.0
+    },
+    {
+     "shape": "ball",
+     "color_idx": 1,
+     "x0": 37.5
+    }
+   ],
+   "tile_xa": 45.25,
+   "tile_xb": 31.5,
+   "ped_x": 14.25,
+   "eff_x0": 48.0,
+   "eff_z0": 43.0,
+   "v": 4
+  }
+ }
+]
