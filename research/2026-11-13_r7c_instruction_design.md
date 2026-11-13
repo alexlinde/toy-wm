@@ -141,3 +141,17 @@ R7c line: $60 (Phase 0 ≈ $10, Phase 1 ≈ $25–35, Phase 2 ≈ $5–10).
 Program ≈ $215 of $500 at the start of R7c.
 
 ## Amendment log
+- **#1 (2026-11-13, before any Phase 0 model trained): both renderings
+  are collected on the training box.** §3 said MARK reuses R3's marker
+  corpora and the marker-free corpora are verified identical to them
+  episode by episode. That check stopped the first launch on all three
+  boxes: R3's corpora were collected on the VM (numpy 2.5) and the
+  boxes run numpy 1.26, so the push teacher's actions differ in the
+  last ulp in 377 of 2,080 episodes and 4 episodes diverge visibly
+  (same outcome and length). Fix: each box collects the marker and the
+  marker-free renderings itself (same namespaces, same teacher), the
+  check is bit-exact between those twins, and MARK trains on the
+  box-collected marker corpora. Nothing else changes. Cost of the
+  false start: about 5 idle minutes on three boxes. Launched at commit
+  41b622d on 3 × A100 (us-east-1), one seed per box. Jobs:
+  `artifacts/r7c_p0_jobs.py`.

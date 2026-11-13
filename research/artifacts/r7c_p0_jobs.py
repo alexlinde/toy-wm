@@ -8,7 +8,7 @@ STEPS = 137000
 CORP = [("f4", "commanded", 1500, "demos/r4c", T5),
         ("f4rec", "commanded_rec", 300, "r7rec/corpus", T5),
         ("f4rec_ped", "commanded_rec", 280, "r7rec/corpus_ped", "o0_ped,o1_ped")]
-MARK = {"f4": f"{R}/r7b_corpus_marker_xl", "f4rec": f"{R}/r7b_corpus_f4rec", "f4rec_ped": f"{R}/r7b_corpus_f4rec_ped"}
+MARK = {n: f"{R}/r7c_corpus_mk_{n}" for n, *_ in CORP}   # marker twins, collected on the same box
 NOMK = {n: f"{R}/r7c_corpus_{n}" for n, *_ in CORP}
 SU = {"mark": {"f4": "suite_f4_heldout_marker_v1", "rec": "suite_f4_recovery_marker_v1"},
       "tok": {"f4": "suite_f4_heldout_v1", "rec": "suite_f4_recovery_v1"}}
@@ -17,11 +17,11 @@ ARMS = {"mark": ("none", MARK, "mark"), "late": ("late", NOMK, "tok"), "film": (
 jobs = []
 if kind == "collect":
     for n, task, eps, ns, bands in CORP:
-        od = NOMK[n]
-        jobs.append({"name": f"corpus_{n}", "out": od, "done": f"{od}/index.json", "cmd": [
-            "python3", "-m", "toy_wm.data.collect", "--mode", "demos", "--action-noise", "0.0",
-            "--task", task, "--episodes", str(eps), "--seed-namespace", ns, "--bands", bands,
-            "--policy", "teacher:auto4_v2", "--marker", "0", "--out", od]})
+        for mk, od in (("0", NOMK[n]), ("1", MARK[n])):
+            jobs.append({"name": f"corpus_{n}_m{mk}", "out": od, "done": f"{od}/index.json", "cmd": [
+                "python3", "-m", "toy_wm.data.collect", "--mode", "demos", "--action-noise", "0.0",
+                "--task", task, "--episodes", str(eps), "--seed-namespace", ns, "--bands", bands,
+                "--policy", "teacher:auto4_v2", "--marker", mk, "--out", od]})
 for s in seeds:
     for arm, (instr, corp, su) in ARMS.items():
         o = f"{R}/r7c/p0/{arm}_s{s}"
