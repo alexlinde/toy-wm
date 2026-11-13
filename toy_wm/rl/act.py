@@ -27,7 +27,7 @@ def redq_path(tag: str, seed_path: str, replan: int) -> str:
 @torch.no_grad()
 def act_batch(agent, frames_t, frames_tm1, proprio, draws: torch.Tensor,
               tag: str, seed_paths: list, replans: list, sample_edits: bool,
-              device: str) -> tuple:
+              device: str, edit_scale: float) -> tuple:
     """frames_* uint8 [B,64,64,3]; proprio raw [B,4]; draws [B,N,8,3] on
     device. -> (chosen continuous windows [B,8,3], idx [B], q [B],
     n_candidates)."""
@@ -44,7 +44,7 @@ def act_batch(agent, frames_t, frames_tm1, proprio, draws: torch.Tensor,
                                for sp, r in zip(seed_paths, replans)]).to(device)
     else:
         enc_on = pf_on = eps = None
-    cands = candidates(agent, enc_on, pf_on, draws, eps)
+    cands = candidates(agent, enc_on, pf_on, draws, eps, edit_scale)
     pairs = torch.tensor([head_pair_from_path(redq_path(tag, sp, r),
                                               agent.n_heads)
                           for sp, r in zip(seed_paths, replans)],

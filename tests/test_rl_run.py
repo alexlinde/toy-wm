@@ -103,7 +103,7 @@ def test_draw_cache_equals_next_replan_draws(fx):
         ch, _idx, _q, _n = act_batch(agent, fr[[a["f_t"][i]]],
                                      fr[[a["f_tm1"][i]]], a["prop_t"][[i]],
                                      d, cfg.run_tag, [sp],
-                                     [int(a["replan"][i])], True, "cpu")
+                                     [int(a["replan"][i])], True, "cpu", 1.0)
         assert torch.allclose(ch[0], torch.from_numpy(a["window"][i]),
                               atol=1e-5)
         checked += 1
@@ -165,11 +165,11 @@ def test_rl_policy_deploys_deterministically(fx):
     from toy_wm.rl.policy import RLPolicy
     cfg, _s, h = fx("N")
     path = os.path.join(cfg.out, "ckpt_final.pt")
-    scene = families.rl_scene("f1", "test/rl_deploy", 0, C)
+    scene = families.rl_scene("f1", "test/rl_deploy", 0, C, 0.0)
     w = World(scene, C)
     frame, prop = w.render_obs(), w.proprio()
-    p1 = RLPolicy.from_file(path, "cpu", scene.seed_path, "")
-    p2 = RLPolicy.from_file(path, "cpu", scene.seed_path, "")
+    p1 = RLPolicy.from_file(path, "cpu", scene.seed_path, "", None)
+    p2 = RLPolicy.from_file(path, "cpu", scene.seed_path, "", None)
     a1 = [p1.act_pixels(frame, prop)[0] for _ in range(3)]
     a2 = [p2.act_pixels(frame, prop)[0] for _ in range(3)]
     assert all(np.array_equal(x, y) for x, y in zip(a1, a2))
@@ -179,7 +179,7 @@ def test_rl_policy_deploys_deterministically(fx):
                         [draw_prefix("eval", scene.seed_path, 0)])
     ch, _i, _q, _n = act_batch(h["agent"], frame[None], frame[None],
                                prop[None], d, "eval", [scene.seed_path], [0],
-                               False, "cpu")
+                               False, "cpu", 1.0)
     ex = ch[0].numpy().copy()
     ex[:, 2] = (ex[:, 2] > 0.5).astype(np.float32)
     assert np.allclose(np.clip(ex, -1, 1)[:3], np.stack(a1), atol=1e-6)
@@ -222,11 +222,11 @@ def test_six_family_pool_smoke_on_ssm_aux_base(tmp_path):
     ck = torch.load(path, map_location="cpu", weights_only=False)
     assert ck["base"]["config"]["trunk"] == "ssm_aux"
     assert any(k.startswith("aux_head.") for k in ck["base"]["state"])
-    pol = RLPolicy.from_file(path, "cpu", "test/aux_deploy", "")
+    pol = RLPolicy.from_file(path, "cpu", "test/aux_deploy", "", None)
     assert pol.base.model.aux_head is not None
     for k, v in pol.base.model.state_dict().items():
         assert torch.equal(v, ck["base"]["state"][k]), k
-    scene = families.rl_scene("f4", "test/aux_deploy", 0, C)
+    scene = families.rl_scene("f4", "test/aux_deploy", 0, C, 0.0)
     w = World(scene, C)
     a, _ = pol.act_pixels(w.render_obs(), w.proprio())
     assert a.shape == (3,) and a[2] in (0.0, 1.0)

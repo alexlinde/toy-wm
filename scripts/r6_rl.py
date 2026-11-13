@@ -81,6 +81,15 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--threads", type=int, default=0,
                    help="torch intra-op threads in the learner process "
                         "(0 = leave torch's choice)")
+    p.add_argument("--deploy-edit-scale", type=float, default=1.0,
+                   help="deploy-time multiplier on the edit; recorded in "
+                        "the checkpoint's agent_meta, no effect on training")
+    p.add_argument("--timeout-terminal", type=int, choices=[0, 1], default=0,
+                   help="1 = a t_max cutoff is stored terminal with r=0 "
+                        "(online and failed prior episodes), not truncated")
+    p.add_argument("--recovery-frac", type=float, default=0.0,
+                   help="share of f2/f4 RL episodes started from near-miss "
+                        "scenes (0 <= x <= 1)")
     return p
 
 
@@ -92,6 +101,8 @@ def config_from_args(a):
             raise FileNotFoundError(f"--demos corpus without index.json: {d}")
     if not os.path.isfile(a.base):
         raise FileNotFoundError(a.base)
+    if not 0.0 <= a.recovery_frac <= 1.0:
+        raise ValueError(f"--recovery-frac must be in [0, 1]: {a.recovery_frac}")
     carry = "" if a.carry_from == "none" else a.carry_from
     if carry and not os.path.isfile(carry):
         raise FileNotFoundError(carry)
@@ -106,7 +117,10 @@ def config_from_args(a):
         layers=a.layers, save_every=a.save_every,
         memory_episodes=a.memory_episodes, carry_from=carry,
         anchor_lambda=a.anchor_lambda, log_every=a.log_every,
-        fine_timers=bool(a.fine_timers))
+        fine_timers=bool(a.fine_timers),
+        deploy_edit_scale=a.deploy_edit_scale,
+        timeout_terminal=bool(a.timeout_terminal),
+        recovery_frac=a.recovery_frac)
 
 
 def main() -> int:

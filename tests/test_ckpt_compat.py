@@ -121,14 +121,15 @@ def test_rl_acting_bit_identical(name):
     from toy_wm.rl.policy import RLPolicy
     scene = _f2_scene()
     f0, f1, prop = _frames(scene)
-    pol = RLPolicy.from_file(_p(RLS[name]), "cpu", scene.seed_path, "")
+    pol = RLPolicy.from_file(_p(RLS[name]), "cpu", scene.seed_path, "",
+                              None)
     pol.prev_frame = f0
     pol._replan(f1, prop)
     draws = pol.base.draws(f1[None], f0[None], prop[None],
                            [draw_prefix("eval", scene.seed_path, 0)])
     chosen, idx, q, nc = act_batch(pol.agent, f1[None], f0[None], prop[None],
                                    draws, "eval", [scene.seed_path], [0],
-                                   False, "cpu")
+                                   False, "cpu", 1.0)
     got = {"draws": sha(draws), "chosen": sha(chosen), "idx": int(idx[0]),
            "q": float(q[0]), "q_sha": sha(q), "n_cand": int(nc),
            "policy_buffer": sha(torch.from_numpy(np.stack(pol.buffer))),

@@ -97,11 +97,11 @@ def test_beta0_candidates_are_only_base_windows():
     draws = torch.rand((2, 5, 8, 3)) * 2 - 1
     ag0 = tiny_agent(0.0)
     assert ag0.actor is None
-    assert torch.equal(candidates(ag0, None, None, draws, None), draws)
+    assert torch.equal(candidates(ag0, None, None, draws, None, 1.0), draws)
     ag = tiny_agent(0.1)
     e = torch.randn(2, 128)
     pf = torch.randn(2, 32)
-    c = candidates(ag, e, pf, draws, torch.randn(2, 5, 24))
+    c = candidates(ag, e, pf, draws, torch.randn(2, 5, 24), 1.0)
     assert c.shape == (2, 10, 8, 3)
     assert torch.equal(c[:, :5], draws)
     assert (c[:, 5:] - draws).abs().max() <= 0.1 + 1e-6
@@ -136,7 +136,7 @@ def test_grip_scored_binarized_consistently():
 # ------------------------------------------------------------ env
 
 def _teacher_episode(family: str, idx: int):
-    scene = families.rl_scene(family, "test/rl_env", idx, C)
+    scene = families.rl_scene(family, "test/rl_env", idx, C, 0.0)
     res = rollout(scene, PushTeacher(C, STOP_FRAC_V1), C, 0.0, scene.seed_path, False)
     return scene, res
 
@@ -165,7 +165,7 @@ def test_reward_fires_exactly_on_tracker_success_step():
 
 
 def test_timeout_is_truncation_not_terminal():
-    scene = families.rl_scene("f1", "test/rl_env", 1, C)
+    scene = families.rl_scene("f1", "test/rl_env", 1, C, 0.0)
     slot = EnvSlot()
     slot.reset("f1", scene, C)
     idle = np.zeros((8, 3), dtype=np.float32)
@@ -188,7 +188,7 @@ def idle_frames(scene, n):
 
 
 def test_vecenv_workers_match_inprocess():
-    scenes = [families.rl_scene(f, "test/rl_vec", 0, C) for f in ("f1", "f3")]
+    scenes = [families.rl_scene(f, "test/rl_vec", 0, C, 0.0) for f in ("f1", "f3")]
     outs = []
     for workers in (0, 2):
         v = VecEnv(2, workers, C)
@@ -341,11 +341,11 @@ def test_no_priv_state_reaches_any_network_input():
 
 def test_demo_windows_decomposition():
     acts = np.arange(19 * 3, dtype=np.float32).reshape(19, 3)
-    w = demo_windows(acts, 19, True)
+    w = demo_windows(acts, 19, True, False)
     assert [(t, k) for t, k, *_ in w] == [(0, 8), (8, 8), (16, 3)]
     assert [x[3] for x in w] == [0.0, 0.0, 1.0] and w[-1][4] and not w[-1][5]
     assert np.array_equal(w[-1][2][3:], np.tile(acts[18], (5, 1)))
-    wf = demo_windows(acts, 19, False)
+    wf = demo_windows(acts, 19, False, False)
     assert wf[-1][3] == 0.0 and not wf[-1][4] and wf[-1][5]
 
 

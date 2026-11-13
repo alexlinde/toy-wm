@@ -248,10 +248,12 @@ class Agent(nn.Module):
 # ------------------------------------------------------------ OTF
 
 def candidates(agent: Agent, enc_on: torch.Tensor, pf_on: torch.Tensor,
-               draws: torch.Tensor, eps) -> torch.Tensor:
+               draws: torch.Tensor, eps, edit_scale: float) -> torch.Tensor:
     """draws [B,N,8,3] (continuous base windows) -> candidate windows
     [B,C,8,3], C = N (beta == 0) or 2N (base ∪ clip(base + edit)).
-    eps: [B,N,24] noise for a SAMPLED edit, or None for the MEAN edit."""
+    eps: [B,N,24] noise for a SAMPLED edit, or None for the MEAN edit.
+    edit_scale: deploy-time multiplier on the edit (1.0 = training rule,
+    bit-identical: the multiply is skipped)."""
     if agent.actor is None:
         return draws
     B, N = draws.shape[0], draws.shape[1]
@@ -263,6 +265,8 @@ def candidates(agent: Agent, enc_on: torch.Tensor, pf_on: torch.Tensor,
     else:
         edit, _ = agent.actor.sample(e, p, w, eps.reshape(B * N, WIN_D),
                                      agent.beta)
+    if edit_scale != 1.0:
+        edit = edit_scale * edit
     edited = clip_window((w + edit).reshape(B, N, WIN, ACT_DIM))
     return torch.cat([draws, edited], dim=1)
 

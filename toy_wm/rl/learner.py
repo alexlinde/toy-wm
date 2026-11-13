@@ -130,7 +130,7 @@ class Learner:
             eps = self._eps((B, N, WIN_D))
         else:
             enc_on = pf_on = eps = None
-        cands = candidates(ag, enc_on, pf_on, b["draws_n"], eps)
+        cands = candidates(ag, enc_on, pf_on, b["draws_n"], eps, 1.0)
         q_all = ag.critic_target.q_values(enc_tg, pf_tg, exec_window(cands))
         v = min2(q_all, self._pair(B)).max(dim=1).values
         return td_target(b["r"], b["k"], b["terminal"], self.gamma, v)

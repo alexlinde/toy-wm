@@ -1,7 +1,8 @@
 """R6 family registry: one entry point for RL/demo scene sampling.
 
   FAMILIES                      the five R6 families + F4 (R7 am. #2)
-  rl_scene(family, ns, i, c)    scene i of namespace ns (non-suite ns only)
+  rl_scene(family, ns, i, c, recovery_frac)
+                                scene i of namespace ns (non-suite ns only)
   t_max(family, c)              episode horizon in control steps
 
 f1/f2/f3 use the SAME generators and band sets R3 used for F1 push /
@@ -44,9 +45,10 @@ import os
 from toy_wm.world.constants import PhysicsConstants
 from toy_wm.world.rng import rng_for
 from toy_wm.world.scenes import demo_scene
-from toy_wm.world.scenes2 import demo_scene2
+from toy_wm.world.scenes2 import demo_scene2, recovery_scene2
 from toy_wm.world.scenes3 import demo_scene3
-from toy_wm.world.scenes4 import bind_instruction, demo_scene4, scene4_hash
+from toy_wm.world.scenes4 import (RecoveryInfeasible, bind_instruction,
+                                  demo_scene4, recovery_scene4, scene4_hash)
 from toy_wm.world.scenes6 import demo_scene6
 
 FAMILIES = ("f1", "f2", "f3", "tf1", "tf2", "f4")   # append-only
@@ -91,14 +93,47 @@ def rl_cell(namespace: str, index: int) -> tuple:
                      .randbelow(len(RL_CELLS4))]
 
 
-def rl_scene(family: str, namespace: str, index: int, c: PhysicsConstants):
+def is_recovery_scene(scene) -> bool:
+    """True iff the scene is a near-miss (recovery) start: its generator
+    id carries the `_rec` suffix (F4 tasks append `__<slot>_<goal>` after
+    it when bound)."""
+    return scene.scene_id.split("__")[0].endswith("_rec")
+
+
+def rl_recovery_draw(family: str, namespace: str, index: int,
+                     recovery_frac: float) -> bool:
+    """Independent per-episode stream (never touches the scene streams)."""
+    return rng_for(f"{namespace}/{family}/rec/{index}").randbelow(10000) \
+        < round(recovery_frac * 10000)
+
+
+def rl_scene(family: str, namespace: str, index: int, c: PhysicsConstants,
+             recovery_frac: float):
+    """recovery_frac == 0.0 is exactly the plain sampler. > 0: for f4/f2 a
+    fraction of episodes start from a near-miss scene (f4: recovery_scene4
+    for the same cell, plain scene on RecoveryInfeasible); other families
+    ignore it."""
     if family not in FAMILIES:
         raise ValueError(f"unknown family {family!r}")
+    if not 0.0 <= recovery_frac <= 1.0:
+        raise ValueError(f"recovery_frac must be in [0, 1]: {recovery_frac}")
     hashes = committed_suite_hashes()
+    use_rec = recovery_frac > 0.0 and family in ("f4", "f2") \
+        and rl_recovery_draw(family, namespace, index, recovery_frac)
     if family == "f4":
         obj_slot, goal_slot = rl_cell(namespace, index)
-        task = bind_instruction(demo_scene4(namespace, index, c, hashes),
-                                obj_slot, goal_slot, True)
+        base_scene = None
+        if use_rec:
+            if namespace.startswith("suite"):
+                raise ValueError("rl namespaces must not start with 'suite'")
+            try:
+                base_scene = recovery_scene4(f"{namespace}/{index}",
+                                             obj_slot, goal_slot, c)
+            except RecoveryInfeasible:
+                base_scene = None
+        if base_scene is None:
+            base_scene = demo_scene4(namespace, index, c, hashes)
+        task = bind_instruction(base_scene, obj_slot, goal_slot, True)
         if scene4_hash(task) in hashes:
             raise RuntimeError(f"rl scene {task.scene_id} collides with a "
                                "suite")
@@ -106,6 +141,8 @@ def rl_scene(family: str, namespace: str, index: int, c: PhysicsConstants):
     if family == "tf1" or family == "tf2":
         return demo_scene6(family, namespace, index, c, hashes)
     band = rl_band(family, namespace, index)
+    if use_rec:
+        return recovery_scene2(namespace, index, band, c, hashes)
     gen = {"f1": demo_scene, "f2": demo_scene2, "f3": demo_scene3}[family]
     return gen(namespace, index, band, c, hashes)
 

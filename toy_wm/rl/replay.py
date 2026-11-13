@@ -487,9 +487,12 @@ def memory_composition(a: dict) -> dict:
 
 # ------------------------------------------------------------ prior data
 
-def demo_windows(actions: np.ndarray, T: int, success: bool) -> list:
+def demo_windows(actions: np.ndarray, T: int, success: bool,
+                 timeout_terminal: bool) -> list:
     """Window decomposition of one corpus episode (pure; tested).
-    -> [(t, k, window [8,3], r, terminal, truncated)]."""
+    -> [(t, k, window [8,3], r, terminal, truncated)]. timeout_terminal:
+    a FAILED episode's last window is terminal (r = 0) instead of
+    truncated (bootstrapped)."""
     out = []
     for t in range(0, T, WIN):
         k = min(WIN, T - t)
@@ -499,17 +502,26 @@ def demo_windows(actions: np.ndarray, T: int, success: bool) -> list:
         last = t + k == T
         term = bool(last and success)
         trunc = bool(last and not success)
-        out.append((t, k, w, 1.0 if term else 0.0, term, trunc))
+        if timeout_terminal and trunc:
+            term, trunc = True, False
+        out.append((t, k, w, 1.0 if (last and success) else 0.0, term,
+                    trunc))
     return out
 
 
 def load_prior(replay: Replay, specs: list, max_episodes: int, base,
-               tag: str) -> dict:
+               tag: str, timeout_terminal: bool) -> dict:
     """specs: [(family, corpus_dir)]; max_episodes: per corpus, first N in
     collection order (-1 = all). ALL episodes are kept (no success filter:
-    the RL target handles failures; LEARNINGS A9 — named and counted)."""
+    the RL target handles failures; LEARNINGS A9 — named and counted).
+    timeout_terminal: failed episodes' last window is stored terminal r=0.
+    report: key `family` for the first corpus of a family, `family#n`
+    (n = 2, 3, ...) for further corpora of the same family."""
     report = {}
+    n_seen = {}
     for family, d in specs:
+        n_seen[family] = n_seen.get(family, 0) + 1
+        rkey = family if n_seen[family] == 1 else f"{family}#{n_seen[family]}"
         with open(os.path.join(d, "index.json")) as f:
             rows = json.load(f)["episodes"]
         if max_episodes >= 0:
@@ -523,7 +535,7 @@ def load_prior(replay: Replay, specs: list, max_episodes: int, base,
                 raise ValueError(f"{d}/{row['episode_id']}: bad array lengths")
             success = bool(meta["success"])
             sp = meta["seed_path"]
-            wins = demo_windows(acts, T, success)
+            wins = demo_windows(acts, T, success, timeout_terminal)
             # draw states: every window start (replan j = window j) + the
             # end state when the last window is not terminal (replan n)
             states = [t for t, *_ in wins]
@@ -548,9 +560,9 @@ def load_prior(replay: Replay, specs: list, max_episodes: int, base,
                            prop[t + k], d_all[i],
                            zeros if term else d_all[i + 1], family, i, sp)
                 n_tr += 1
-                n_succ += int(term)
+                n_succ += int(r > 0.0)
             n_ep_fail += int(not success)
-        report[family] = {"dir": d, "episodes": len(rows),
+        report[rkey] = {"dir": d, "episodes": len(rows),
                           "failed_episodes_kept": n_ep_fail,
                           "transitions": n_tr, "success_transitions": n_succ}
     return report

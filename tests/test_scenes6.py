@@ -362,8 +362,8 @@ def test_rl_scene_deterministic_disjoint_and_generators():
     for fam in FAMILIES:
         bands = set()
         for i in range(30):
-            a = rl_scene(fam, f"rl6/{fam}", i, C)
-            b = rl_scene(fam, f"rl6/{fam}", i, C)
+            a = rl_scene(fam, f"rl6/{fam}", i, C, 0.0)
+            b = rl_scene(fam, f"rl6/{fam}", i, C, 0.0)
             assert isinstance(a, types[fam]) and a == b
             assert scene_hash_of(a) not in suite_hashes
             assert a.seed_path.startswith(f"rl6/{fam}/")
@@ -374,9 +374,9 @@ def test_rl_scene_deterministic_disjoint_and_generators():
             assert bands == ({"T"} if fam.startswith("tf")
                              else {"A", "B", "C"})
         with pytest.raises(ValueError):
-            rl_scene(fam, "suite/rl6dev_x", 0, C)
+            rl_scene(fam, "suite/rl6dev_x", 0, C, 0.0)
     with pytest.raises(ValueError):
-        rl_scene("f9", "rl6/x", 0, C)
+        rl_scene("f9", "rl6/x", 0, C, 0.0)
 
 
 GOLDEN_BANDS_F2 = ['C', 'A', 'B', 'B', 'C', 'C', 'C', 'C']
@@ -415,7 +415,7 @@ def test_rl_scene_f4_renders_like_the_marker_suite():
     from toy_wm.rl.env import EnvSlot
     from toy_wm.world.families import rl_cell
     from toy_wm.world.scenes4 import bind_instruction, demo_scene4
-    t = rl_scene("f4", "rl6/f4/t", 3, C)
+    t = rl_scene("f4", "rl6/f4/t", 3, C, 0.0)
     o, g = rl_cell("rl6/f4/t", 3)
     assert t == bind_instruction(demo_scene4("rl6/f4/t", 3, C, frozenset()),
                                  o, g, True)

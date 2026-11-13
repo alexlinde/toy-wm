@@ -27,12 +27,13 @@ def eval_tag(noise_salt: str) -> str:
 
 class RLPolicy(PixelPolicy):
     def __init__(self, agent, base: BaseProposer, device: str,
-                 seed_path: str, tag: str):
+                 seed_path: str, tag: str, edit_scale: float):
         self.agent = agent.eval()
         self.base = base
         self.device = device
         self.seed_path = seed_path
         self.tag = tag
+        self.edit_scale = edit_scale
         self.buffer = []
         self.prev_frame = None
         self.replan_count = 0
@@ -40,7 +41,7 @@ class RLPolicy(PixelPolicy):
 
     @classmethod
     def from_file(cls, path: str, device: str, seed_path: str,
-                  noise_salt: str):
+                  noise_salt: str, edit_scale):
         ck = torch.load(path, map_location=device, weights_only=False)
         if ck.get("kind") != CKPT_KIND:
             raise ValueError(f"{path} is not an R6 RL checkpoint")
@@ -53,7 +54,11 @@ class RLPolicy(PixelPolicy):
         model = model_from_state(ck["base"]["config"], ck["base"]["state"],
                                  device)
         base = BaseProposer(model, device, meta["n_draws"])
-        return cls(agent, base, device, seed_path, eval_tag(noise_salt))
+        if edit_scale is None:
+            # read-compat rule: pre-R7b checkpoints have no deploy scale
+            edit_scale = meta.get("deploy_edit_scale", 1.0)
+        return cls(agent, base, device, seed_path, eval_tag(noise_salt),
+                   float(edit_scale))
 
     def _replan(self, frame: np.ndarray, proprio: np.ndarray) -> None:
         prev = self.prev_frame if self.prev_frame is not None else frame
@@ -62,7 +67,8 @@ class RLPolicy(PixelPolicy):
                                 [draw_prefix(self.tag, self.seed_path, r)])
         chosen, _idx, q, _nc = act_batch(
             self.agent, frame[None], prev[None], proprio[None], draws,
-            self.tag, [self.seed_path], [r], False, self.device)
+            self.tag, [self.seed_path], [r], False, self.device,
+            self.edit_scale)
         ex = exec_window(chosen)[0].cpu().numpy().astype(np.float32)
         self.last_q = float(q[0])
         self.replan_count += 1

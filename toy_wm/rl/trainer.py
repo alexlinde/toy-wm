@@ -81,6 +81,9 @@ class RunConfig:
     anchor_lambda: float
     log_every: int
     fine_timers: bool     # per-critic-step timing (2 GPU syncs per step)
+    deploy_edit_scale: float  # stored in agent_meta; deploy-time only
+    timeout_terminal: bool    # t_max cutoff stored terminal r=0, not truncated
+    recovery_frac: float      # share of f2/f4 episodes from near-miss starts
 
 
 class RunLog:
@@ -179,7 +182,8 @@ def _agent_meta(cfg: RunConfig, base_cfg: dict) -> dict:
     return {"num_kp": base_cfg["num_kp"], "cond_dim": base_cfg["cond_dim"],
             "n_heads": cfg.n_heads, "hidden": cfg.hidden,
             "layers": cfg.layers, "beta": cfg.beta, "alpha0": cfg.alpha0,
-            "n_draws": cfg.n_draws, "gamma": cfg.gamma}
+            "n_draws": cfg.n_draws, "gamma": cfg.gamma,
+            "deploy_edit_scale": cfg.deploy_edit_scale}
 
 
 def build_agent(meta: dict, device: str) -> Agent:
@@ -268,7 +272,7 @@ def run(cfg: RunConfig, log: RunLog) -> tuple:
     if cfg.demos:
         demo = Replay(cfg.n_draws, "demo")
         prior_report = load_prior(demo, list(cfg.demos), cfg.demo_episodes,
-                                  base, cfg.run_tag)
+                                  base, cfg.run_tag, cfg.timeout_terminal)
     timers.add("prior_seed", t0)
     online = Replay(cfg.n_draws, "online")
     composition = {
@@ -286,6 +290,9 @@ def run(cfg: RunConfig, log: RunLog) -> tuple:
                         "prior-stage memory") if carry_info else
                        "current-stage transitions (online + --demos)",
         "rl_mix": dict(cfg.mix),
+        "timeout_terminal": cfg.timeout_terminal,
+        "recovery_frac": cfg.recovery_frac,
+        "deploy_edit_scale": cfg.deploy_edit_scale,
         "namespace": {f: f"rl6/{f}/{cfg.run_tag}" for f, _ in cfg.mix},
     }
     log.event("composition", composition)
@@ -344,8 +351,9 @@ def _loop(cfg, log, base, agent, learner, online, demo, vec, timers, sha,
         idx = fam_counter[fam]
         fam_counter[fam] += 1
         scene = families.rl_scene(fam, f"rl6/{fam}/{cfg.run_tag}", idx,
-                                  CONSTANTS)
+                                  CONSTANTS, cfg.recovery_frac)
         return {"episode": n, "family": fam, "scene_index": idx,
+                "recovery": families.is_recovery_scene(scene),
                 "seed_path": scene.seed_path, "transitions": [],
                 "actions": [], "replan": 0}, scene
 
@@ -420,7 +428,7 @@ def _loop(cfg, log, base, agent, learner, online, demo, vec, timers, sha,
             np.stack([s["prev"] for s in st]),
             np.stack([s["prop"] for s in st]), draws, cfg.run_tag,
             [s["ep"]["seed_path"] for s in st],
-            [s["ep"]["replan"] for s in st], True, cfg.device)
+            [s["ep"]["replan"] for s in st], True, cfg.device, 1.0)
         windows = chosen.cpu().numpy().astype(np.float32)
         wexec = exec_window(chosen).cpu().numpy().astype(np.float32)
         t0 = timers.add("act", t0)
@@ -451,10 +459,17 @@ def _loop(cfg, log, base, agent, learner, online, demo, vec, timers, sha,
             s, r = st[i], res[i]
             f_nm1 = online.add_frame(r["frame_prev"])
             f_n = online.add_frame(r["frame"])
-            dn_i = d_next[i].cpu().numpy() if i in d_next else zeros_draws
+            # timeout_terminal: a t_max cutoff is stored as a terminal
+            # failure (r=0, no bootstrap); its s' draws are never read
+            # (zeros, as for success terminals)
+            tout = bool(cfg.timeout_terminal and r["truncated"]
+                        and not r["success"])
+            dn_i = d_next[i].cpu().numpy() \
+                if (i in d_next and not tout) else zeros_draws
             ti = online.add(s["f_t"], s["f_tm1"], s["prop"], windows[i],
-                            1.0 if r["success"] else 0.0, r["k"], r["success"],
-                            r["truncated"], f_n, f_nm1, r["proprio"],
+                            1.0 if r["success"] else 0.0, r["k"],
+                            r["success"] or tout,
+                            r["truncated"] and not tout, f_n, f_nm1, r["proprio"],
                             s["draws"].cpu().numpy(), dn_i,
                             s["ep"]["family"], s["ep"]["replan"],
                             s["ep"]["seed_path"])
@@ -467,6 +482,7 @@ def _loop(cfg, log, base, agent, learner, online, demo, vec, timers, sha,
                 row = {"episode": e["episode"], "family": e["family"],
                        "scene_index": e["scene_index"],
                        "seed_path": e["seed_path"], "success": r["success"],
+                       "recovery": e["recovery"],
                        "T": int(r["t"]), "n_transitions": len(e["transitions"]),
                        "env_steps_at_end": env_steps,
                        "actions": [[float(x) for x in a] for a in acts]}

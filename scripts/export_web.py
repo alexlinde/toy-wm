@@ -226,7 +226,7 @@ class RLScore(torch.nn.Module):
         prop = proprio * self.p_scale + self.p_shift
         enc_on, pf_on = self.agent.critic.encode(pt, ptm1, prop)
         enc_tg, pf_tg = self.agent.critic_target.encode(pt, ptm1, prop)
-        cands = candidates(self.agent, enc_on, pf_on, draws.unsqueeze(0), None)
+        cands = candidates(self.agent, enc_on, pf_on, draws.unsqueeze(0), None, 1.0)
         q = self.agent.critic_target.q_values(enc_tg, pf_tg,
                                               exec_window(cands))
         n = draws.shape[0]

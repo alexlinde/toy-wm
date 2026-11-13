@@ -41,7 +41,7 @@ def _replan(self, frame, proprio):
     if VARIANT == "sampled":
         eps = noise_from_path(edit_path(self.tag, self.seed_path, r),
                               (N, WIN_D))[None].to(dev)
-    cands = candidates(ag, enc_on, pf_on, draws, eps)          # [1,2N,8,3]
+    cands = candidates(ag, enc_on, pf_on, draws, eps, 1.0)     # [1,2N,8,3]
     if VARIANT in ("nogrip", "griponly", "half", "dzonly", "dxonly",
                    "q25", "q75", "smooth", "jitter"):
         w = draws.reshape(N, WIN_D)

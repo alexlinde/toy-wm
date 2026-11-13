@@ -121,6 +121,20 @@ def _auto4_policy(stop_frac: float):
         else PushTeacher(CONSTANTS, stop_frac)
 
 
+def parse_rl_spec(name: str) -> tuple:
+    """'rl:PATH' -> (PATH, None: scale from the checkpoint);
+    'rl:PATH@S' -> (PATH, float(S)) when the suffix after the LAST '@'
+    parses as a float (a path containing '@' otherwise stays whole)."""
+    rest = name.split(":", 1)[1]
+    head, sep, tail = rest.rpartition("@")
+    if sep:
+        try:
+            return head, float(tail)
+        except ValueError:
+            pass
+    return rest, None
+
+
 def make_policy(name: str, seed_path: str, device: str):
     if name == "teacher:push_v1":
         return PushTeacher(CONSTANTS, STOP_FRAC_V1)
@@ -162,8 +176,9 @@ def make_policy(name: str, seed_path: str, device: str):
             raise ValueError("rl: policies require --sampler ddim10, got "
                              f"{_POLICY_SCENE['sampler']!r}")
         from toy_wm.rl.policy import RLPolicy
-        return RLPolicy.from_file(name.split(":", 1)[1], device, seed_path,
-                                  _POLICY_SCENE["noise_salt"])
+        path, scale = parse_rl_spec(name)
+        return RLPolicy.from_file(path, device, seed_path,
+                                  _POLICY_SCENE["noise_salt"], scale)
     raise ValueError(f"unknown policy {name!r}")
 
 
