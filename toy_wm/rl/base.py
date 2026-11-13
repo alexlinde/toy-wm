@@ -38,6 +38,10 @@ def load_base_model(path: str, device: str) -> tuple:
 
 def model_from_state(cfg_d: dict, state: dict, device: str) -> PolicyModel:
     cfg = config_from_dict(cfg_d)
+    if cfg.instr != "none":
+        raise ValueError(f"instruction policies not supported here yet: "
+                         f"the R6 RL base/critic has no instruction input "
+                         f"(base instr={cfg.instr!r})")
     if cfg.arm != "dp":
         raise ValueError(f"R6 base must be a dp head, got arm {cfg.arm!r}")
     # ssm_aux (R7 B*/B*4, R4.5 t3_ssm_aux): the aux head is training-only;
@@ -91,7 +95,7 @@ class BaseProposer:
         obs_t = norm_pixels(torch.as_tensor(frames_t).to(self.device))
         obs_tm1 = norm_pixels(torch.as_tensor(frames_tm1).to(self.device))
         prop = norm_proprio(torch.as_tensor(proprio).to(self.device))
-        cond = self.model.trunk(obs_t, obs_tm1, prop)["cond"]
+        cond = self.model.encode(obs_t, obs_tm1, prop, None)["head_cond"]
         cond = cond.repeat_interleave(self.n_draws, dim=0)       # [B*N, c]
         noise = torch.cat([draw_noise(p, self.n_draws, self.horizon)
                            for p in prefixes]).to(self.device)   # [B*N,3,H]

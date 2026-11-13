@@ -71,6 +71,10 @@ def main():
         # R7b design §3: F4 near-miss recovery census (marker in pixels)
         ("f4_recovery_marker_v1", lambda: build_suite4_rec(
             "f4_recovery_v1", 36, True, CONSTANTS)),
+        # 2026-11-13 instruction tokens: the marker-FREE twin (identical
+        # scenes and seed paths, marker False) for instr-token policies
+        ("f4_recovery_v1", lambda: build_suite4_rec(
+            "f4_recovery_v1", 36, False, CONSTANTS)),
     ]
     for fname, fn in builds:
         suite = fn()

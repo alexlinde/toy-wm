@@ -142,14 +142,14 @@ class Critic(nn.Module):
     def __init__(self, num_kp: int, cond_dim: int, n_heads: int,
                  hidden: int, n_layers: int):
         super().__init__()
-        self.encoder = Trunk(num_kp=num_kp, cond_dim=cond_dim)
+        self.encoder = Trunk(num_kp=num_kp, cond_dim=cond_dim, film_dim=0)
         self.q = QEnsemble(n_heads, cond_dim + PFEAT_DIM + WIN_D, hidden,
                            n_layers)
         self.cond_dim = cond_dim
 
     def encode(self, obs_t: torch.Tensor, obs_tm1: torch.Tensor,
                proprio: torch.Tensor) -> tuple:
-        f = self.encoder(obs_t, obs_tm1, proprio)
+        f = self.encoder(obs_t, obs_tm1, proprio, None)
         return f["cond"], f["pfeat"]
 
     def q_values(self, enc: torch.Tensor, pfeat: torch.Tensor,

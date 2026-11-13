@@ -67,10 +67,11 @@ def test_ddim_deterministic_and_same_xT_as_ddpm():
 
 def test_sample_chunk_rejects_unknown_sampler():
     from toy_wm.train.model import PolicyModel, config_for
-    m = PolicyModel(config_for("dp", 16, "ssm"))
+    m = PolicyModel(config_for("dp", 16, "ssm", "none"))
     z = torch.zeros(1, 64, 64, 3)
     with pytest.raises(ValueError):
-        m.sample_chunk(z, z, torch.zeros(1, 4), torch.Generator(), "ddim20")
+        m.sample_chunk(z, z, torch.zeros(1, 4), None, torch.Generator(),
+                           "ddim20")
 
 
 def test_default_path_bit_exact_goldens():

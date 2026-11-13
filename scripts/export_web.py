@@ -80,7 +80,7 @@ class DPCondPlain(torch.nn.Module):
         pt = (obs_t / 255.0).permute(0, 3, 1, 2)
         ptm1 = (obs_tm1 / 255.0).permute(0, 3, 1, 2)
         prop = proprio * self.p_scale + self.p_shift
-        return self.model.trunk(pt, ptm1, prop)["cond"]
+        return self.model.trunk(pt, ptm1, prop, None)["cond"]
 
 
 class DPEps(torch.nn.Module):
@@ -98,7 +98,12 @@ def b64(a: np.ndarray) -> str:
 
 def load_model(ckpt_path: str) -> tuple:
     ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
-    model = PolicyModel(config_from_dict(ckpt["config"]))
+    cfg = config_from_dict(ckpt["config"])
+    if cfg.instr != "none":
+        raise ValueError(f"{ckpt_path}: instruction policies not supported "
+                         f"here yet (instr={cfg.instr!r}; the ONNX/web "
+                         "export has no instruction input)")
+    model = PolicyModel(cfg)
     state = ckpt["ema_state"] if ckpt.get("ema_state") is not None \
         else ckpt["model_state"]
     model.load_state_dict(state)

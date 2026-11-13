@@ -148,10 +148,17 @@ def make_policy(name: str, seed_path: str, device: str):
     if name.startswith("ckpt:"):
         if not device:
             raise ValueError("ckpt policies require an explicit --device")
+        from toy_wm.train.dataset import instr_ids
         from toy_wm.train.policy import CheckpointPolicy
+        # the scene's instruction ids, computed once per policy (= per
+        # scene); instr != "none" checkpoints need them, others ignore
+        # them. No scene bound -> None (instruction models then raise).
+        scene = _POLICY_SCENE.get("scene")
+        instr = instr_ids(scene_dict_of(scene)) if scene is not None \
+            else None
         return CheckpointPolicy.from_file(name.split(":", 1)[1], device,
                                           seed_path, _POLICY_SCENE["sampler"],
-                                          _POLICY_SCENE["noise_salt"])
+                                          _POLICY_SCENE["noise_salt"], instr)
     if name.startswith("rl:"):
         # R6 RL checkpoint (toy_wm/rl/policy.py): frozen base + critic +
         # edit actor, OTF argmax, mean edit. Its draw scheme is DDIM-10.

@@ -18,6 +18,17 @@ import numpy as np
 import torch
 
 from toy_wm.data.schema import read_episode
+from toy_wm.world.scenes4 import GOALS4
+
+# Instruction token ids (instr != "none" models). An instruction is up to
+# TWO (object, goal) pairs -> int64 [obj1, goal1, obj2, goal2]; both pairs
+# share the same two embedding tables. Goal ids follow GOALS4 order.
+OBJ_NULL = 2                  # object ids: slot 0, slot 1, NULL
+GOAL_NULL = 3                 # goal ids: tile_a 0, tile_b 1, ped 2, NULL
+N_OBJ_IDS = 3
+N_GOAL_IDS = 4
+INSTR_LEN = 4
+NULL_INSTR = (OBJ_NULL, GOAL_NULL, OBJ_NULL, GOAL_NULL)
 
 
 def norm_pixels(frames: torch.Tensor) -> torch.Tensor:
@@ -70,6 +81,66 @@ def aux_targets(sc: dict) -> np.ndarray:
     return aux
 
 
+def _instr_pair(obj_slot, goal_slot) -> tuple:
+    if isinstance(obj_slot, bool) or obj_slot not in (0, 1):
+        raise ValueError(f"instr_ids: bad obj_slot {obj_slot!r}")
+    if goal_slot not in GOALS4:
+        raise ValueError(f"instr_ids: bad goal_slot {goal_slot!r}")
+    return int(obj_slot), GOALS4.index(goal_slot)
+
+
+def instr_ids(sc: dict) -> np.ndarray:
+    """Instruction token ids int64 [4] = [obj1, goal1, obj2, goal2] from an
+    episode's scene dict. A Task4Spec dict (`obj_slot` + `goal_slot`) is
+    one bound pair, second pair NULL; a scene with no bound instruction
+    (F1-F3, teacher-free, unbound Scene4Spec) is all-NULL. Malformed
+    (no objects, half an instruction, out-of-vocabulary slot) raises."""
+    if not isinstance(sc, dict) or "objects" not in sc:
+        raise ValueError(f"instr_ids: scene has no objects: "
+                         f"{sorted(sc) if isinstance(sc, dict) else sc!r}")
+    # HOOK (two-pair scenes): a future scene format carrying a list of up
+    # to two (obj_slot, goal_slot) pairs is decoded HERE into `pairs`
+    # (each via _instr_pair); the padding below already handles len 1-2.
+    # No such format exists yet, so any other instruction key fails.
+    has_obj, has_goal = "obj_slot" in sc, "goal_slot" in sc
+    if has_obj != has_goal:
+        raise ValueError(f"instr_ids: half an instruction in {sorted(sc)}")
+    pairs = [_instr_pair(sc["obj_slot"], sc["goal_slot"])] if has_obj else []
+    if len(pairs) > INSTR_LEN // 2:
+        raise ValueError(f"instr_ids: {len(pairs)} pairs > 2")
+    out = np.array(NULL_INSTR, dtype=np.int64)
+    for i, (o, g) in enumerate(pairs):
+        out[2 * i], out[2 * i + 1] = o, g
+    return out
+
+
+AUX_DIM_INSTR = 12
+
+
+def aux_targets_instr(sc: dict) -> np.ndarray:
+    """Instruction-INDEPENDENT ssm_aux targets for instr != "none" models
+    (the trunk cannot see the instruction in "late" mode, so no goal_x):
+    12-d = 2 slots x (present, x0n, is_block) then 3 landmarks x
+    (present, xn) for tile_a, tile_b, pedestal. x normalised like x0
+    (x/32 - 1); absent slots/landmarks are all-zero (present = mask)."""
+    if not isinstance(sc, dict) or "objects" not in sc:
+        raise ValueError(f"aux_targets_instr: scene has no objects: "
+                         f"{sorted(sc) if isinstance(sc, dict) else sc!r}")
+    if ("tile_xa" in sc) != ("tile_xb" in sc):
+        raise ValueError(f"aux_targets_instr: half a tile pair in "
+                         f"{sorted(sc)}")
+    aux = np.zeros(AUX_DIM_INSTR, dtype=np.float32)
+    for slot, ospec in enumerate(sc["objects"][:2]):
+        aux[slot * 3] = 1.0
+        aux[slot * 3 + 1] = ospec["x0"] / 32.0 - 1.0
+        aux[slot * 3 + 2] = 1.0 if ospec["shape"] == "block" else 0.0
+    for j, key in enumerate(("tile_xa", "tile_xb", "ped_x")):
+        if key in sc:
+            aux[6 + 2 * j] = 1.0
+            aux[6 + 2 * j + 1] = sc[key] / 32.0 - 1.0
+    return aux
+
+
 @dataclass
 class ChunkDataset:
     frames: torch.Tensor     # [F, 64, 64, 3] uint8 (device)
@@ -81,6 +152,9 @@ class ChunkDataset:
     aux: torch.Tensor        # [S, 8] float32 per-slot (present, x0n,
     # goaln, shape) — ssm_aux reconstruction targets (R4.5); zeros when
     # the scene carries no slot/goal structure
+    aux_instr: torch.Tensor  # [S, 12] float32 instruction-independent aux
+    # targets (aux_targets_instr) for instr != "none" models
+    instr: torch.Tensor      # [S, 4] int64 instruction ids (instr_ids)
     n_samples: int
 
     def batch(self, idx: torch.Tensor) -> dict:
@@ -91,6 +165,8 @@ class ChunkDataset:
             "chunks": self.chunks[idx],
             "valid": self.valid[idx],
             "aux": self.aux[idx],
+            "aux_instr": self.aux_instr[idx],
+            "instr": self.instr[idx],
         }
 
 
@@ -165,6 +241,7 @@ def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
     def build(split_rows):
         frames_l, ft_l, ftm1_l, prop_l, ch_l, va_l, aux_l = \
             [], [], [], [], [], [], []
+        auxi_l, ins_l = [], []
         offset = 0
         for r in split_rows:
             arrays, meta = read_episode(
@@ -172,6 +249,9 @@ def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
             obs, ft, ftm1, prop, ch, va = _episode_samples(arrays, horizon)
             aux = aux_targets(meta["scene"])  # fail loudly: scene required
             aux_l.append(np.tile(aux, (len(ft), 1)))
+            auxi_l.append(np.tile(aux_targets_instr(meta["scene"]),
+                                  (len(ft), 1)))
+            ins_l.append(np.tile(instr_ids(meta["scene"]), (len(ft), 1)))
             frames_l.append(obs)
             ft_l.append(ft + offset)
             ftm1_l.append(ftm1 + offset)
@@ -187,6 +267,8 @@ def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
             chunks=torch.from_numpy(np.concatenate(ch_l)).to(device),
             valid=torch.from_numpy(np.concatenate(va_l)).to(device),
             aux=torch.from_numpy(np.concatenate(aux_l)).to(device),
+            aux_instr=torch.from_numpy(np.concatenate(auxi_l)).to(device),
+            instr=torch.from_numpy(np.concatenate(ins_l)).to(device),
             n_samples=int(sum(len(x) for x in ft_l)),
         )
 
