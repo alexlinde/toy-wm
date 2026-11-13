@@ -115,8 +115,16 @@ pre-registered by amendment at the gate before it.
     the teacher's own census before any training.
 - The never-trained pairing stays held out, so composition remains
   measurable until R8 widens the space.
-- The legacy F1–F3 marker suites stay in the repo as history; they are
-  not targets of the retrained model.
+- **Clean-up as we go (user, 2026-11-13; house rule):** retired code is
+  deleted, not parked — git history is the archive. Staging:
+  - once Phase 0 is launched (boxes pinned to their commit): the
+    teacher-free families and, if the user confirms, the RL stack;
+  - at the Phase 0 read (the marker control is needed until then): the
+    marker rendering path and flag, marker suites, the marker-based
+    F1–F3 families (generators, teachers used only by them, collector
+    tasks, suites, tests) and the one config allowance for checkpoints
+    without an `instr` key;
+  - when the new model ships to the viewer: the web twins of the same.
 - Recovery corpora (near-miss starts) are re-collected marker-free.
 - Web viewer: marker-free render twin, instruction passed to the ONNX
   model, picker drives the tokens.
