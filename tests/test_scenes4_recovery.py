@@ -11,7 +11,7 @@ from toy_wm.data.collect import CELLS4, run_collection
 from toy_wm.world.constants import CONSTANTS as C
 from toy_wm.world.rng import rng_for
 from toy_wm.world.scenes import object_half_width, rest_z
-from toy_wm.world.scenes4 import (GOALS4, INSTRUCTIONS4, REC4_OFFSET,
+from toy_wm.world.scenes4 import (INSTRUCTIONS4, REC4_OFFSET,
                                   REC4_PED_MODES, RecoveryInfeasible,
                                   bind_instruction, build_suite4_rec,
                                   scene4_from_dict, scene4_hash,
@@ -59,7 +59,7 @@ def test_properties():
             except RecoveryInfeasible:  # 50 rejected tries (by contract)
                 failed += 1
                 continue
-            t = bind_instruction(s, o, g, False)
+            t = bind_instruction(s, o, g)
             tgt, oth = s.objects[o], s.objects[1 - o]
             w = object_half_width(tgt.shape, C)
             wo = object_half_width(oth.shape, C)
@@ -82,7 +82,7 @@ def test_properties():
 def test_world_spawn():
     sp = "testrec/g0"
     s = recovery_scene4(sp, 0, "ped", C)          # mode "on"
-    t = bind_instruction(s, 0, "ped", False)
+    t = bind_instruction(s, 0, "ped")
     w = World(t, C)
     b = w.engine.bodies[0]
     rz = rest_z(t.objects[0].shape, C)
@@ -93,7 +93,7 @@ def test_world_spawn():
     b = w.engine.bodies[0]
     assert abs(b.x - x0) < 0.05 and abs(b.z - z0) < 0.05
     s = recovery_scene4(sp, 0, "tile_a", C)
-    w = World(bind_instruction(s, 0, "tile_a", False), C)
+    w = World(bind_instruction(s, 0, "tile_a"), C)
     assert w.engine.bodies[0].z == rz
 
 
@@ -115,7 +115,7 @@ def test_no_op_on_committed_suites():
     assert n > 0
 
 
-REC_SUITE = os.path.join(REPO, "suites", "suite_f4_recovery_marker_v1.json")
+REC_SUITE = os.path.join(REPO, "suites", "suite_f4_recovery_v1.json")
 
 
 def test_recovery_suite():
@@ -123,7 +123,7 @@ def test_recovery_suite():
         suite = json.load(f)
     assert suite["recovery"] is True
     assert suite["n_rows"] == len(suite["scenes"])
-    reb = build_suite4_rec("f4_recovery_v1", 36, True, C)
+    reb = build_suite4_rec("f4_recovery_v1", 36, C)
     assert reb["suite_hash"] == suite["suite_hash"]
     cells = {}
     for rec in suite["scenes"]:
@@ -152,7 +152,7 @@ def test_recovery_suite():
 def test_collect_smoke(tmp_path):
     out = str(tmp_path / "rec")
     idx = run_collection("demos", "", 6, "testrec/smoke", list(CELLS4),
-                         "teacher:auto4", 0.0, out, "", "commanded_rec", 1,
+                         "teacher:auto4", 0.0, out, "", "commanded_rec",
                          "ddpm100", "", None, None, None)
     assert idx["counts"]["total"] == 6
     assert len(idx["episodes"]) == 6

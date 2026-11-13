@@ -1,7 +1,7 @@
-"""The one success predicate + truth-table aggregation (design §8).
+"""The success predicates + truth-table aggregation (design §8).
 
-There is exactly one success implementation in the codebase: the rollout
-terminator and every evaluator share SuccessTracker.
+There is exactly one implementation of each predicate in the codebase: the
+rollout terminator and every evaluator share these trackers.
 """
 
 import numpy as np
@@ -40,46 +40,8 @@ class SuccessTracker:
         return self.hold >= self.c.hold_steps
 
 
-class ConjunctiveTracker:
-    """R2 push_push truth: ALL targets at their goals AND settled,
-    simultaneously, for hold_steps consecutive steps. Also tracks
-    per-goal first-completion times (t_stage diagnostics)."""
-
-    def __init__(self, c: PhysicsConstants, goals: tuple):
-        self.c = c
-        self.goals = tuple(goals)          # ((target_idx, goal_x), ...)
-        self.slices = [target_slice(t) for t, _ in self.goals]
-        self.hold = 0
-        self.goal_hold = [0] * len(self.goals)
-        self.stage_done_t = [-1] * len(self.goals)
-        self._t = 0
-
-    def dists(self, priv: np.ndarray) -> list:
-        return [abs(float(priv[ix]) - gx)
-                for (ix, _, _), (_, gx) in zip(self.slices, self.goals)]
-
-    def dist(self, priv: np.ndarray) -> float:
-        return max(self.dists(priv))
-
-    def update(self, priv: np.ndarray) -> bool:
-        all_ok = True
-        for k, ((ix, ivx, ivz), (_, gx)) in enumerate(
-                zip(self.slices, self.goals)):
-            speed = float(np.hypot(priv[ivx], priv[ivz]))
-            ok = abs(float(priv[ix]) - gx) <= self.c.tol_success \
-                and speed <= self.c.v_settle
-            self.goal_hold[k] = self.goal_hold[k] + 1 if ok else 0
-            if self.goal_hold[k] >= self.c.hold_steps \
-                    and self.stage_done_t[k] < 0:
-                self.stage_done_t[k] = self._t
-            all_ok = all_ok and ok
-        self.hold = self.hold + 1 if all_ok else 0
-        self._t += 1
-        return self.hold >= self.c.hold_steps
-
-
 class PlaceTracker(SuccessTracker):
-    """F3 pick_place: at ped_x AND elevated (resting ON the pedestal, not
+    """Pedestal goal: at ped_x AND elevated (resting ON the pedestal, not
     leaning against it on the ground) AND settled, hold_steps."""
 
     def __init__(self, c: PhysicsConstants, target_idx: int, goal_x: float,
@@ -97,20 +59,33 @@ class PlaceTracker(SuccessTracker):
         return self.hold >= self.c.hold_steps
 
 
-class Commanded2Tracker(ConjunctiveTracker):
+class Commanded2Tracker:
     """F4x2 truth ("put X on Y, then Z on W"): BOTH pairs' conditions hold
     simultaneously for hold_steps. A tile pair is the SuccessTracker rule
     (|x - goal_x| <= tol, speed <= v_settle); a pedestal pair is the
     PlaceTracker rule (plus z >= min_z: resting ON the pedestal). Order of
-    completion is NOT enforced. dists / stage_done_t follow
-    ConjunctiveTracker (stage_done_t[k]: first step pair k's own
-    condition had held hold_steps, in instruction order)."""
+    completion is NOT enforced. stage_done_t[k]: first step pair k's own
+    condition had held hold_steps, in instruction order. dist is the worst
+    pair's x-distance."""
 
     def __init__(self, c: PhysicsConstants, goals: tuple, min_zs: tuple):
-        ConjunctiveTracker.__init__(self, c, goals)
+        self.c = c
+        self.goals = tuple(goals)          # ((target_idx, goal_x), ...)
         if len(min_zs) != len(self.goals):
             raise ValueError("Commanded2Tracker: one min_z (or None) per goal")
         self.min_zs = tuple(min_zs)       # None = ground tile pair
+        self.slices = [target_slice(t) for t, _ in self.goals]
+        self.hold = 0
+        self.goal_hold = [0] * len(self.goals)
+        self.stage_done_t = [-1] * len(self.goals)
+        self._t = 0
+
+    def dists(self, priv: np.ndarray) -> list:
+        return [abs(float(priv[ix]) - gx)
+                for (ix, _, _), (_, gx) in zip(self.slices, self.goals)]
+
+    def dist(self, priv: np.ndarray) -> float:
+        return max(self.dists(priv))
 
     def update(self, priv: np.ndarray) -> bool:
         all_ok = True
@@ -132,43 +107,31 @@ class Commanded2Tracker(ConjunctiveTracker):
 
 
 def make_tracker(c: PhysicsConstants, scene):
-    """The one truth factory: pedestal scenes get PlaceTracker; single-goal
-    get SuccessTracker; multi-goal get ConjunctiveTracker; F4x2 two-pair
-    scenes get Commanded2Tracker."""
+    """The one truth factory for bound instructions: a tile goal gets
+    SuccessTracker, a pedestal goal PlaceTracker, and an F4x2 two-pair
+    scene Commanded2Tracker. Anything else is refused."""
     from toy_wm.world.scenes import object_half_width
-    from toy_wm.world.scenes2 import goals_of
-    goals = goals_of(scene)
     # F4x2 (two bound instructions): per-pair rule, both simultaneously.
     if hasattr(scene, "pairs"):
         min_zs = []
-        for k, (tidx, _gx) in enumerate(goals):
+        for k, (tidx, _gx) in enumerate(scene.goals):
             if scene.pair_kind(k) == "ped":
                 half = object_half_width(scene.objects[tidx].shape, c)
                 min_zs.append(c.ground_z + c.ped_height + half - 0.5)
             else:
                 min_zs.append(None)
-        return Commanded2Tracker(c, goals, tuple(min_zs))
-    # World-v3 bound instructions carry goal_kind: F4 scenes always have
-    # a pedestal, so dispatch must follow the INSTRUCTION, not the scene.
+        return Commanded2Tracker(c, scene.goals, tuple(min_zs))
+    # F4 scenes always have a pedestal, so dispatch follows the
+    # INSTRUCTION's goal kind, not the scene.
     kind = getattr(scene, "goal_kind", None)
     if kind == "tile":
-        if len(goals) > 1:
-            return ConjunctiveTracker(c, goals)
-        return SuccessTracker(c, goals[0][0], goals[0][1])
+        return SuccessTracker(c, scene.target_idx, scene.goal_x)
     if kind == "ped":
-        tidx = goals[0][0]
-        half = object_half_width(scene.objects[tidx].shape, c)
+        half = object_half_width(scene.objects[scene.target_idx].shape, c)
         min_z = c.ground_z + c.ped_height + half - 0.5
-        return PlaceTracker(c, tidx, scene.ped_x, min_z)
-    ped_x = getattr(scene, "ped_x", None)
-    if ped_x is not None:
-        tidx = goals[0][0]
-        half = object_half_width(scene.objects[tidx].shape, c)
-        min_z = c.ground_z + c.ped_height + half - 0.5
-        return PlaceTracker(c, tidx, ped_x, min_z)
-    if len(goals) == 1:
-        return SuccessTracker(c, goals[0][0], goals[0][1])
-    return ConjunctiveTracker(c, goals)
+        return PlaceTracker(c, scene.target_idx, scene.ped_x, min_z)
+    raise ValueError(f"make_tracker: {type(scene).__name__} has no bound "
+                     "instruction")
 
 
 def scene_row(scene_dict: dict, scene_hash: str, result) -> dict:

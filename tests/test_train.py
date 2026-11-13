@@ -11,21 +11,22 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from toy_wm.data.collect import run_collection  # noqa: E402
+from toy_wm.data.collect import CELLS4, run_collection  # noqa: E402
 from toy_wm.data.rollout import rollout  # noqa: E402
 from toy_wm.train.dataset import (load_corpus, load_corpus_ext,  # noqa: E402
                                   norm_pixels, norm_proprio)
 from toy_wm.train.model import EXEC_HORIZON, PolicyModel, config_for  # noqa: E402
 from toy_wm.train.policy import CheckpointPolicy  # noqa: E402
 from toy_wm.world.constants import CONSTANTS  # noqa: E402
-from toy_wm.world.scenes import generate_scene  # noqa: E402
+from toy_wm.world.scenes4 import (bind_instruction,  # noqa: E402
+                                  generate_scene4)
 
 
 @pytest.fixture(scope="module")
 def corpus(tmp_path_factory):
     out = str(tmp_path_factory.mktemp("corpus"))
-    run_collection("demos", "", 6, "test_train_corpus", ["A", "B", "C"],
-                   "teacher:push_v1", 0.0, out, "", "push", 0,
+    run_collection("demos", "", 6, "test_train_corpus", list(CELLS4),
+                   "teacher:auto4_v2", 0.0, out, "", "commanded",
                    "ddpm100", "", None, None, None)
     return out
 
@@ -82,7 +83,8 @@ def test_checkpoint_roundtrip_and_rollout(tmp_path):
                path)
     policy = CheckpointPolicy.from_file(path, "cpu", "test/ckpt", "ddim10",
                                         "", None)
-    scene = generate_scene("test/ckpt_rollout/A/0", "A", CONSTANTS)
+    scene = bind_instruction(generate_scene4("test/ckpt_rollout/0", CONSTANTS),
+                             0, "tile_a")
     res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False,
                   None, None)
     assert res.T > 0 and res.actions.shape[1] == 3
@@ -142,15 +144,15 @@ def _psum(ck):
                if v.dtype.is_floating_point)
 
 
-GOLDEN_STEP = {"loss": 1.4922806024551392, "psum": 1640.6202104642393}
+GOLDEN_STEP = {"loss": 1.5140472650527954, "psum": 1639.953712955409}
 
 
 @pytest.fixture(scope="module")
 def golden_corpus(tmp_path_factory):
     # the golden step values are pinned to this exact corpus namespace
     out = str(tmp_path_factory.mktemp("golden_corpus"))
-    run_collection("demos", "", 6, "test_selfsft_corpus", ["A", "B", "C"],
-                   "teacher:push_v1", 0.0, out, "", "push", 0,
+    run_collection("demos", "", 6, "test_selfsft_corpus", list(CELLS4),
+                   "teacher:auto4_v2", 0.0, out, "", "commanded",
                    "ddpm100", "", None, None, None)
     return out
 
@@ -159,7 +161,7 @@ def test_default_step_unchanged_and_init_roundtrip(golden_corpus, tmp_path,
                                                    monkeypatch):
     corpus = golden_corpus
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "suites", "suite_dev_v1.json")) as f:
+    with open(os.path.join(root, "suites", "suite_f4_dev_small_v1.json")) as f:
         suite = json.load(f)
     suite["scenes"] = suite["scenes"][:1]
     dev = str(tmp_path / "dev1.json")

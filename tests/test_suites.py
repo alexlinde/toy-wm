@@ -1,42 +1,19 @@
 import json
 import os
 
+import pytest
+
 from toy_wm.world.constants import CONSTANTS
-from toy_wm.world.scenes import BANDS, build_suite, generate_scene, scene_hash
+from toy_wm.world.scenes4 import (build_suite4, scene4_from_dict,
+                                  scene4_hash, scene4_to_dict)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def test_build_suite_deterministic():
-    a = build_suite("dev_v1", 2, CONSTANTS)
-    b = build_suite("dev_v1", 2, CONSTANTS)
+    a = build_suite4("f4_dev_small_v1", 2, CONSTANTS)
+    b = build_suite4("f4_dev_small_v1", 2, CONSTANTS)
     assert a["suite_hash"] == b["suite_hash"]
-
-
-def test_committed_suites_reproduce():
-    """Golden-hash pin: regenerating each committed suite reproduces it."""
-    for name, per_band in (("dev_v1", 8), ("r1_heldout_v1", 12)):
-        path = os.path.join(REPO, "suites", f"suite_{name}.json")
-        assert os.path.exists(path), f"{path} missing - run scripts/make_suites.py"
-        with open(path) as f:
-            committed = json.load(f)
-        rebuilt = build_suite(name, per_band, CONSTANTS)
-        assert rebuilt["suite_hash"] == committed["suite_hash"]
-
-
-def test_scene_constraints():
-    for band, (d_lo, d_hi) in BANDS.items():
-        for i in range(6):
-            s = generate_scene(f"test/constraints/{band}/{i}", band, CONSTANTS)
-            d = abs(s.goal_x - s.objects[s.target_idx].x0)
-            assert d_lo <= d <= d_hi + 1e-6
-            from toy_wm.world.scenes import CORRIDOR_CLEAR
-            corridor_lo = min(s.objects[s.target_idx].x0, s.goal_x) - CORRIDOR_CLEAR
-            corridor_hi = max(s.objects[s.target_idx].x0, s.goal_x) + CORRIDOR_CLEAR
-            for j, o in enumerate(s.objects):
-                if j != s.target_idx:
-                    assert not (corridor_lo <= o.x0 <= corridor_hi)
-            assert scene_hash(s) == scene_hash(s)
 
 
 # ---- the kept F4 / F4x2 suites: stored results are keyed to these files
@@ -98,3 +75,59 @@ def test_kept_suites_resolve_to_expected_trackers():
                                   any_scene_from_dict(r["scene"]))).__name__
                 for r in suite["scenes"]}
         assert seen == names, fn
+
+
+def test_scene_dicts_roundtrip_exactly():
+    """Serialization (key order included) and hashes of every kept-suite
+    scene survive load -> dump: the retired `marker` key stays, as false."""
+    for fn in KEPT_SUITE_SHA:
+        with open(os.path.join(REPO, "suites", fn)) as f:
+            suite = json.load(f)
+        for rec in suite["scenes"][::7]:
+            sc = scene4_from_dict(rec["scene"])
+            assert json.dumps(scene4_to_dict(sc)) == json.dumps(rec["scene"])
+            assert scene4_hash(sc) == rec["scene_hash"]
+            assert rec["scene"]["marker"] is False
+
+
+def test_marker_scenes_fail_loudly():
+    for fn in ("suite_f4_dev_small_v1.json", "suite_f4x2_dev_v1.json"):
+        with open(os.path.join(REPO, "suites", fn)) as f:
+            d = json.load(f)["scenes"][0]["scene"]
+        scene4_from_dict(d)
+        with pytest.raises(ValueError, match="marker scenes are retired"):
+            scene4_from_dict({**d, "marker": True})
+        with pytest.raises(KeyError):
+            scene4_from_dict({k: v for k, v in d.items() if k != "marker"})
+
+
+@pytest.mark.parametrize("name", ["r4_corpus_channel_xl",
+                                  "r7c_corpus_f4x2"])
+def test_existing_demo_corpora_scene_dicts_load(name):
+    """Corpora under runs/ (not in git) store scene dicts with
+    "marker": false; they must keep loading and re-serialize exactly."""
+    d = os.path.join(REPO, "runs", name)
+    if not os.path.exists(os.path.join(d, "index.json")):
+        pytest.skip(f"{d} not present")
+    from toy_wm.data.schema import read_episode
+    with open(os.path.join(d, "index.json")) as f:
+        rows = json.load(f)["episodes"][:10]
+    for r in rows:
+        _, meta = read_episode(os.path.join(d, f"{r['episode_id']}.npz"))
+        assert meta["scene"]["marker"] is False
+        sc = scene4_from_dict(meta["scene"])
+        assert scene4_to_dict(sc) == meta["scene"]
+        assert scene4_hash(sc) == meta["scene_hash"]
+
+
+def test_existing_marker_corpus_refused():
+    d = os.path.join(REPO, "runs", "r4_corpus_marker_xl")
+    if not os.path.exists(os.path.join(d, "index.json")):
+        pytest.skip(f"{d} not present")
+    from toy_wm.data.schema import read_episode
+    with open(os.path.join(d, "index.json")) as f:
+        r = json.load(f)["episodes"][0]
+    _, meta = read_episode(os.path.join(d, f"{r['episode_id']}.npz"))
+    assert meta["scene"]["marker"] is True
+    with pytest.raises(ValueError, match="marker scenes are retired"):
+        scene4_from_dict(meta["scene"])

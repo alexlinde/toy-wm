@@ -54,11 +54,12 @@ from toy_wm.teachers.base import PHASE_RETREAT, Policy
 from toy_wm.teachers.pick_place import PickPlaceTeacher
 from toy_wm.teachers.push import (APPROACH_CLEAR, MIN_CMD, STOP_FRAC_V2,
                                   PushTeacher)
-from toy_wm.teachers.push2 import REOPEN_FRAC_V2, STAGE_NONE
 from toy_wm.world.constants import PhysicsConstants
 from toy_wm.world.scenes import object_half_width
 from toy_wm.world.world import ObservableState
 
+STAGE_NONE = 255       # stage label once both instructions are done
+REOPEN_FRAC_V2 = 0.6   # re-open anything parked beyond this * tol_success
 CORRIDOR_CLEAR = 2.0   # u of free gap past the target's swept body
 APPROACH_MARGIN = 1.0  # u around the effector's descend column
 WITHDRAW_CLEAR = 2.0   # u horizontal gap effector<->pair-1 object

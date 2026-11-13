@@ -3,6 +3,8 @@
 Modes:
   suite — roll the policy over every scene of a committed suite
   demos — roll over generator scenes from a non-suite seed namespace
+          (tasks: commanded = F4, commanded2 = F4x2, commanded_rec = F4
+          near-miss starts)
 
 Failures are recorded, never dropped: success-only filtering is a named
 downstream choice (LEARNINGS A9).
@@ -20,17 +22,10 @@ from toy_wm.data.rollout import (PerturbSpec, ShakeSpec, rollout, rollout_takeov
 from toy_wm.data.schema import SCHEMA_VERSION, write_episode
 from toy_wm.eval.truth import aggregate, scene_row
 from toy_wm.teachers.push import STOP_FRAC_V1, STOP_FRAC_V2, PushTeacher
-from toy_wm.teachers.push2 import (REOPEN_FRAC_V1, REOPEN_FRAC_V2,
-                                   Push2Teacher)
 from toy_wm.teachers.seq4x2 import auto4_corridor_blocked
 from toy_wm.util import dep_versions, git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION
-from toy_wm.world.scenes import (BANDS, demo_scene, load_suite, scene_from_dict,
-                                 scene_hash, scene_to_dict)
-from toy_wm.world.scenes2 import (BANDS2, demo_scene2, scene2_from_dict,
-                                  scene2_hash, scene2_to_dict)
-from toy_wm.world.scenes3 import (BANDS3, demo_scene3, scene3_from_dict,
-                                  scene3_hash, scene3_to_dict)
+from toy_wm.world.scenes import load_suite
 from toy_wm.world.scenes4 import (INSTRUCTIONS4, INSTRUCTIONS4X2,
                                   RecoveryInfeasible, bind_instruction,
                                   bind_instructions2, cell2_from_label,
@@ -46,44 +41,24 @@ CELLS4X2 = tuple(cell2_label(p) for p in INSTRUCTIONS4X2)
 
 
 def scene_dict_of(scene) -> dict:
-    if hasattr(scene, "tile_xa"):
-        return scene4_to_dict(scene)
-    if hasattr(scene, "ped_x"):
-        return scene3_to_dict(scene)
-    if hasattr(scene, "goals"):
-        return scene2_to_dict(scene)
-    return scene_to_dict(scene)
+    return scene4_to_dict(scene)
 
 
 def scene_hash_of(scene) -> str:
-    if hasattr(scene, "tile_xa"):
-        return scene4_hash(scene)
-    if hasattr(scene, "ped_x"):
-        return scene3_hash(scene)
-    if hasattr(scene, "goals"):
-        return scene2_hash(scene)
-    return scene_hash(scene)
+    return scene4_hash(scene)
 
 
 def any_scene_from_dict(d: dict):
-    if d.get("v") == 4:
-        return scene4_from_dict(d)
-    if d.get("v") == 3:
-        return scene3_from_dict(d)
-    if d.get("v") == 2:
-        return scene2_from_dict(d)
-    return scene_from_dict(d)
+    if d.get("v") != 4:
+        raise ValueError(f"unsupported scene dict (v={d.get('v')!r}): only "
+                         "F4 / F4x2 scenes (v=4) are supported")
+    return scene4_from_dict(d)
+
 
 def task_family_of(scene) -> str:
     if hasattr(scene, "pairs"):
         return "commanded2_v1"
-    if hasattr(scene, "tile_xa"):
-        return "commanded_v1"
-    if hasattr(scene, "ped_x"):
-        return "pick_place_v1"
-    if hasattr(scene, "goals") and len(scene.goals) > 1:
-        return "push_push_v1"
-    return "push_to_goal"
+    return "commanded_v1"
 
 
 def _auto4_policy(stop_frac: float):
@@ -124,12 +99,6 @@ def make_policy(name: str, seed_path: str, device: str):
         return PushTeacher(CONSTANTS, STOP_FRAC_V1)
     if name == "teacher:push_v2":
         return PushTeacher(CONSTANTS, STOP_FRAC_V2)
-    if name == "teacher:push2_color":
-        return Push2Teacher(CONSTANTS, "color", seed_path,
-                            STOP_FRAC_V1, REOPEN_FRAC_V1)
-    if name == "teacher:push2_color_v2":
-        return Push2Teacher(CONSTANTS, "color", seed_path,
-                            STOP_FRAC_V2, REOPEN_FRAC_V2)
     if name == "teacher:pick_place":
         from toy_wm.teachers.pick_place import PickPlaceTeacher
         return PickPlaceTeacher(CONSTANTS,
@@ -247,7 +216,7 @@ def collect_scene(scene, policy_name: str, action_noise: float, out_dir: str,
 
 def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                    bands: list, policy_name: str, action_noise: float,
-                   out_dir: str, device: str, task: str, marker: int,
+                   out_dir: str, device: str, task: str,
                    sampler: str, noise_salt: str, perturb,
                    takeover, shake) -> dict:
     if takeover is not None and mode != "demos":
@@ -282,18 +251,13 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                 cell = bands[i % len(bands)]
                 slot, goal = int(cell[1]), cell[3:]
                 base = demo_scene4(namespace, i, CONSTANTS, suite_hashes)
-                scenes.append(bind_instruction(base, slot, goal,
-                                               bool(marker)))
+                scenes.append(bind_instruction(base, slot, goal))
         elif task == "commanded2":
-            # F4x2: "bands" entries are ordered two-pair cells (CELLS4X2);
-            # marker-free only (bind_instructions2 enforces it too)
-            if marker:
-                raise ValueError("task commanded2 is marker-free: "
-                                 "--marker must be 0")
+            # F4x2: "bands" entries are ordered two-pair cells (CELLS4X2)
             for i in range(n_scenes):
                 pairs = cell2_from_label(bands[i % len(bands)])
                 base = demo_scene4(namespace, i, CONSTANTS, suite_hashes)
-                scenes.append(bind_instructions2(base, pairs, False))
+                scenes.append(bind_instructions2(base, pairs))
         elif task == "commanded_rec":
             # R7 amendment #12: F4 near-miss starts, same cell vocabulary.
             # An index with no legal near-miss (RecoveryInfeasible, ~4%)
@@ -312,16 +276,9 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                     i += 1
                     continue
                 i += 1
-                scenes.append(bind_instruction(base, slot, goal,
-                                               bool(marker)))
+                scenes.append(bind_instruction(base, slot, goal))
         else:
-            from toy_wm.world.scenes2 import recovery_scene2
-            gen = {"push": demo_scene, "push2": demo_scene2,
-                   "pick": demo_scene3, "recovery2": recovery_scene2}[task]
-            for i in range(n_scenes):
-                band = bands[i % len(bands)]
-                scenes.append(gen(namespace, i, band, CONSTANTS,
-                                  suite_hashes))
+            raise ValueError(f"unknown task {task!r}")
 
     index_rows, truth_rows = [], []
     n_driver_solved = 0
@@ -386,14 +343,9 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--device", default="",
                    help="required for ckpt: policies (e.g. cpu, cuda:0)")
-    p.add_argument("--task", default="push",
-                   choices=["push", "push2", "pick", "commanded",
-                            "commanded2", "commanded_rec", "recovery2"],
+    p.add_argument("--task", default="commanded",
+                   choices=["commanded", "commanded2", "commanded_rec"],
                    help="demos-mode scene generator (suite mode auto-detects)")
-    p.add_argument("--marker", type=int, default=0, choices=[0, 1],
-                   help="task=commanded demos: render the goal marker "
-                        "(goal-in-pixels corpora) or not (world-only; no "
-                        "policy input carries the instruction without it)")
     p.add_argument("--sampler", default="ddpm100",
                    choices=["ddpm100", "ddim10"],
                    help="dp-head sampler for ckpt: policies (ddim10 = DDIM "
@@ -471,8 +423,6 @@ def main():
     else:
         takeover = None
 
-    if a.task == "commanded2" and a.marker != 0:
-        p.error("--task commanded2 is marker-free: --marker must be 0")
     if a.mode == "suite" and not a.suite:
         p.error("--suite is required in mode=suite")
     if a.mode == "demos":
@@ -480,10 +430,8 @@ def main():
             if getattr(a, arg) is None:
                 p.error(f"--{arg.replace('_', '-')} is required in mode=demos")
         bands = a.bands.split(",")
-        valid = {"push": BANDS, "push2": BANDS2, "pick": BANDS3,
-                 "commanded": CELLS4, "commanded_rec": CELLS4,
-                 "commanded2": CELLS4X2,
-                 "recovery2": BANDS2}[a.task]
+        valid = {"commanded": CELLS4, "commanded_rec": CELLS4,
+                 "commanded2": CELLS4X2}[a.task]
         for b in bands:
             if b not in valid:
                 p.error(f"unknown band {b!r}")
@@ -492,7 +440,7 @@ def main():
 
     index = run_collection(a.mode, a.suite, a.episodes or 0,
                            a.seed_namespace or "", bands, a.policy,
-                           a.action_noise, a.out, a.device, a.task, a.marker,
+                           a.action_noise, a.out, a.device, a.task,
                            a.sampler, a.noise_salt, perturb, takeover,
                            shake)
     c = index["counts"]

@@ -4,17 +4,27 @@ test suite. Each probe returns (pass, details)."""
 import numpy as np
 
 from toy_wm.world.constants import PhysicsConstants
-from toy_wm.world.scenes import ObjectSpec, SceneSpec, rest_z
+from dataclasses import dataclass
+
+from toy_wm.world.scenes import ObjectSpec, rest_z
 from toy_wm.world.world import World
 
 ZERO = np.zeros(3, dtype=np.float32)
 
 
+@dataclass(frozen=True)
+class ProbeScene:
+    """The minimal scene World needs: bodies, start pose, one goal."""
+    objects: tuple
+    eff_x0: float
+    eff_z0: float
+    goals: tuple
+
+
 def _probe_scene(objects: tuple, c: PhysicsConstants, eff_x0: float,
-                 eff_z0: float) -> SceneSpec:
-    return SceneSpec(scene_id="probe", seed_path="probe", objects=objects,
-                     target_idx=0, goal_x=48.0, band="B",
-                     eff_x0=eff_x0, eff_z0=eff_z0)
+                 eff_z0: float) -> ProbeScene:
+    return ProbeScene(objects=objects, eff_x0=eff_x0, eff_z0=eff_z0,
+                      goals=((0, 48.0),))
 
 
 def _run_ctrl_seconds(world: World, seconds: float, action: np.ndarray) -> int:

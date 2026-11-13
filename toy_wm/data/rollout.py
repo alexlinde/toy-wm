@@ -6,10 +6,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from toy_wm.eval.truth import SuccessTracker
 from toy_wm.world.constants import PhysicsConstants
 from toy_wm.world.rng import SceneRandom, rng_for
-from toy_wm.world.scenes import SceneSpec
 from toy_wm.world.world import World
 
 TERM_SUCCESS = "success_hold"
@@ -272,10 +270,9 @@ def rollout(scene, policy, c: PhysicsConstants, action_noise: float,
     """perturb: a PerturbSpec or None; shake: a ShakeSpec or None (both
     None = byte-identical to the unperturbed behaviour)."""
     from toy_wm.eval.truth import make_tracker
-    from toy_wm.world.scenes2 import goals_of
     _check_perturb(action_noise, perturb, shake)
     world = World(scene, c)
-    goals = goals_of(scene)
+    goals = scene.goals
     tracker = make_tracker(c, scene)
     t_max = c.t_max_two_stage if len(goals) > 1 else c.t_max
     noise_rng = rng_for("noise/" + noise_seed_path) if action_noise > 0.0 else None
@@ -316,9 +313,8 @@ def rollout_takeover(scene, driver, policy, c: PhysicsConstants,
     proprio, priv_state, actions start at the takeover state); no
     exec_actions (the segment is unperturbed)."""
     from toy_wm.eval.truth import make_tracker
-    from toy_wm.world.scenes2 import goals_of
     world = World(scene, c)
-    goals = goals_of(scene)
+    goals = scene.goals
     t_max = c.t_max_two_stage if len(goals) > 1 else c.t_max
     t_star = draw_takeover_t(t_lo, t_hi, noise_seed_path)
     if t_star > t_max:
@@ -343,7 +339,7 @@ def rollout_takeover(scene, driver, policy, c: PhysicsConstants,
     return TakeoverOutcome(res, t_star, False, len(dst.act), schedule, shk)
 
 
-def replay_obs(scene: SceneSpec, actions: np.ndarray, c: PhysicsConstants) -> np.ndarray:
+def replay_obs(scene, actions: np.ndarray, c: PhysicsConstants) -> np.ndarray:
     """Re-simulate recorded actions; returns obs [T+1,64,64,3] (gate G2)."""
     world = World(scene, c)
     frames = [world.render_obs()]

@@ -14,8 +14,7 @@ from dataclasses import asdict, dataclass, replace
 
 from toy_wm.world.constants import PhysicsConstants
 from toy_wm.world.rng import grid_uniform, rng_for
-from toy_wm.world.scenes import (MIN_GAP, SHAPES, ObjectSpec,
-                                 object_half_width)
+from toy_wm.world.scenes import SHAPES, ObjectSpec, object_half_width
 
 GOALS4 = ("tile_a", "tile_b", "ped")      # goal-slot order (token ids)
 INSTRUCTIONS4 = tuple((o, g) for o in (0, 1) for g in GOALS4)
@@ -60,7 +59,6 @@ class Task4Spec:
     eff_z0: float
     obj_slot: int             # 0 | 1
     goal_slot: str            # tile_a | tile_b | ped
-    marker: bool              # marker-arm rendering (goal in pixels)
 
     @property
     def target_idx(self) -> int:
@@ -93,16 +91,15 @@ class Task4Spec:
         return f"o{self.obj_slot}_{self.goal_slot}"
 
 
-def bind_instruction(s: Scene4Spec, obj_slot: int, goal_slot: str,
-                     marker: bool) -> Task4Spec:
+def bind_instruction(s: Scene4Spec, obj_slot: int,
+                     goal_slot: str) -> Task4Spec:
     if obj_slot not in (0, 1) or goal_slot not in GOALS4:
         raise ValueError(f"bad instruction ({obj_slot}, {goal_slot})")
     return Task4Spec(
         scene_id=f"{s.scene_id}__{obj_slot}_{goal_slot}",
         seed_path=s.seed_path, objects=s.objects, tile_xa=s.tile_xa,
         tile_xb=s.tile_xb, ped_x=s.ped_x, eff_x0=s.eff_x0,
-        eff_z0=s.eff_z0, obj_slot=obj_slot, goal_slot=goal_slot,
-        marker=marker)
+        eff_z0=s.eff_z0, obj_slot=obj_slot, goal_slot=goal_slot)
 
 
 # ---- F4x2: two bound instructions ("put X on Y, then Z on W") ----------
@@ -130,8 +127,7 @@ def cell2_from_label(label: str) -> tuple:
 
 @dataclass(frozen=True)
 class Task4x2Spec:
-    """A Scene4 with TWO bound instructions, executed in `pairs` order.
-    Marker-free by construction (rendering reads `marker`)."""
+    """A Scene4 with TWO bound instructions, executed in `pairs` order."""
     scene_id: str
     seed_path: str
     objects: tuple
@@ -141,7 +137,6 @@ class Task4x2Spec:
     eff_x0: float
     eff_z0: float
     pairs: tuple              # ((obj_slot, goal_slot), (obj_slot, goal_slot))
-    marker: bool              # always False (bind_instructions2 enforces)
 
     def pair_goal_x(self, k: int) -> float:
         g = self.pairs[k][1]
@@ -165,7 +160,7 @@ class Task4x2Spec:
         return cell2_label(self.pairs)
 
 
-def bind_instructions2(s: Scene4Spec, pairs, marker: bool) -> Task4x2Spec:
+def bind_instructions2(s: Scene4Spec, pairs) -> Task4x2Spec:
     pairs = tuple(tuple(p) for p in pairs)
     if len(pairs) != 2 or any(len(p) != 2 for p in pairs):
         raise ValueError(f"F4x2 needs exactly two (obj, goal) pairs: {pairs}")
@@ -176,20 +171,30 @@ def bind_instructions2(s: Scene4Spec, pairs, marker: bool) -> Task4x2Spec:
         raise ValueError(f"F4x2 objects must be distinct: {pairs}")
     if pairs[0][1] == pairs[1][1]:
         raise ValueError(f"F4x2 destinations must be distinct: {pairs}")
-    if marker is not False:
-        raise ValueError("F4x2 is marker-free: marker must be False")
     sid = s.scene_id + "".join(f"__{o}_{g}" for o, g in pairs)
     return Task4x2Spec(
         scene_id=sid, seed_path=s.seed_path, objects=s.objects,
         tile_xa=s.tile_xa, tile_xb=s.tile_xb, ped_x=s.ped_x,
         eff_x0=s.eff_x0, eff_z0=s.eff_z0,
         pairs=((int(pairs[0][0]), pairs[0][1]),
-               (int(pairs[1][0]), pairs[1][1])),
-        marker=False)
+               (int(pairs[1][0]), pairs[1][1])))
+
+
+# Serialized scene dicts of bound tasks carry `"marker": false` (the retired
+# goal-marker flag). It stays in the serialization, in its original key
+# position, because the scene hashes and the committed suite files embed it.
+MARKER_KEY = "marker"
 
 
 def scene4_to_dict(s) -> dict:
     d = asdict(s)
+    if isinstance(s, (Task4Spec, Task4x2Spec)):
+        items = []
+        for k, v in d.items():
+            items.append((k, v))
+            if k in ("goal_slot", "pairs"):
+                items.append((MARKER_KEY, False))
+        d = dict(items)
     d["objects"] = [asdict(o) for o in s.objects]
     d["v"] = 4
     if isinstance(s, Task4x2Spec):
@@ -197,6 +202,14 @@ def scene4_to_dict(s) -> dict:
     if hasattr(s, "band"):
         d["band"] = s.band
     return d
+
+
+def _check_marker_false(d: dict) -> None:
+    """Stored task dicts carry marker == False (goal markers are retired);
+    a marker scene, or a task dict without the key, is refused."""
+    if d[MARKER_KEY] is not False:
+        raise ValueError(f"scene {d['scene_id']}: marker scenes are retired "
+                         f"(marker={d[MARKER_KEY]!r})")
 
 
 def scene4_from_dict(d: dict) -> "Scene4Spec | Task4Spec | Task4x2Spec":
@@ -208,12 +221,13 @@ def scene4_from_dict(d: dict) -> "Scene4Spec | Task4Spec | Task4x2Spec":
         if "obj_slot" in d:
             raise ValueError("scene dict has both pairs and obj_slot")
         # validate through the one constructor; keep the stored id
-        return replace(bind_instructions2(Scene4Spec(**base), d["pairs"],
-                                          d["marker"]),
+        _check_marker_false(d)
+        return replace(bind_instructions2(Scene4Spec(**base), d["pairs"]),
                        scene_id=d["scene_id"])
     if "obj_slot" in d:
+        _check_marker_false(d)
         return Task4Spec(**base, obj_slot=d["obj_slot"],
-                         goal_slot=d["goal_slot"], marker=d["marker"])
+                         goal_slot=d["goal_slot"])
     return Scene4Spec(**base)
 
 
@@ -280,8 +294,7 @@ def generate_scene4(seed_path: str, c: PhysicsConstants) -> Scene4Spec:
     raise RuntimeError(f"scene4 generation failed for {seed_path}")
 
 
-def build_suite4(name: str, n_scenes: int, marker: bool,
-                 c: PhysicsConstants) -> dict:
+def build_suite4(name: str, n_scenes: int, c: PhysicsConstants) -> dict:
     """Census = scene x instruction (all 6 per scene)."""
     from toy_wm.world.constants import CONSTANTS_HASH, WORLD_VERSION
     rows = []
@@ -289,7 +302,7 @@ def build_suite4(name: str, n_scenes: int, marker: bool,
         sp = f"suite/{name}/{i}"
         base = generate_scene4(sp, c)
         for (o, g) in INSTRUCTIONS4:
-            t = bind_instruction(base, o, g, marker)
+            t = bind_instruction(base, o, g)
             rows.append({"scene": scene4_to_dict(t),
                          "scene_hash": scene4_hash(t)})
     suite_hash = hashlib.sha256(
@@ -297,7 +310,7 @@ def build_suite4(name: str, n_scenes: int, marker: bool,
     return {
         "suite_name": name, "world_version": WORLD_VERSION,
         "constants_hash": CONSTANTS_HASH, "task_family": "commanded_v1",
-        "marker": marker, "n_scenes": n_scenes,
+        "marker": False, "n_scenes": n_scenes,
         "instructions": [[o, g] for o, g in INSTRUCTIONS4],
         "scenes": rows, "suite_hash": suite_hash,
     }
@@ -305,13 +318,13 @@ def build_suite4(name: str, n_scenes: int, marker: bool,
 
 def build_suite4x2(name: str, n_scenes: int, c: PhysicsConstants) -> dict:
     """F4x2 census = scene x ordered cell (all 12 per scene; trained and
-    held-out cells both present, distinguishable by band). Marker-free."""
+    held-out cells both present, distinguishable by band)."""
     from toy_wm.world.constants import CONSTANTS_HASH, WORLD_VERSION
     rows = []
     for i in range(n_scenes):
         base = generate_scene4(f"suite/{name}/{i}", c)
         for pairs in INSTRUCTIONS4X2:
-            t = bind_instructions2(base, pairs, False)
+            t = bind_instructions2(base, pairs)
             rows.append({"scene": scene4_to_dict(t),
                          "scene_hash": scene4_hash(t)})
     suite_hash = hashlib.sha256(
@@ -326,8 +339,7 @@ def build_suite4x2(name: str, n_scenes: int, c: PhysicsConstants) -> dict:
     }
 
 
-def build_suite4_rec(name: str, n_scenes: int, marker: bool,
-                     c: PhysicsConstants) -> dict:
+def build_suite4_rec(name: str, n_scenes: int, c: PhysicsConstants) -> dict:
     """Near-miss recovery census: scene x instruction rows built with
     recovery_scene4; infeasible (scene, instruction) pairs are skipped."""
     from toy_wm.world.constants import CONSTANTS_HASH, WORLD_VERSION
@@ -339,7 +351,7 @@ def build_suite4_rec(name: str, n_scenes: int, marker: bool,
                 scene = recovery_scene4(sp, o, g, c)
             except RecoveryInfeasible:
                 continue
-            t = bind_instruction(scene, o, g, marker)
+            t = bind_instruction(scene, o, g)
             rows.append({"scene": scene4_to_dict(t),
                          "scene_hash": scene4_hash(t)})
     suite_hash = hashlib.sha256(
@@ -347,7 +359,7 @@ def build_suite4_rec(name: str, n_scenes: int, marker: bool,
     return {
         "suite_name": name, "world_version": WORLD_VERSION,
         "constants_hash": CONSTANTS_HASH, "task_family": "commanded_v1",
-        "marker": marker, "n_scenes": n_scenes, "recovery": True,
+        "marker": False, "n_scenes": n_scenes, "recovery": True,
         "n_rows": len(rows),
         "instructions": [[o, g] for o, g in INSTRUCTIONS4],
         "scenes": rows, "suite_hash": suite_hash,

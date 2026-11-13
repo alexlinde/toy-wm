@@ -46,14 +46,10 @@ def _box_mask(cx: float, cz: float, half: float, angle: float) -> np.ndarray:
 
 
 def draw_scene_256(c: PhysicsConstants, effector_xz: tuple, grip_closed: bool,
-                   objects: list, markers: list, ped_x,
-                   tiles) -> np.ndarray:
+                   objects: list, ped_x, tiles) -> np.ndarray:
     """Render one frame at 256x256.
 
     objects: list of dicts {shape, color_idx, x, z, angle} in draw order.
-    markers: list of {shape, color_idx, x, z} — hollow goal markers, drawn
-    under bodies in list order (multi-goal support, R2 amendment; a
-    single-goal scene passes a 1-list and renders byte-identically).
     tiles: list of (x, rgb) ground-paint columns (world v3; visual only —
     the engine never sees them), or None.
     """
@@ -63,7 +59,7 @@ def draw_scene_256(c: PhysicsConstants, effector_xz: tuple, grip_closed: bool,
     # Ground slab and walls (visible statics).
     _paint(img, _Z <= c.ground_z, COLOR_GROUND)
     _paint(img, (_X <= c.wall_x_lo) | (_X >= c.wall_x_hi), COLOR_GROUND)
-    # Pedestal (F3 static), same palette as ground.
+    # Pedestal (static), same palette as ground.
     if ped_x is not None:
         _paint(img, (_Z <= c.ground_z + c.ped_height) &
                (np.abs(_X - ped_x) <= c.ped_half_w), COLOR_GROUND)
@@ -72,17 +68,6 @@ def draw_scene_256(c: PhysicsConstants, effector_xz: tuple, grip_closed: bool,
         for tx, tcol in tiles:
             _paint(img, (_Z <= c.ground_z) &
                    (np.abs(_X - tx) <= c.tile_half_w), tuple(tcol))
-
-    # Goal markers: hollow outlines in the target objects' colors.
-    for marker in markers:
-        mcol = OBJECT_COLORS[marker["color_idx"]]
-        if marker["shape"] == "ball":
-            ring = _circle_mask(marker["x"], marker["z"], 5.7) & ~_circle_mask(
-                marker["x"], marker["z"], 4.5)
-        else:
-            ring = _box_mask(marker["x"], marker["z"], 5.5, 0.0) & ~_box_mask(
-                marker["x"], marker["z"], 4.3, 0.0)
-        _paint(img, ring, mcol)
 
     for o in objects:
         col = OBJECT_COLORS[o["color_idx"]]

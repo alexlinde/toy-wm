@@ -1,4 +1,4 @@
-"""pick_place_v2 — the F3/F4 grip teacher (R3 design §2-§3; R4 build:
+"""pick_place_v2 — the F4 grip teacher (R3 design §2-§3; R4 build:
 TOP-LATCH rework).
 
 v1 side-latched (approach beside, advance into contact): the carried
@@ -11,7 +11,7 @@ parked object, and PLACE descends the object straight onto the goal
 surface. Memoryless stage derivation from observables as before.
 
 goal_top: surface the object lands on — c.ground_z + c.ped_height for
-pedestal goals (F3/F4 ped), c.ground_z for carry-to-tile (F4 blocked
+pedestal goals (F4 ped), c.ground_z for carry-to-tile (F4 blocked
 corridors).
 
 Stage labels (uint8): REACH=0 LIFT=1 CARRY=2 PLACE=3 RETREAT=4.

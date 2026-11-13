@@ -10,7 +10,7 @@ import numpy as np
 import pytest
 
 from toy_wm.data.collect import (CELLS4X2, _POLICY_SCENE, any_scene_from_dict,
-                                 make_policy, run_collection, scene_dict_of,
+                                 make_policy, scene_dict_of,
                                  task_family_of)
 from toy_wm.data.rollout import max_idle_run, rollout
 from toy_wm.eval.truth import Commanded2Tracker, make_tracker
@@ -47,8 +47,8 @@ def _dev_scene(scene_id):
 
 def test_bind_validation():
     b = _base()
-    t = bind_instructions2(b, ((1, "ped"), (0, "tile_b")), False)
-    assert isinstance(t, Task4x2Spec) and t.marker is False
+    t = bind_instructions2(b, ((1, "ped"), (0, "tile_b")))
+    assert isinstance(t, Task4x2Spec)
     assert t.pairs == ((1, "ped"), (0, "tile_b"))
     assert t.goals == ((1, b.ped_x), (0, b.tile_xb))      # in given order
     assert t.band == "o1_ped+o0_tile_b"
@@ -61,13 +61,11 @@ def test_bind_validation():
                 ((2, "ped"), (1, "tile_a")),
                 ((True, "ped"), (1, "tile_a"))):
         with pytest.raises(ValueError):
-            bind_instructions2(b, bad, False)
-    with pytest.raises(ValueError):                   # marker-free only
-        bind_instructions2(b, ((0, "ped"), (1, "tile_a")), True)
+            bind_instructions2(b, bad)
 
 
 def test_dict_roundtrip_and_hash_pinned():
-    t = bind_instructions2(_base(), ((1, "ped"), (0, "tile_b")), False)
+    t = bind_instructions2(_base(), ((1, "ped"), (0, "tile_b")))
     d = scene4_to_dict(t)
     assert d["pairs"] == [[1, "ped"], [0, "tile_b"]] and "obj_slot" not in d
     back = scene4_from_dict(json.loads(json.dumps(d)))
@@ -76,10 +74,10 @@ def test_dict_roundtrip_and_hash_pinned():
     assert scene4_hash(t) == scene4_hash(back) == \
         "35e56d3985643e95aae2b564e599a9f756dcf0c268456efa69eb817248009229"
     # order is meaningful: the reversed instruction is a different scene
-    r = bind_instructions2(_base(), ((0, "tile_b"), (1, "ped")), False)
+    r = bind_instructions2(_base(), ((0, "tile_b"), (1, "ped")))
     assert scene4_hash(r) != scene4_hash(t)
     assert task_family_of(t) == "commanded2_v1"
-    assert task_family_of(bind_instruction(_base(), 0, "ped", False)) == \
+    assert task_family_of(bind_instruction(_base(), 0, "ped")) == \
         "commanded_v1"
 
 
@@ -92,7 +90,7 @@ def test_cells():
     assert len(set(CELLS4X2)) == 12
     for p in INSTRUCTIONS4X2:
         assert cell2_from_label(cell2_label(p)) == p
-        bind_instructions2(_base(), p, False)          # every cell legal
+        bind_instructions2(_base(), p)                       # every cell legal
 
 
 # ----------------------------------------------------------------- truth
@@ -106,7 +104,7 @@ def _priv(xs_zs):
 
 def test_tracker_both_pairs_simultaneously_ped_needs_elevation():
     b = _base()
-    t = bind_instructions2(b, ((0, "tile_a"), (1, "ped")), False)
+    t = bind_instructions2(b, ((0, "tile_a"), (1, "ped")))
     tr = make_tracker(C, t)
     assert isinstance(tr, Commanded2Tracker)
     h1 = object_half_width(b.objects[1].shape, C)
@@ -176,7 +174,7 @@ def test_pair1_method_matches_single_instruction_auto4():
         o, g = sc.pairs[0]
         base = Scene4Spec(sc.scene_id, sc.seed_path, sc.objects, sc.tile_xa,
                           sc.tile_xb, sc.ped_x, sc.eff_x0, sc.eff_z0)
-        _POLICY_SCENE["scene"] = bind_instruction(base, o, g, False)
+        _POLICY_SCENE["scene"] = bind_instruction(base, o, g)
         p = make_policy("teacher:auto4_v2", "x", "")
         a4 = "push" if isinstance(p, PushTeacher) else \
             ("place" if g == "ped" else "carry")
@@ -185,10 +183,10 @@ def test_pair1_method_matches_single_instruction_auto4():
 
 def test_exploit_audit_per_pair():
     import scripts.exploit_audit as ea
-    t = bind_instructions2(_base(), ((0, "tile_a"), (1, "ped")), False)
+    t = bind_instructions2(_base(), ((0, "tile_a"), (1, "ped")))
     assert ea.audit_pairs(t) == [(0, True), (1, False)]
     with pytest.raises(ValueError):
-        ea.audit_targets(t, make_tracker(C, t))
+        ea.audit_targets(t)
     halves = [4.0, 4.0]
 
     def run(p, latch):
@@ -250,21 +248,17 @@ def test_teacher_reopens_displaced_pair1():
 
 # ------------------------------------------------------ collector / ids
 
-def test_commanded2_requires_marker0(tmp_path):
-    with pytest.raises(ValueError):
-        run_collection("demos", None, 1, "test/f4x2/cli", [CELLS4X2[0]],
-                       "teacher:auto4x2_v2", 0.0, str(tmp_path), "",
-                       "commanded2", 1, "ddpm100", "", None, None, None)
+def test_auto4_refuses_two_pair_scene():
     with pytest.raises(ValueError):            # auto4 refuses a two-pair scene
         _POLICY_SCENE["scene"] = bind_instructions2(
-            _base(), CELLS2_TRAINED[0], False)
+            _base(), CELLS2_TRAINED[0])
         make_policy("teacher:auto4_v2", "x", "")
 
 
 def test_instr_ids_two_pairs_in_order():
-    t = bind_instructions2(_base(), ((1, "ped"), (0, "tile_b")), False)
+    t = bind_instructions2(_base(), ((1, "ped"), (0, "tile_b")))
     assert instr_ids(scene4_to_dict(t)).tolist() == [1, 2, 0, 1]
-    r = bind_instructions2(_base(), ((0, "tile_b"), (1, "ped")), False)
+    r = bind_instructions2(_base(), ((0, "tile_b"), (1, "ped")))
     assert instr_ids(scene4_to_dict(r)).tolist() == [0, 1, 1, 2]
     d = scene4_to_dict(t)
     for bad in ({**d, "pairs": [[1, "ped"], [0, "floor"]]},
@@ -273,7 +267,7 @@ def test_instr_ids_two_pairs_in_order():
                 {**d, "obj_slot": 0, "goal_slot": "ped"}):
         with pytest.raises(ValueError):
             instr_ids(bad)
-    single = scene4_to_dict(bind_instruction(_base(), 1, "ped", False))
+    single = scene4_to_dict(bind_instruction(_base(), 1, "ped"))
     np.testing.assert_array_equal(aux_targets_instr(d),
                                   aux_targets_instr(single))
 
@@ -289,7 +283,7 @@ def test_f4x2_suites_shape():
         for i, rec in enumerate(suite["scenes"]):
             sc = scene4_from_dict(rec["scene"])
             assert sc.seed_path == f"suite/{name}/{i // 12}"
-            assert sc.marker is False and scene4_hash(sc) == rec["scene_hash"]
+            assert scene4_hash(sc) == rec["scene_hash"]
             bands[sc.band] = bands.get(sc.band, 0) + 1
         assert bands == {lab: n for lab in CELLS4X2}
     assert build_suite4x2("f4x2_dev_v1", 12, C)["suite_hash"] == \

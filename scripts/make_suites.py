@@ -1,18 +1,12 @@
-"""Generate ALL committed suites (R0 design §6; extended per rung).
+"""Generate ALL committed suites (the F4 / F4x2 censuses).
 Deterministic; gates and the test suite verify regeneration reproduces
-committed hashes. World v3 (R4): every suite re-stamped under the v3
-constants hash (scene content invariant — tile constants do not enter
-scenes1-3 generation); F4 suites added, in marker=0 (channel arms) and
-marker=1 (marker ceiling arm) variants over IDENTICAL scenes."""
+the committed files byte for byte."""
 
 import argparse
 import json
 import os
 
 from toy_wm.world.constants import CONSTANTS
-from toy_wm.world.scenes import build_suite
-from toy_wm.world.scenes2 import build_suite2
-from toy_wm.world.scenes3 import build_suite3
 from toy_wm.world.scenes4 import (build_suite4, build_suite4_rec,
                                   build_suite4x2)
 
@@ -23,39 +17,19 @@ def main():
     a = p.parse_args()
     os.makedirs(a.out_dir, exist_ok=True)
     builds = [
-        ("dev_v1", lambda: build_suite("dev_v1", 8, CONSTANTS)),
-        ("r1_heldout_v1", lambda: build_suite("r1_heldout_v1", 12,
-                                              CONSTANTS)),
-        ("r2_dev_v1", lambda: build_suite2("r2_dev_v1", 8, CONSTANTS)),
-        ("r2_heldout_v1", lambda: build_suite2("r2_heldout_v1", 12,
+        ("f4_dev_v1", lambda: build_suite4("f4_dev_v1", 24, CONSTANTS)),
+        ("f4_heldout_v1", lambda: build_suite4("f4_heldout_v1", 36,
                                                CONSTANTS)),
-        ("f3_dev_v1", lambda: build_suite3("f3_dev_v1", 8, CONSTANTS)),
-        ("f3_heldout_v1", lambda: build_suite3("f3_heldout_v1", 12,
-                                               CONSTANTS)),
-        ("f4_dev_v1", lambda: build_suite4("f4_dev_v1", 24, False,
-                                           CONSTANTS)),
-        ("f4_heldout_v1", lambda: build_suite4("f4_heldout_v1", 36, False,
-                                               CONSTANTS)),
-        ("f4_dev_marker_v1", lambda: build_suite4("f4_dev_v1", 24, True,
-                                                  CONSTANTS)),
-        ("f4_heldout_marker_v1", lambda: build_suite4("f4_heldout_v1", 36,
-                                                      True, CONSTANTS)),
-        # small dev censuses (R4 amendment #3): dp training monitors 3
+        # small dev census (R4 amendment #3): the trainer monitors 3
         # checkpoints; a 144-cell DDPM dev eval would cost ~50 min/run
         ("f4_dev_small_v1", lambda: build_suite4("f4_dev_small_v1", 4,
-                                                 False, CONSTANTS)),
-        ("f4_dev_small_marker_v1", lambda: build_suite4("f4_dev_small_v1",
-                                                        4, True, CONSTANTS)),
-        # R7b design §3: F4 near-miss recovery census (marker in pixels)
-        ("f4_recovery_marker_v1", lambda: build_suite4_rec(
-            "f4_recovery_v1", 36, True, CONSTANTS)),
-        # 2026-11-13 instruction tokens: the marker-FREE twin (identical
-        # scenes and seed paths, marker False) for instr-token policies
+                                                 CONSTANTS)),
+        # R7b design §3: F4 near-miss recovery census
         ("f4_recovery_v1", lambda: build_suite4_rec(
-            "f4_recovery_v1", 36, False, CONSTANTS)),
-        # F4x2 two-instruction censuses (marker-free): base scene x all 12
-        # ordered cells; the held-out pairing (o1 -> tile_b) cells are
-        # present and distinguishable by band
+            "f4_recovery_v1", 36, CONSTANTS)),
+        # F4x2 two-instruction censuses: base scene x all 12 ordered cells;
+        # the held-out pairing (o1 -> tile_b) cells are present and
+        # distinguishable by band
         ("f4x2_dev_v1", lambda: build_suite4x2("f4x2_dev_v1", 12,
                                                CONSTANTS)),
         ("f4x2_heldout_v1", lambda: build_suite4x2("f4x2_heldout_v1", 36,

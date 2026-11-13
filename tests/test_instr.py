@@ -22,9 +22,6 @@ from toy_wm.train.model import (PolicyModel, config_for,  # noqa: E402
                                 config_from_dict, config_to_dict)
 from toy_wm.train.policy import CheckpointPolicy  # noqa: E402
 from toy_wm.world.constants import CONSTANTS as C  # noqa: E402
-from toy_wm.world.scenes import BANDS, generate_scene  # noqa: E402
-from toy_wm.world.scenes2 import BANDS2, generate_scene2  # noqa: E402
-from toy_wm.world.scenes3 import BANDS3, generate_scene3  # noqa: E402
 from toy_wm.world.scenes4 import (INSTRUCTIONS4, bind_instruction,  # noqa: E402
                                   generate_scene4, scene4_to_dict)
 
@@ -120,7 +117,7 @@ def test_config_instr_key():
 
 def _f4(o, g):
     return scene4_to_dict(bind_instruction(
-        generate_scene4("test/instr/f4", C), o, g, False))
+        generate_scene4("test/instr/f4", C), o, g))
 
 
 def test_instr_ids_six_instructions():
@@ -134,13 +131,8 @@ def test_instr_ids_six_instructions():
 
 
 def test_instr_ids_no_instruction_all_null():
-    b1, b2, b3 = next(iter(BANDS)), next(iter(BANDS2)), next(iter(BANDS3))
-    scenes = [generate_scene("test/instr/f1", b1, C),
-              generate_scene2("test/instr/f2", b2, C),
-              generate_scene3("test/instr/f3", b3, C),
-              generate_scene4("test/instr/f4u", C)]       # unbound F4
-    for s in scenes:
-        assert tuple(instr_ids(scene_dict_of(s))) == NULL_INSTR
+    s = generate_scene4("test/instr/f4u", C)               # unbound F4
+    assert tuple(instr_ids(scene_dict_of(s))) == NULL_INSTR
 
 
 def test_instr_ids_malformed_raises():
@@ -254,7 +246,7 @@ def marker_free_corpus(tmp_path_factory):
     out = str(tmp_path_factory.mktemp("instr_corpus"))
     run_collection("demos", "", 3, "test/instr_corpus",
                    ["o0_tile_a", "o1_ped", "o0_tile_b"], "teacher:auto4_v2",
-                   0.0, out, "", "commanded", 0, "ddpm100", "", None, None,
+                   0.0, out, "", "commanded", "ddpm100", "", None, None,
                    None)
     return out
 
@@ -286,8 +278,15 @@ def test_train_save_reload_rollout(mode, marker_free_corpus, tmp_path,
             "--trunk", "ssm_aux", "--instr", mode]
     if mode == "late":     # an instruction-less dev suite refuses up front
         bad = list(argv)
-        bad[bad.index("--dev-suite") + 1] = os.path.join(
-            REPO, "suites", "suite_dev_v1.json")
+        unbound = str(tmp_path / "unbound_suite.json")
+        with open(os.path.join(REPO, "suites",
+                               "suite_f4_dev_small_v1.json")) as f:
+            su = json.load(f)
+        su["scenes"] = [{"scene": scene4_to_dict(generate_scene4(
+            "test/instr/unb", C))}]
+        with open(unbound, "w") as f:
+            json.dump(su, f)
+        bad[bad.index("--dev-suite") + 1] = unbound
         monkeypatch.setattr(sys, "argv", bad)
         with pytest.raises(SystemExit, match="no instruction"):
             train_mod.main()
@@ -302,7 +301,6 @@ def test_train_save_reload_rollout(mode, marker_free_corpus, tmp_path,
     with open(os.path.join(REPO, "suites", "suite_f4_heldout_v1.json")) as f:
         rec = json.load(f)["scenes"][0]
     scene = any_scene_from_dict(rec["scene"])
-    assert scene.marker is False
     pol = CheckpointPolicy.from_file(path, "cpu", scene.seed_path, "ddim10",
                                      "", instr_ids(rec["scene"]))
     assert pol.instr.tolist() == [instr_ids(rec["scene"]).tolist()]
@@ -317,8 +315,8 @@ def test_train_save_reload_rollout(mode, marker_free_corpus, tmp_path,
                                 None, None)
     assert res.T > 0 and sh == rec["scene_hash"]
     # an instruction model on a scene with no instruction fails loudly
-    monkeypatch.setitem(_POLICY_SCENE, "scene", generate_scene(
-        "test/instr/f1x", next(iter(BANDS)), C))
+    monkeypatch.setitem(_POLICY_SCENE, "scene",
+                        generate_scene4("test/instr/f4x", C))
     with pytest.raises(ValueError, match="no instruction"):
         make_policy(f"ckpt:{path}", "x", "cpu")
     monkeypatch.delitem(_POLICY_SCENE, "scene")
@@ -334,11 +332,11 @@ def test_aux_targets_ground_single_and_double():
     base = generate_scene4("test/ground/0", CONSTANTS)
     n = lambda x: x / 32.0 - 1.0
     one = aux_targets_ground(scene4_to_dict(
-        bind_instruction(base, 1, "tile_a", False)))
+        bind_instruction(base, 1, "tile_a")))
     assert one.tolist() == pytest.approx(
         [1.0, n(base.objects[1].x0), n(base.tile_xa), 0.0, 0.0, 0.0])
     two = aux_targets_ground(scene4_to_dict(
-        bind_instructions2(base, ((0, "ped"), (1, "tile_a")), False)))
+        bind_instructions2(base, ((0, "ped"), (1, "tile_a")))))
     assert two.tolist() == pytest.approx(
         [1.0, n(base.objects[0].x0), n(base.ped_x),
          1.0, n(base.objects[1].x0), n(base.tile_xa)])

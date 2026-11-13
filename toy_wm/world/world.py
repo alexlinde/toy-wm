@@ -39,7 +39,8 @@ class ObservableState:
     ideal reader. `prev` is the previous control step's snapshot (None at t=0)
     — parity with the student's 2-frame observation cap. Field additions
     require a design amendment arguing pixel-recoverability.
-    `goals`: one ObsGoal per rendered marker; single-goal scenes carry a
+    `goals`: one ObsGoal per commanded (object, destination) pair —
+    nothing in the image shows it; single-instruction scenes carry a
     1-tuple.
     """
     effector_x: float
@@ -108,7 +109,6 @@ class World:
     # -- observation ---------------------------------------------------------
 
     def _snapshot(self, prev) -> ObservableState:
-        from toy_wm.world.scenes2 import goals_of
         objs = []
         for i, spec in enumerate(self.scene.objects):
             b = self.engine.bodies[i]
@@ -118,7 +118,7 @@ class World:
                 angle_obs=0.0,
             ))
         goals = []
-        for tidx, gx in goals_of(self.scene):
+        for tidx, gx in self.scene.goals:
             t = self.scene.objects[tidx]
             goals.append(ObsGoal(goal_x=gx, target_color_idx=t.color_idx,
                                  marker_shape=t.shape))
@@ -151,20 +151,7 @@ class World:
         return np.array(out, dtype=np.float32)
 
     def render256(self) -> np.ndarray:
-        from toy_wm.world.scenes2 import goals_of
         ped_x = getattr(self.scene, "ped_x", None)
-        markers = []
-        # Channel-arm scenes (world v3, marker=False) carry NO goal
-        # marker — the task is specified only by the channel.
-        if getattr(self.scene, "marker", True):
-            for tidx, gx in goals_of(self.scene):
-                t = self.scene.objects[tidx]
-                mz = rest_z(t.shape, self.c)
-                if ped_x is not None and gx == ped_x:
-                    mz = self.c.ground_z + self.c.ped_height \
-                        + object_half_width(t.shape, self.c)
-                markers.append({"shape": t.shape, "color_idx": t.color_idx,
-                                "x": gx, "z": mz})
         objects = []
         for i, spec in enumerate(self.scene.objects):
             b = self.engine.bodies[i]
@@ -181,8 +168,8 @@ class World:
             if not tiles:
                 tiles = None
         return draw_scene_256(self.c, (self.engine.eff_x, self.engine.eff_z),
-                              self.grip_cmd_prev > 0.5, objects, markers,
-                              ped_x, tiles)
+                              self.grip_cmd_prev > 0.5, objects, ped_x,
+                              tiles)
 
     def render_obs(self) -> np.ndarray:
         return downsample_to_obs(self.render256())
