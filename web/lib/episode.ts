@@ -100,6 +100,11 @@ export class Episode {
                     success: false };
   }
 
+  /** Episode horizon in control steps (the timeout). */
+  get maxSteps(): number {
+    return this.tMax;
+  }
+
   drawObjects(): DrawObject[] {
     return this.engine.bodies.map((b, i) => ({
       shape: b.shape, colorIdx: this.scene.objects[i].colorIdx,

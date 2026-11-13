@@ -100,6 +100,53 @@ function gauss(rng: SceneRandom): number {
   return Math.sqrt(-2 * Math.log(1 - u1)) * Math.cos(2 * Math.PI * u2);
 }
 
+/** Loaded ONNX sessions keyed by file name, shareable between runners
+ * (e.g. the Compare view: the RL arm reuses its base's cond/eps graphs,
+ * so two runners load each file once). Holds sessions only — all
+ * per-episode state lives in the PolicyRunner. */
+export class SessionCache {
+  readonly files: Record<string, Promise<ort.InferenceSession>> = {};
+}
+
+/** Progress callback for model downloads: bytes so far / total bytes
+ * (0 when the server sent no Content-Length). */
+export type LoadProgress = (file: string, loaded: number, total: number)
+  => void;
+
+/** Browser session factory with real byte progress: streams the file
+ * into an ArrayBuffer, then creates the wasm session from the buffer. */
+export function progressSessionFactory(onProgress: LoadProgress):
+    (url: string) => Promise<ort.InferenceSession> {
+  return async (url: string) => {
+    const file = url.slice(url.lastIndexOf("/") + 1);
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`fetch ${file}: HTTP ${res.status}`);
+    const total = Number(res.headers.get("content-length") ?? 0);
+    let bytes: Uint8Array;
+    if (res.body) {
+      const reader = res.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let loaded = 0;
+      onProgress(file, 0, total);
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        loaded += value.length;
+        onProgress(file, loaded, total);
+      }
+      bytes = new Uint8Array(loaded);
+      let off = 0;
+      for (const c of chunks) { bytes.set(c, off); off += c.length; }
+      onProgress(file, loaded, loaded);
+    } else {
+      bytes = new Uint8Array(await res.arrayBuffer());
+      onProgress(file, bytes.length, bytes.length);
+    }
+    return ort.InferenceSession.create(bytes, { executionProviders: ["wasm"] });
+  };
+}
+
 export class PolicyRunner {
   private manifest: Manifest | null = null;
   private sessions: Record<string, ort.InferenceSession> = {};
@@ -108,7 +155,7 @@ export class PolicyRunner {
   private prevFrame: Uint8Array | null = null;
   private noise = new SceneRandom(BigInt(12345));
   private baseUrl = "";
-  private fileSessions: Record<string, Promise<ort.InferenceSession>> = {};
+  private fileSessions: Record<string, Promise<ort.InferenceSession>>;
   private replans = 0;
   /** last RL replan decision (null for non-rl arms / before the first). */
   lastDecision: RLDecision | null = null;
@@ -119,6 +166,10 @@ export class PolicyRunner {
   /** session factory (browser: onnxruntime-web; node tests may swap it). */
   createSession: (url: string) => Promise<ort.InferenceSession> =
     (url) => ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
+
+  constructor(cache?: SessionCache) {
+    this.fileSessions = (cache ?? new SessionCache()).files;
+  }
 
   /** Fetch the manifest only; model graphs load lazily per arm
    * (loadArm), shared by file name (the R6 RL arm reuses its base's
