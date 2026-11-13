@@ -434,7 +434,7 @@ def test_feasibility_witness_solves_dev_scenes(kind):
     ok = 0
     for rec in scenes:
         sc = any_scene_from_dict(rec["scene"])
-        res = rollout(sc, CraneWitness(C, kind), C, 0.0, sc.seed_path, False)
+        res = rollout(sc, CraneWitness(C, kind), C, 0.0, sc.seed_path, False, None, None)
         ok += bool(res.success)
         assert res.T <= t_max(kind, C)
     assert ok >= 8, f"{kind}: witness solved {ok}/10"

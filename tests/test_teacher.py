@@ -17,7 +17,7 @@ def _episodes(stop_frac=STOP_FRAC_V1):
         for i in range(4):
             scene = generate_scene(f"test/teacher/{band}/{i}", band, CONSTANTS)
             res = rollout(scene, PushTeacher(CONSTANTS, stop_frac), CONSTANTS, 0.0,
-                          scene.seed_path, False)
+                          scene.seed_path, False, None, None)
             out.append(res)
     return out
 
@@ -48,7 +48,7 @@ def test_push2_v2_succeeds_on_f2_scenes():
             sc = generate_scene2(f"test/teacher2/{band}/{i}", band, CONSTANTS)
             pol = Push2Teacher(CONSTANTS, "color", sc.seed_path,
                                STOP_FRAC_V2, REOPEN_FRAC_V2)
-            res = rollout(sc, pol, CONSTANTS, 0.0, sc.seed_path, False)
+            res = rollout(sc, pol, CONSTANTS, 0.0, sc.seed_path, False, None, None)
             assert res.success, (band, i, res.termination, res.final_dist)
 
 

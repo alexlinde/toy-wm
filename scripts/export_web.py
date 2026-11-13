@@ -121,7 +121,7 @@ def sample_policy_inputs():
         for i in range(2):
             band = sorted(bands)[i % 3]
             s = gen(f"webio3/{fam}/{band}/{i}", band, CONSTANTS)
-            res = rollout(s, mk(s), CONSTANTS, 0.0, s.seed_path, True)
+            res = rollout(s, mk(s), CONSTANTS, 0.0, s.seed_path, True, None, None)
             t = min(5 + 23 * (i + 1), res.T - 1)
             out.append((res.obs[t], res.obs[max(t - 1, 0)], res.proprio[t]))
     return out

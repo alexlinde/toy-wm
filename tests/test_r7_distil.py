@@ -113,7 +113,8 @@ def test_collect_cli_f4_marker_and_tf_scenes(tmp_path, monkeypatch):
     from toy_wm.world.families import RL_CELLS4
     seen = []
 
-    def stub(scene, policy_name, action_noise, out_dir, record, device):
+    def stub(scene, policy_name, action_noise, out_dir, record, device,
+             perturb, takeover, shake):
         from types import SimpleNamespace
         seen.append(scene)
         r = SimpleNamespace(success=False, termination="t", T=1,
@@ -124,13 +125,15 @@ def test_collect_cli_f4_marker_and_tf_scenes(tmp_path, monkeypatch):
     bands = drv.family_bands("f4", "A,B,C").split(",")
     col.run_collection("demos", "", 6, "rl7dist/f4/s0/r1/b0", bands,
                        "x", 0.0, str(tmp_path / "f4"), "", "commanded", 1,
-                       "ddim10", "")
+                       "ddim10", "", None, None,
+                       None)
     assert all(sc.marker for sc in seen)
     assert [(sc.obj_slot, sc.goal_slot) for sc in seen] == \
         list(RL_CELLS4) + [RL_CELLS4[0]]
     seen.clear()
     col.run_collection("demos", "", 2, "rl7boot/tf2/s0/r1/b0", ["T"], "x",
-                       0.0, str(tmp_path / "tf"), "", "tf2", 0, "ddim10", "")
+                       0.0, str(tmp_path / "tf"), "", "tf2", 0, "ddim10", "", None, None,
+                       None)
     assert [sc.tf_kind for sc in seen] == ["tf2", "tf2"]
     assert seen[0].seed_path == "rl7boot/tf2/s0/r1/b0/T/0"
 

@@ -34,7 +34,7 @@ def make_tiny_corpus(out_dir: str, n: int) -> str:
     for i in range(n):
         sc = demo_scene("test/rl_corpus", i, "A", CONSTANTS, frozenset())
         ep_id, sh, res = collect_scene(sc, "teacher:push_v1", 0.0, out_dir,
-                                       True, "")
+                                       True, "", None, None, None)
         rows.append({"episode_id": ep_id, "seed_path": sc.seed_path,
                      "scene_hash": sh, "band": "A", "success": res.success,
                      "termination": res.termination, "T": res.T})

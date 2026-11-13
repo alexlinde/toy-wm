@@ -15,6 +15,9 @@ import numpy as np
 SCHEMA_VERSION = 2   # v2 (R2): adds the per-step `stage` array
 
 ARRAY_ORDER = ("obs", "proprio", "actions", "phase", "stage", "priv_state")
+# Optional extra array (burst-perturbed collections): the EXECUTED actions.
+# Present only when a perturbation was applied; training ignores it.
+OPTIONAL_ARRAYS = ("exec_actions",)
 ARRAY_ORDER_V1 = ("obs", "proprio", "actions", "phase", "priv_state")
 
 REQUIRED_META = (
@@ -35,6 +38,13 @@ def content_hash(arrays: dict, meta: dict) -> str:
         h.update(str(a.dtype).encode())
         h.update(str(a.shape).encode())
         h.update(a.tobytes())
+    for k in OPTIONAL_ARRAYS:
+        if k in arrays:
+            a = np.ascontiguousarray(arrays[k])
+            h.update(k.encode())
+            h.update(str(a.dtype).encode())
+            h.update(str(a.shape).encode())
+            h.update(a.tobytes())
     hashable = {k: v for k, v in meta.items() if k not in HASH_EXCLUDED}
     h.update(json.dumps(hashable, sort_keys=True, separators=(",", ":")).encode())
     return h.hexdigest()
@@ -57,7 +67,8 @@ def write_episode(out_dir: str, arrays: dict, meta: dict) -> tuple:
     np.savez_compressed(
         path,
         meta=np.array(json.dumps(meta, sort_keys=True)),
-        **{k: arrays[k] for k in ARRAY_ORDER},
+        **{k: arrays[k] for k in ARRAY_ORDER + OPTIONAL_ARRAYS
+           if k in arrays},
     )
     return ep_id, path
 
@@ -71,4 +82,7 @@ def read_episode(path: str) -> tuple:
             )
         order = ARRAY_ORDER if meta["schema_version"] == 2 else ARRAY_ORDER_V1
         arrays = {k: z[k] for k in order}
+        for k in OPTIONAL_ARRAYS:
+            if k in z.files:
+                arrays[k] = z[k]
     return arrays, meta

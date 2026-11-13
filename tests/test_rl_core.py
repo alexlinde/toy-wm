@@ -136,7 +136,7 @@ def test_grip_scored_binarized_consistently():
 
 def _teacher_episode(family: str, idx: int):
     scene = families.rl_scene(family, "test/rl_env", idx, C, 0.0)
-    res = rollout(scene, PushTeacher(C, STOP_FRAC_V1), C, 0.0, scene.seed_path, False)
+    res = rollout(scene, PushTeacher(C, STOP_FRAC_V1), C, 0.0, scene.seed_path, False, None, None)
     return scene, res
 
 

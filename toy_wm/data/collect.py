@@ -14,7 +14,9 @@ import json
 import os
 import sys
 
-from toy_wm.data.rollout import rollout
+from dataclasses import dataclass
+
+from toy_wm.data.rollout import (PerturbSpec, ShakeSpec, rollout, rollout_takeover)
 from toy_wm.data.schema import SCHEMA_VERSION, write_episode
 from toy_wm.eval.truth import aggregate, scene_row
 from toy_wm.teachers.push import STOP_FRAC_V1, STOP_FRAC_V2, PushTeacher
@@ -168,12 +170,57 @@ def make_policy(name: str, seed_path: str, device: str):
 _POLICY_SCENE = {}
 
 
+@dataclass
+class TakeoverSpec:
+    """Intervention-style demos: `driver` (a make_policy spec) acts for
+    t_star ~ U[lo, hi] steps, then the collection policy takes over."""
+    driver: str
+    lo: int
+    hi: int
+
+
 def collect_scene(scene, policy_name: str, action_noise: float, out_dir: str,
-                  record_obs: bool, device: str):
+                  record_obs: bool, device: str, perturb, takeover, shake):
+    """perturb: PerturbSpec | None; takeover: TakeoverSpec | None. Returns
+    (episode_id, scene_hash, result); for a takeover scene the driver
+    solved, nothing is written and (None, scene_hash, None) is returned."""
     _POLICY_SCENE["scene"] = scene
-    policy = make_policy(policy_name, scene.seed_path, device)
-    res = rollout(scene, policy, CONSTANTS, action_noise, scene.seed_path,
-                  record_obs)
+    extra_meta = {}
+    extra_arrays = {}
+    if takeover is None:
+        policy = make_policy(policy_name, scene.seed_path, device)
+        res = rollout(scene, policy, CONSTANTS, action_noise,
+                      scene.seed_path, record_obs, perturb, shake)
+        if shake is not None:
+            extra_meta["shake"] = {"spec": shake.to_dict(),
+                                   "schedule": res.shake_schedule}
+        if perturb is not None:
+            extra_meta["perturb"] = {"spec": perturb.to_dict(),
+                                     "schedule": res.perturb_schedule}
+            extra_arrays["exec_actions"] = res.exec_actions
+    else:
+        if action_noise > 0.0:
+            raise ValueError("takeover demos require --action-noise 0.0")
+        driver = make_policy(takeover.driver, scene.seed_path, device)
+        _POLICY_SCENE["scene"] = scene
+        policy = make_policy(policy_name, scene.seed_path, device)
+        out = rollout_takeover(scene, driver, policy, CONSTANTS,
+                               scene.seed_path, record_obs, takeover.lo,
+                               takeover.hi, perturb, shake)
+        if out.driver_solved:
+            return None, scene_hash_of(scene), None
+        res = out.res
+        extra_meta["takeover_t"] = out.t_star
+        extra_meta["driver_policy_id"] = takeover.driver
+        extra_meta["takeover_range"] = [takeover.lo, takeover.hi]
+        if shake is not None:
+            extra_meta["shake"] = {"spec": shake.to_dict(),
+                                   "schedule": out.driver_shake,
+                                   "phase": "driver"}
+        if perturb is not None:
+            extra_meta["perturb"] = {"spec": perturb.to_dict(),
+                                     "schedule": out.driver_perturb,
+                                     "phase": "driver"}
     sh = scene_hash_of(scene)
     meta = {
         "schema_version": SCHEMA_VERSION,
@@ -199,9 +246,11 @@ def collect_scene(scene, policy_name: str, action_noise: float, out_dir: str,
         "t_stage1": res.t_stage1,
         "created_at": datetime.datetime.now(datetime.UTC).isoformat(),
     }
+    meta.update(extra_meta)
     arrays = {"obs": res.obs, "proprio": res.proprio, "actions": res.actions,
               "phase": res.phase, "stage": res.stage,
               "priv_state": res.priv_state}
+    arrays.update(extra_arrays)
     ep_id, path = write_episode(out_dir, arrays, meta)
     return ep_id, sh, res
 
@@ -209,7 +258,13 @@ def collect_scene(scene, policy_name: str, action_noise: float, out_dir: str,
 def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                    bands: list, policy_name: str, action_noise: float,
                    out_dir: str, device: str, task: str, marker: int,
-                   sampler: str, noise_salt: str) -> dict:
+                   sampler: str, noise_salt: str, perturb,
+                   takeover, shake) -> dict:
+    if takeover is not None and mode != "demos":
+        raise ValueError("takeover demos are demos-mode only")
+    # takeover: scenes the driver solves yield no episode, so generate a
+    # pool of candidate scenes and stop once `episodes` are produced
+    n_scenes = episodes if takeover is None else 4 * episodes + 50
     _POLICY_SCENE["sampler"] = sampler
     _POLICY_SCENE["noise_salt"] = noise_salt
     os.makedirs(out_dir, exist_ok=True)
@@ -233,7 +288,7 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
         suite_hashes = frozenset(committed)
         if task == "commanded":
             # "bands" entries are instruction cells (CELLS4 vocabulary)
-            for i in range(episodes):
+            for i in range(n_scenes):
                 cell = bands[i % len(bands)]
                 slot, goal = int(cell[1]), cell[3:]
                 base = demo_scene4(namespace, i, CONSTANTS, suite_hashes)
@@ -244,8 +299,8 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
             # An index with no legal near-miss (RecoveryInfeasible, ~4%)
             # is skipped; cells cycle over the scenes actually produced.
             i = 0
-            while len(scenes) < episodes:
-                if i >= 4 * episodes + 50:
+            while len(scenes) < n_scenes:
+                if i >= 4 * n_scenes + 50:
                     raise RuntimeError("commanded_rec: too many infeasible "
                                        f"indices in {namespace}")
                 cell = bands[len(scenes) % len(bands)]
@@ -262,22 +317,29 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
         elif task in ("tf1", "tf2"):
             # R6 teacher-free families (R7 footholds/distil rollouts): the
             # single band "T"; same generator as the RL registry
-            for i in range(episodes):
+            for i in range(n_scenes):
                 scenes.append(demo_scene6(task, namespace, i, CONSTANTS,
                                           suite_hashes))
         else:
             from toy_wm.world.scenes2 import recovery_scene2
             gen = {"push": demo_scene, "push2": demo_scene2,
                    "pick": demo_scene3, "recovery2": recovery_scene2}[task]
-            for i in range(episodes):
+            for i in range(n_scenes):
                 band = bands[i % len(bands)]
                 scenes.append(gen(namespace, i, band, CONSTANTS,
                                   suite_hashes))
 
     index_rows, truth_rows = [], []
+    n_driver_solved = 0
     for scene in scenes:
+        if takeover is not None and len(index_rows) >= episodes:
+            break
         ep_id, sh, res = collect_scene(scene, policy_name, action_noise,
-                                       out_dir, True, device)
+                                       out_dir, True, device, perturb,
+                                       takeover, shake)
+        if res is None:
+            n_driver_solved += 1
+            continue
         index_rows.append({
             "episode_id": ep_id, "seed_path": scene.seed_path,
             "scene_hash": sh, "band": scene.band, "success": res.success,
@@ -285,6 +347,10 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
         })
         truth_rows.append(scene_row(scene_dict_of(scene), sh, res))
 
+    if takeover is not None and len(index_rows) < episodes:
+        raise RuntimeError(f"takeover: only {len(index_rows)}/{episodes} "
+                           f"episodes from {n_scenes} candidate scenes "
+                           f"({n_driver_solved} driver-solved)")
     index = {
         "argv": sys.argv,
         "mode": mode,
@@ -300,6 +366,14 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                    "successes": sum(1 for r in index_rows if r["success"])},
         "truth": {"rows": truth_rows, "aggregate": aggregate(truth_rows)},
     }
+    if perturb is not None:
+        index["perturb"] = perturb.to_dict()
+    if shake is not None:
+        index["shake"] = shake.to_dict()
+    if takeover is not None:
+        index["takeover"] = {"driver": takeover.driver, "lo": takeover.lo,
+                             "hi": takeover.hi}
+        index["counts"]["driver_solved"] = n_driver_solved
     with open(os.path.join(out_dir, "index.json"), "w") as f:
         json.dump(index, f, indent=1)
     return index
@@ -333,7 +407,75 @@ def main():
     p.add_argument("--noise-salt", default="",
                    help="eval-only salt for the sampler noise stream; '' = "
                         "legacy seeds (bit-exact)")
+    p.add_argument("--perturb-bursts", type=int, default=None,
+                   help="burst perturbation (group: all five or none): "
+                        "number of bursts")
+    p.add_argument("--perturb-len", type=int, default=None,
+                   help="steps per burst")
+    p.add_argument("--perturb-motion", type=float, default=None,
+                   help="motion offset magnitude (action units)")
+    p.add_argument("--perturb-grip-prob", type=float, default=None,
+                   help="probability a burst also flips the grip command")
+    p.add_argument("--perturb-window", type=int, default=None,
+                   help="burst starts are uniform integers in [0, window)")
+    p.add_argument("--shake-count", type=int, default=None,
+                   help="scene shake (group: all three or none): number "
+                        "of shakes")
+    p.add_argument("--shake-speed", type=float, default=None,
+                   help="impulse scale in Body.vx units (u/s)")
+    p.add_argument("--shake-window", type=int, default=None,
+                   help="shake steps are uniform integers in [0, window)")
+    p.add_argument("--takeover-driver", default=None,
+                   help="takeover demos (group: all three or none; demos "
+                        "mode): driver policy spec")
+    p.add_argument("--takeover-lo", type=int, default=None,
+                   help="takeover step t_star ~ U[lo, hi]: lo")
+    p.add_argument("--takeover-hi", type=int, default=None, help="hi")
     a = p.parse_args()
+
+    pf = ("perturb_bursts", "perturb_len", "perturb_motion",
+          "perturb_grip_prob", "perturb_window")
+    if any(getattr(a, k) is not None for k in pf):
+        if any(getattr(a, k) is None for k in pf):
+            p.error("--perturb-* flags are all-or-none")
+        perturb = PerturbSpec(a.perturb_bursts, a.perturb_len,
+                              a.perturb_motion, a.perturb_grip_prob,
+                              a.perturb_window)
+        try:
+            perturb.validate()
+        except ValueError as e:
+            p.error(str(e))
+        if a.action_noise > 0.0:
+            p.error("--perturb-* and --action-noise > 0 are exclusive")
+    else:
+        perturb = None
+    sf = ("shake_count", "shake_speed", "shake_window")
+    if any(getattr(a, k) is not None for k in sf):
+        if any(getattr(a, k) is None for k in sf):
+            p.error("--shake-* flags are all-or-none")
+        shake = ShakeSpec(a.shake_count, a.shake_speed, a.shake_window)
+        try:
+            shake.validate()
+        except ValueError as e:
+            p.error(str(e))
+        if a.action_noise > 0.0:
+            p.error("--shake-* and --action-noise > 0 are exclusive")
+    else:
+        shake = None
+    tf = ("takeover_driver", "takeover_lo", "takeover_hi")
+    if any(getattr(a, k) is not None for k in tf):
+        if any(getattr(a, k) is None for k in tf):
+            p.error("--takeover-* flags are all-or-none")
+        if a.mode != "demos":
+            p.error("--takeover-* requires --mode demos")
+        if a.action_noise > 0.0:
+            p.error("--takeover-* requires --action-noise 0.0")
+        if a.takeover_lo < 0 or a.takeover_hi < a.takeover_lo:
+            p.error("--takeover-lo/hi must satisfy 0 <= lo <= hi")
+        takeover = TakeoverSpec(a.takeover_driver, a.takeover_lo,
+                                a.takeover_hi)
+    else:
+        takeover = None
 
     if a.mode == "suite" and not a.suite:
         p.error("--suite is required in mode=suite")
@@ -355,9 +497,13 @@ def main():
     index = run_collection(a.mode, a.suite, a.episodes or 0,
                            a.seed_namespace or "", bands, a.policy,
                            a.action_noise, a.out, a.device, a.task, a.marker,
-                           a.sampler, a.noise_salt)
+                           a.sampler, a.noise_salt, perturb, takeover,
+                           shake)
     c = index["counts"]
-    print(f"collected {c['total']} episodes ({c['successes']} successes) -> {a.out}")
+    extra = (f", {c['driver_solved']} driver-solved scenes skipped"
+             if "driver_solved" in c else "")
+    print(f"collected {c['total']} episodes ({c['successes']} successes"
+          f"{extra}) -> {a.out}")
 
 
 if __name__ == "__main__":
