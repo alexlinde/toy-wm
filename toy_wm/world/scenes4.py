@@ -105,20 +105,112 @@ def bind_instruction(s: Scene4Spec, obj_slot: int, goal_slot: str,
         marker=marker)
 
 
+# ---- F4x2: two bound instructions ("put X on Y, then Z on W") ----------
+# Ordered cells: object A -> goal ga, then the OTHER object -> gb != ga.
+# 2 first-objects x 3 x 2 = 12; same Scene4 scenes, no new draws.
+INSTRUCTIONS4X2 = tuple(((o, ga), (1 - o, gb)) for o in (0, 1)
+                        for ga in GOALS4 for gb in GOALS4 if gb != ga)
+# the held-out pairing (object 1 -> tile_b) never enters training
+CELLS2_TRAINED = tuple(p for p in INSTRUCTIONS4X2 if HELDOUT_COMBO not in p)
+CELLS2_HELDOUT = tuple(p for p in INSTRUCTIONS4X2 if HELDOUT_COMBO in p)
+
+
+def cell2_label(pairs) -> str:
+    """Stratum label of an ordered two-pair cell, e.g. o0_tile_a+o1_ped
+    ("+" not ">": the label is used on shell command lines)."""
+    return "+".join(f"o{o}_{g}" for o, g in pairs)
+
+
+def cell2_from_label(label: str) -> tuple:
+    for p in INSTRUCTIONS4X2:
+        if cell2_label(p) == label:
+            return p
+    raise ValueError(f"unknown F4x2 cell {label!r}")
+
+
+@dataclass(frozen=True)
+class Task4x2Spec:
+    """A Scene4 with TWO bound instructions, executed in `pairs` order.
+    Marker-free by construction (rendering reads `marker`)."""
+    scene_id: str
+    seed_path: str
+    objects: tuple
+    tile_xa: float
+    tile_xb: float
+    ped_x: float
+    eff_x0: float
+    eff_z0: float
+    pairs: tuple              # ((obj_slot, goal_slot), (obj_slot, goal_slot))
+    marker: bool              # always False (bind_instructions2 enforces)
+
+    def pair_goal_x(self, k: int) -> float:
+        g = self.pairs[k][1]
+        if g == "tile_a":
+            return self.tile_xa
+        if g == "tile_b":
+            return self.tile_xb
+        return self.ped_x
+
+    def pair_kind(self, k: int) -> str:
+        """'ped' (place on the pedestal) | 'tile' (ground tile)."""
+        return "ped" if self.pairs[k][1] == "ped" else "tile"
+
+    @property
+    def goals(self) -> tuple:
+        return tuple((o, self.pair_goal_x(k))
+                     for k, (o, _g) in enumerate(self.pairs))
+
+    @property
+    def band(self) -> str:
+        return cell2_label(self.pairs)
+
+
+def bind_instructions2(s: Scene4Spec, pairs, marker: bool) -> Task4x2Spec:
+    pairs = tuple(tuple(p) for p in pairs)
+    if len(pairs) != 2 or any(len(p) != 2 for p in pairs):
+        raise ValueError(f"F4x2 needs exactly two (obj, goal) pairs: {pairs}")
+    for o, g in pairs:
+        if isinstance(o, bool) or o not in (0, 1) or g not in GOALS4:
+            raise ValueError(f"bad instruction ({o!r}, {g!r})")
+    if pairs[0][0] == pairs[1][0]:
+        raise ValueError(f"F4x2 objects must be distinct: {pairs}")
+    if pairs[0][1] == pairs[1][1]:
+        raise ValueError(f"F4x2 destinations must be distinct: {pairs}")
+    if marker is not False:
+        raise ValueError("F4x2 is marker-free: marker must be False")
+    sid = s.scene_id + "".join(f"__{o}_{g}" for o, g in pairs)
+    return Task4x2Spec(
+        scene_id=sid, seed_path=s.seed_path, objects=s.objects,
+        tile_xa=s.tile_xa, tile_xb=s.tile_xb, ped_x=s.ped_x,
+        eff_x0=s.eff_x0, eff_z0=s.eff_z0,
+        pairs=((int(pairs[0][0]), pairs[0][1]),
+               (int(pairs[1][0]), pairs[1][1])),
+        marker=False)
+
+
 def scene4_to_dict(s) -> dict:
     d = asdict(s)
     d["objects"] = [asdict(o) for o in s.objects]
     d["v"] = 4
+    if isinstance(s, Task4x2Spec):
+        d["pairs"] = [[o, g] for o, g in s.pairs]
     if hasattr(s, "band"):
         d["band"] = s.band
     return d
 
 
-def scene4_from_dict(d: dict) -> "Scene4Spec | Task4Spec":
+def scene4_from_dict(d: dict) -> "Scene4Spec | Task4Spec | Task4x2Spec":
     objs = tuple(ObjectSpec(**o) for o in d["objects"])
     base = dict(scene_id=d["scene_id"], seed_path=d["seed_path"],
                 objects=objs, tile_xa=d["tile_xa"], tile_xb=d["tile_xb"],
                 ped_x=d["ped_x"], eff_x0=d["eff_x0"], eff_z0=d["eff_z0"])
+    if "pairs" in d:
+        if "obj_slot" in d:
+            raise ValueError("scene dict has both pairs and obj_slot")
+        # validate through the one constructor; keep the stored id
+        return replace(bind_instructions2(Scene4Spec(**base), d["pairs"],
+                                          d["marker"]),
+                       scene_id=d["scene_id"])
     if "obj_slot" in d:
         return Task4Spec(**base, obj_slot=d["obj_slot"],
                          goal_slot=d["goal_slot"], marker=d["marker"])
@@ -207,6 +299,29 @@ def build_suite4(name: str, n_scenes: int, marker: bool,
         "constants_hash": CONSTANTS_HASH, "task_family": "commanded_v1",
         "marker": marker, "n_scenes": n_scenes,
         "instructions": [[o, g] for o, g in INSTRUCTIONS4],
+        "scenes": rows, "suite_hash": suite_hash,
+    }
+
+
+def build_suite4x2(name: str, n_scenes: int, c: PhysicsConstants) -> dict:
+    """F4x2 census = scene x ordered cell (all 12 per scene; trained and
+    held-out cells both present, distinguishable by band). Marker-free."""
+    from toy_wm.world.constants import CONSTANTS_HASH, WORLD_VERSION
+    rows = []
+    for i in range(n_scenes):
+        base = generate_scene4(f"suite/{name}/{i}", c)
+        for pairs in INSTRUCTIONS4X2:
+            t = bind_instructions2(base, pairs, False)
+            rows.append({"scene": scene4_to_dict(t),
+                         "scene_hash": scene4_hash(t)})
+    suite_hash = hashlib.sha256(
+        json.dumps([r["scene_hash"] for r in rows]).encode()).hexdigest()
+    return {
+        "suite_name": name, "world_version": WORLD_VERSION,
+        "constants_hash": CONSTANTS_HASH, "task_family": "commanded2_v1",
+        "marker": False, "n_scenes": n_scenes,
+        "cells": [cell2_label(p) for p in INSTRUCTIONS4X2],
+        "cells_heldout": [cell2_label(p) for p in CELLS2_HELDOUT],
         "scenes": rows, "suite_hash": suite_hash,
     }
 

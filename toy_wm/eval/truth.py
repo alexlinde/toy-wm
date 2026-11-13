@@ -97,6 +97,40 @@ class PlaceTracker(SuccessTracker):
         return self.hold >= self.c.hold_steps
 
 
+class Commanded2Tracker(ConjunctiveTracker):
+    """F4x2 truth ("put X on Y, then Z on W"): BOTH pairs' conditions hold
+    simultaneously for hold_steps. A tile pair is the SuccessTracker rule
+    (|x - goal_x| <= tol, speed <= v_settle); a pedestal pair is the
+    PlaceTracker rule (plus z >= min_z: resting ON the pedestal). Order of
+    completion is NOT enforced. dists / stage_done_t follow
+    ConjunctiveTracker (stage_done_t[k]: first step pair k's own
+    condition had held hold_steps, in instruction order)."""
+
+    def __init__(self, c: PhysicsConstants, goals: tuple, min_zs: tuple):
+        ConjunctiveTracker.__init__(self, c, goals)
+        if len(min_zs) != len(self.goals):
+            raise ValueError("Commanded2Tracker: one min_z (or None) per goal")
+        self.min_zs = tuple(min_zs)       # None = ground tile pair
+
+    def update(self, priv: np.ndarray) -> bool:
+        all_ok = True
+        for k, ((ix, ivx, ivz), (_, gx)) in enumerate(
+                zip(self.slices, self.goals)):
+            speed = float(np.hypot(priv[ivx], priv[ivz]))
+            ok = abs(float(priv[ix]) - gx) <= self.c.tol_success \
+                and speed <= self.c.v_settle
+            if self.min_zs[k] is not None:
+                ok = ok and float(priv[ix + 1]) >= self.min_zs[k]
+            self.goal_hold[k] = self.goal_hold[k] + 1 if ok else 0
+            if self.goal_hold[k] >= self.c.hold_steps \
+                    and self.stage_done_t[k] < 0:
+                self.stage_done_t[k] = self._t
+            all_ok = all_ok and ok
+        self.hold = self.hold + 1 if all_ok else 0
+        self._t += 1
+        return self.hold >= self.c.hold_steps
+
+
 class TF1Tracker:
     """R6 TF1 "compose" truth (design §5), symmetric. Success: ONE object
     resting ON the pedestal (PlaceTracker conditions: |x-ped_x| <= tol,
@@ -213,7 +247,8 @@ class TF2Tracker:
 
 def make_tracker(c: PhysicsConstants, scene):
     """The one truth factory: pedestal scenes get PlaceTracker; single-goal
-    get SuccessTracker; multi-goal get ConjunctiveTracker."""
+    get SuccessTracker; multi-goal get ConjunctiveTracker; F4x2 two-pair
+    scenes get Commanded2Tracker."""
     from toy_wm.world.scenes import object_half_width
     from toy_wm.world.scenes2 import goals_of
     # R6 teacher-free families dispatch on the explicit scene kind and
@@ -227,6 +262,16 @@ def make_tracker(c: PhysicsConstants, scene):
             return TF2Tracker(c)
         raise ValueError(f"unknown scene kind tf_kind={tf!r}")
     goals = goals_of(scene)
+    # F4x2 (two bound instructions): per-pair rule, both simultaneously.
+    if hasattr(scene, "pairs"):
+        min_zs = []
+        for k, (tidx, _gx) in enumerate(goals):
+            if scene.pair_kind(k) == "ped":
+                half = object_half_width(scene.objects[tidx].shape, c)
+                min_zs.append(c.ground_z + c.ped_height + half - 0.5)
+            else:
+                min_zs.append(None)
+        return Commanded2Tracker(c, goals, tuple(min_zs))
     # World-v3 bound instructions carry goal_kind: F4 scenes always have
     # a pedestal, so dispatch must follow the INSTRUCTION, not the scene.
     kind = getattr(scene, "goal_kind", None)

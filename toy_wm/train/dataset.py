@@ -92,20 +92,31 @@ def _instr_pair(obj_slot, goal_slot) -> tuple:
 def instr_ids(sc: dict) -> np.ndarray:
     """Instruction token ids int64 [4] = [obj1, goal1, obj2, goal2] from an
     episode's scene dict. A Task4Spec dict (`obj_slot` + `goal_slot`) is
-    one bound pair, second pair NULL; a scene with no bound instruction
+    one bound pair, second pair NULL; a Task4x2Spec dict (`pairs`) is two
+    pairs in instruction order; a scene with no bound instruction
     (F1-F3, teacher-free, unbound Scene4Spec) is all-NULL. Malformed
     (no objects, half an instruction, out-of-vocabulary slot) raises."""
     if not isinstance(sc, dict) or "objects" not in sc:
         raise ValueError(f"instr_ids: scene has no objects: "
                          f"{sorted(sc) if isinstance(sc, dict) else sc!r}")
-    # HOOK (two-pair scenes): a future scene format carrying a list of up
-    # to two (obj_slot, goal_slot) pairs is decoded HERE into `pairs`
-    # (each via _instr_pair); the padding below already handles len 1-2.
-    # No such format exists yet, so any other instruction key fails.
+    # Two-pair scenes (F4x2 Task4x2Spec dict): `pairs` = [[obj, goal],
+    # [obj, goal]] in instruction order -> ids in that order.
     has_obj, has_goal = "obj_slot" in sc, "goal_slot" in sc
     if has_obj != has_goal:
         raise ValueError(f"instr_ids: half an instruction in {sorted(sc)}")
-    pairs = [_instr_pair(sc["obj_slot"], sc["goal_slot"])] if has_obj else []
+    if "pairs" in sc:
+        if has_obj:
+            raise ValueError(f"instr_ids: both pairs and obj_slot in "
+                             f"{sorted(sc)}")
+        raw = sc["pairs"]
+        if not isinstance(raw, (list, tuple)) or not raw \
+                or any(not isinstance(p, (list, tuple)) or len(p) != 2
+                       for p in raw):
+            raise ValueError(f"instr_ids: malformed pairs {raw!r}")
+        pairs = [_instr_pair(o, g) for o, g in raw]
+    else:
+        pairs = [_instr_pair(sc["obj_slot"], sc["goal_slot"])] \
+            if has_obj else []
     if len(pairs) > INSTR_LEN // 2:
         raise ValueError(f"instr_ids: {len(pairs)} pairs > 2")
     out = np.array(NULL_INSTR, dtype=np.int64)

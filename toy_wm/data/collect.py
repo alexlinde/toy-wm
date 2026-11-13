@@ -22,6 +22,7 @@ from toy_wm.eval.truth import aggregate, scene_row
 from toy_wm.teachers.push import STOP_FRAC_V1, STOP_FRAC_V2, PushTeacher
 from toy_wm.teachers.push2 import (REOPEN_FRAC_V1, REOPEN_FRAC_V2,
                                    Push2Teacher)
+from toy_wm.teachers.seq4x2 import auto4_corridor_blocked
 from toy_wm.util import dep_versions, git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION
 from toy_wm.world.scenes import (BANDS, demo_scene, load_suite, scene_from_dict,
@@ -30,8 +31,10 @@ from toy_wm.world.scenes2 import (BANDS2, demo_scene2, scene2_from_dict,
                                   scene2_hash, scene2_to_dict)
 from toy_wm.world.scenes3 import (BANDS3, demo_scene3, scene3_from_dict,
                                   scene3_hash, scene3_to_dict)
-from toy_wm.world.scenes4 import (INSTRUCTIONS4, RecoveryInfeasible,
-                                  bind_instruction,
+from toy_wm.world.scenes4 import (INSTRUCTIONS4, INSTRUCTIONS4X2,
+                                  RecoveryInfeasible, bind_instruction,
+                                  bind_instructions2, cell2_from_label,
+                                  cell2_label,
                                   demo_recovery4, demo_scene4,
                                   scene4_from_dict, scene4_hash,
                                   scene4_to_dict)
@@ -40,6 +43,8 @@ from toy_wm.world.scenes6 import (BAND6, demo_scene6, scene6_from_dict,
 
 # F4 instruction cells, as the demos-mode "bands" vocabulary
 CELLS4 = tuple(f"o{o}_{g}" for o, g in INSTRUCTIONS4)
+# F4x2 ordered two-pair cells (e.g. "o0_tile_a+o1_ped"), all 12
+CELLS4X2 = tuple(cell2_label(p) for p in INSTRUCTIONS4X2)
 
 
 def scene_dict_of(scene) -> dict:
@@ -80,6 +85,8 @@ def any_scene_from_dict(d: dict):
 def task_family_of(scene) -> str:
     if hasattr(scene, "tf_kind"):
         return scene.tf_kind
+    if hasattr(scene, "pairs"):
+        return "commanded2_v1"
     if hasattr(scene, "tile_xa"):
         return "commanded_v1"
     if hasattr(scene, "ped_x"):
@@ -104,12 +111,22 @@ def _auto4_policy(stop_frac: float):
         return PickPlaceTeacher(CONSTANTS,
                                 CONSTANTS.ground_z + CONSTANTS.ped_height)
     tgt = scene.objects[scene.target_idx]
-    lo = min(tgt.x0, scene.goal_x) - 2.0
-    hi = max(tgt.x0, scene.goal_x) + 2.0
-    blocked = any(lo <= o.x0 <= hi for i, o in enumerate(scene.objects)
-                  if i != scene.target_idx)
+    blocked = auto4_corridor_blocked(
+        tgt.x0, scene.goal_x, tuple(o.x0 for i, o in enumerate(scene.objects)
+                                    if i != scene.target_idx))
     return PickPlaceTeacher(CONSTANTS, CONSTANTS.ground_z) if blocked \
         else PushTeacher(CONSTANTS, stop_frac)
+
+
+def _auto4x2_policy():
+    # F4x2: sequential composition, per-pair method fixed from the bound
+    # scene's geometry (toy_wm/teachers/seq4x2.py)
+    from toy_wm.teachers.seq4x2 import Seq4x2Teacher, plan_methods
+    scene = _POLICY_SCENE.get("scene")
+    if scene is None or not hasattr(scene, "pairs"):
+        raise ValueError("teacher:auto4x2_v2 requires a bound F4x2 scene")
+    return Seq4x2Teacher(CONSTANTS, scene.pairs,
+                         plan_methods(scene, CONSTANTS))
 
 
 def parse_rl_spec(name: str) -> tuple:
@@ -145,6 +162,8 @@ def make_policy(name: str, seed_path: str, device: str):
         return _auto4_policy(STOP_FRAC_V1)
     if name == "teacher:auto4_v2":
         return _auto4_policy(STOP_FRAC_V2)
+    if name == "teacher:auto4x2_v2":
+        return _auto4x2_policy()
     if name.startswith("ckpt:"):
         if not device:
             raise ValueError("ckpt policies require an explicit --device")
@@ -301,6 +320,16 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                 base = demo_scene4(namespace, i, CONSTANTS, suite_hashes)
                 scenes.append(bind_instruction(base, slot, goal,
                                                bool(marker)))
+        elif task == "commanded2":
+            # F4x2: "bands" entries are ordered two-pair cells (CELLS4X2);
+            # marker-free only (bind_instructions2 enforces it too)
+            if marker:
+                raise ValueError("task commanded2 is marker-free: "
+                                 "--marker must be 0")
+            for i in range(n_scenes):
+                pairs = cell2_from_label(bands[i % len(bands)])
+                base = demo_scene4(namespace, i, CONSTANTS, suite_hashes)
+                scenes.append(bind_instructions2(base, pairs, False))
         elif task == "commanded_rec":
             # R7 amendment #12: F4 near-miss starts, same cell vocabulary.
             # An index with no legal near-miss (RecoveryInfeasible, ~4%)
@@ -401,7 +430,8 @@ def main():
                    help="required for ckpt: policies (e.g. cpu, cuda:0)")
     p.add_argument("--task", default="push",
                    choices=["push", "push2", "pick", "commanded",
-                            "commanded_rec", "recovery2", "tf1", "tf2"],
+                            "commanded2", "commanded_rec", "recovery2",
+                            "tf1", "tf2"],
                    help="demos-mode scene generator (suite mode auto-detects)")
     p.add_argument("--marker", type=int, default=0, choices=[0, 1],
                    help="task=commanded demos: render the goal marker "
@@ -484,6 +514,8 @@ def main():
     else:
         takeover = None
 
+    if a.task == "commanded2" and a.marker != 0:
+        p.error("--task commanded2 is marker-free: --marker must be 0")
     if a.mode == "suite" and not a.suite:
         p.error("--suite is required in mode=suite")
     if a.mode == "demos":
@@ -493,6 +525,7 @@ def main():
         bands = a.bands.split(",")
         valid = {"push": BANDS, "push2": BANDS2, "pick": BANDS3,
                  "commanded": CELLS4, "commanded_rec": CELLS4,
+                 "commanded2": CELLS4X2,
                  "recovery2": BANDS2,
                  "tf1": (BAND6,), "tf2": (BAND6,)}[a.task]
         for b in bands:

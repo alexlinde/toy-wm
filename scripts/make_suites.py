@@ -13,7 +13,8 @@ from toy_wm.world.constants import CONSTANTS
 from toy_wm.world.scenes import build_suite
 from toy_wm.world.scenes2 import build_suite2
 from toy_wm.world.scenes3 import build_suite3
-from toy_wm.world.scenes4 import build_suite4, build_suite4_rec
+from toy_wm.world.scenes4 import (build_suite4, build_suite4_rec,
+                                  build_suite4x2)
 from toy_wm.world.scenes6 import build_suite6
 
 
@@ -75,6 +76,13 @@ def main():
         # scenes and seed paths, marker False) for instr-token policies
         ("f4_recovery_v1", lambda: build_suite4_rec(
             "f4_recovery_v1", 36, False, CONSTANTS)),
+        # F4x2 two-instruction censuses (marker-free): base scene x all 12
+        # ordered cells; the held-out pairing (o1 -> tile_b) cells are
+        # present and distinguishable by band
+        ("f4x2_dev_v1", lambda: build_suite4x2("f4x2_dev_v1", 12,
+                                               CONSTANTS)),
+        ("f4x2_heldout_v1", lambda: build_suite4x2("f4x2_heldout_v1", 36,
+                                                   CONSTANTS)),
     ]
     for fname, fn in builds:
         suite = fn()
