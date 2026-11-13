@@ -293,3 +293,82 @@ idle > 1 h are torn down; chains run box-side.
       family.
   - **Budget:** Phase 1 ran ≈ 2.4 box-h on box 1 and ≈ 1.6 on box 2
     (≈ $8). R7b ≈ $8 of its $35 line; program ≈ $204 of $500.
+- **#3 (2026-11-13): Phase 2 read — RL does not earn its place; the
+  demo candidate is R3 alone; Phase 3 not run**
+  (`artifacts/r7b_p2.json`, read script `artifacts/r7b_p2_read.py`;
+  eyes on `runs/r7/eyes/r7b_p2`). 3 RL runs of 2.5M env steps, 69 eval
+  jobs, 0 job failures, 0 exploits in every cell.
+  - **Footholds (2a):** R3 solved TF1 43 / 65 / 106 and TF2 10 / 23 /
+    12 of 3,000 per seed (R7's base: TF1 19–45). All went to the demo
+    buffer, no BC.
+  - **Heldout, pooled over 3 seeds, paired vs R3 (+arm-only / −ref-only,
+    exact McNemar p):**
+
+    | deploy rule | F1 /108 | F2 /108 | F3 /108 | F4 /648 | recovery /624 | TF1 /108 | TF2 /108 |
+    |---|---|---|---|---|---|---|---|
+    | R3 (reference) | 106 | 105 | 101 | 605 | 570 | 3 | 0 |
+    | edit 0.5 (primary) | 107 | 107 | 106 (+7/−2, 0.18) | **589** (+11/−27, 0.014) | **547** (+26/−49, 0.011) | 8 (+6/−1, 0.125) | 1 |
+    | edit 1.0 | 107 | 105 | 104 | **563** (+15/−57, <0.001) | **535** (+24/−59, <0.001) | 8 (0.125) | 1 |
+    | select-only | 106 | 106 | 107 (+6/−0, 0.031) | 609 (+17/−13, 0.59) | 563 (+21/−28, 0.39) | 8 (+5/−0, 0.062) | 2 |
+
+  - **Q-g′(a) no cost:** FAIL at the primary rule (REGRESS on F4 and on
+    the recovery suite) and at edit 1.0; PASS at select-only.
+  - **Q-g′(b) teacher-free acquisition:** NOT_ACQUIRED for TF1 and TF2
+    at every rule. Per seed TF1 is 2 / 4 / 2 (primary) and 1 / 4 / 3
+    (select-only) of 36; only seed 1 reaches 4/36. Online, RL solved
+    TF1 on 6.5–7.5% and TF2 on 0.3–2.8% of training episodes; that did
+    not transfer to heldout scenes.
+  - **Verdict: RL does not earn its place** under any deploy rule (no
+    TF family ACQUIRED). K2′ does not fire, because select-only passes
+    (a). **Phase 3 is nevertheless not run** (judgment at the gate,
+    recorded as such): Phase 3 exists to distil an adopted RL policy,
+    Q-d′'s retention bar is defined only on ACQUIRED families and there
+    are none, and the one favourable cell (select-only F3, p = 0.031,
+    one of seven uncorrected) is not worth a distillation whose R7
+    predecessor failed Q-d. **Demo candidate = R3 alone.**
+  - **What the bundle's RL options did:** halving the deploy edit scale
+    halves the damage but does not remove it (F4 losses 57 → 27,
+    recovery 59 → 49), and the loss is on trained cells (523/540 vs
+    537/540), as in R7 #9. Select-only is cost-free and slightly
+    faster (median steps to success F2 87 vs 110) but adds nothing
+    significant. `--timeout-terminal` and `--recovery-frac` did not
+    make the edit actor safe.
+  - **Stall diagnostic (exploratory, not pre-registered;
+    `artifacts/r7b_p2_stall.json`, script `r7b_p2_stall.py`; failed F4
+    + recovery-suite episodes, 3 seeds):**
+
+    | | R3 | select-only | edit 0.5 | edit 1.0 |
+    |---|---|---|---|---|
+    | failed episodes | 97 | 100 | 136 | 174 |
+    | gripper idle in last 50 steps (< 10 u path) | 1 | 3 | 1 | 0 |
+    | median gripper path / net displacement, last 50 steps (u) | 43 / 3.8 | 50 / 4.1 | 57 / 5.1 | 62 / 5.2 |
+    | median height above target / sideways distance (u) | 5.0 / 8.2 | 7.6 / 8.0 | 8.7 / 7.3 | 7.9 / 7.1 |
+    | median target-to-goal distance at the end (u) | 6.0 | 6.0 | 5.5 | 5.2 |
+    | gripper closed on nothing for most of the last 50 steps | 31 | 32 | 47 | 60 |
+    | share of direction reversals on the first step of a replan (chance 0.125) | 0.35 | 0.34 | 0.34 | 0.34 |
+
+    The "stall" is not a frozen policy: the gripper keeps moving but
+    nets nothing, hovers above and beside a target that sits a few
+    units from its goal, and changes direction preferentially when a
+    new 8-step plan starts. Roughly a third of failures end with the
+    gripper closed on nothing, a state no demonstration contains (the
+    teachers never close on empty air). The signature is the same in
+    R3's own failures; the edit actor raises the entry rate and offers
+    no exit, because the critic can only choose among base draws plus
+    small edits and the base proposes more hovering from there.
+  - **Eyes:** RL-only F4 wins are ordinary carries and pushes. RL-only
+    losses are the hover above (closed-empty or open), a few
+    wrong-object moves. TF1 failures: the gripper waits beside an
+    object or carries one to the pedestal and holds it there.
+  - **Proposed next step (NOT pre-registered; awaits the user):**
+    mid-episode recovery demonstrations — perturb the teacher's
+    execution in short bursts (including a premature close or release),
+    label with the teacher's clean action — then a fine-tune test of
+    the #13/#14 form on R3. The existing `--action-noise` path records
+    the noisy action as the label, perturbs motion only and is i.i.d.
+    per step, so it needs a new collector mode. Second, more
+    speculative: commitment across replans.
+  - **Budget:** box 1 ran 00:24–06:06Z and box 2 01:09–04:57Z, ≈ 9.5
+    box-h ≈ $19. R7b ≈ $19 of its $35 line; program ≈ $215 of $500.
+    Both boxes terminated; all outputs pulled with matching file
+    counts.
