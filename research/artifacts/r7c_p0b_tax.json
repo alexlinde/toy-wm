@@ -1,0 +1,259 @@
+{
+ "mark": {
+  "total": 32,
+  "types": {
+   "both moved": 16,
+   "right obj, near miss <=6": 2,
+   "right obj, stranded": 2,
+   "nothing moved (near miss <=6)": 5,
+   "wrong obj only": 4,
+   "nothing moved": 2,
+   "right obj, wrong dest": 1
+  },
+  "by": {
+   "f4:o0_tile_a": {
+    "both moved": 4
+   },
+   "f4:o1_tile_a": {
+    "right obj, near miss <=6": 1,
+    "both moved": 2,
+    "right obj, wrong dest": 1
+   },
+   "rec:o0_tile_a": {
+    "both moved": 4,
+    "nothing moved (near miss <=6)": 1,
+    "wrong obj only": 1
+   },
+   "rec:o0_tile_b": {
+    "both moved": 2,
+    "right obj, stranded": 1,
+    "wrong obj only": 1
+   },
+   "rec:o1_tile_a": {
+    "both moved": 3,
+    "wrong obj only": 2
+   },
+   "rec:o1_ped": {
+    "right obj, stranded": 1,
+    "nothing moved": 1,
+    "nothing moved (near miss <=6)": 1
+   },
+   "rec:o0_ped": {
+    "nothing moved (near miss <=6)": 3
+   },
+   "f4:o0_tile_b": {
+    "both moved": 1,
+    "right obj, near miss <=6": 1
+   },
+   "f4:o0_ped": {
+    "nothing moved": 1
+   }
+  }
+ },
+ "film": {
+  "total": 60,
+  "types": {
+   "nothing moved": 5,
+   "both moved": 33,
+   "right obj, stranded": 8,
+   "wrong obj only": 1,
+   "nothing moved (near miss <=6)": 9,
+   "right obj, near miss <=6": 4
+  },
+  "by": {
+   "f4:o0_tile_a": {
+    "nothing moved": 1,
+    "both moved": 3,
+    "nothing moved (near miss <=6)": 1
+   },
+   "f4:o0_tile_b": {
+    "both moved": 6,
+    "nothing moved": 1,
+    "right obj, near miss <=6": 2
+   },
+   "f4:o1_tile_a": {
+    "both moved": 2,
+    "right obj, stranded": 1,
+    "nothing moved": 1
+   },
+   "f4:o0_ped": {
+    "nothing moved": 2
+   },
+   "rec:o1_tile_a": {
+    "both moved": 3
+   },
+   "rec:o0_tile_b": {
+    "right obj, stranded": 4,
+    "both moved": 11,
+    "right obj, near miss <=6": 2
+   },
+   "rec:o0_tile_a": {
+    "wrong obj only": 1,
+    "both moved": 8,
+    "right obj, stranded": 3
+   },
+   "rec:o0_ped": {
+    "nothing moved (near miss <=6)": 3
+   },
+   "rec:o1_ped": {
+    "nothing moved (near miss <=6)": 5
+   }
+  }
+ },
+ "filmg": {
+  "total": 44,
+  "types": {
+   "nothing moved": 7,
+   "both moved": 9,
+   "wrong obj only": 7,
+   "nothing moved (near miss <=6)": 13,
+   "right obj, stranded": 3,
+   "right obj, near miss <=6": 5
+  },
+  "by": {
+   "f4:o1_tile_a": {
+    "nothing moved": 1,
+    "both moved": 1
+   },
+   "f4:o0_tile_b": {
+    "nothing moved": 3,
+    "right obj, near miss <=6": 1
+   },
+   "rec:o0_tile_b": {
+    "both moved": 5,
+    "right obj, stranded": 3,
+    "right obj, near miss <=6": 1
+   },
+   "rec:o1_tile_a": {
+    "wrong obj only": 5
+   },
+   "rec:o0_ped": {
+    "nothing moved (near miss <=6)": 4,
+    "wrong obj only": 1,
+    "right obj, near miss <=6": 1,
+    "nothing moved": 1
+   },
+   "rec:o0_tile_a": {
+    "both moved": 3,
+    "right obj, near miss <=6": 1
+   },
+   "rec:o1_ped": {
+    "nothing moved (near miss <=6)": 9
+   },
+   "f4:o0_tile_a": {
+    "wrong obj only": 1
+   },
+   "f4:o1_ped": {
+    "right obj, near miss <=6": 1
+   },
+   "f4:o0_ped": {
+    "nothing moved": 2
+   }
+  }
+ },
+ "film_j": {
+  "total": 58,
+  "types": {
+   "both moved": 42,
+   "right obj, near miss <=6": 2,
+   "nothing moved": 1,
+   "nothing moved (near miss <=6)": 4,
+   "wrong obj only": 5,
+   "right obj, stranded": 4
+  },
+  "by": {
+   "f4:o0_tile_a": {
+    "both moved": 4
+   },
+   "f4:o1_tile_a": {
+    "both moved": 3,
+    "right obj, near miss <=6": 1
+   },
+   "f4:o0_tile_b": {
+    "both moved": 5,
+    "nothing moved": 1,
+    "right obj, stranded": 1
+   },
+   "rec:o0_tile_b": {
+    "both moved": 15,
+    "wrong obj only": 2,
+    "right obj, stranded": 1
+   },
+   "rec:o0_tile_a": {
+    "both moved": 11,
+    "wrong obj only": 1
+   },
+   "rec:o0_ped": {
+    "nothing moved (near miss <=6)": 2
+   },
+   "rec:o1_tile_a": {
+    "both moved": 4,
+    "wrong obj only": 2,
+    "right obj, stranded": 1,
+    "nothing moved (near miss <=6)": 1
+   },
+   "rec:o1_ped": {
+    "right obj, stranded": 1,
+    "right obj, near miss <=6": 1,
+    "nothing moved (near miss <=6)": 1
+   }
+  }
+ },
+ "filmg_j": {
+  "total": 59,
+  "types": {
+   "both moved": 20,
+   "nothing moved": 1,
+   "nothing moved (near miss <=6)": 16,
+   "right obj, near miss <=6": 5,
+   "right obj, stranded": 6,
+   "right obj, wrong dest": 1,
+   "wrong obj only": 10
+  },
+  "by": {
+   "f4:o0_tile_a": {
+    "both moved": 3
+   },
+   "f4:o0_ped": {
+    "nothing moved": 1
+   },
+   "f4:o1_tile_a": {
+    "nothing moved (near miss <=6)": 1,
+    "both moved": 4
+   },
+   "f4:o0_tile_b": {
+    "right obj, near miss <=6": 2,
+    "both moved": 1
+   },
+   "f4:o1_ped": {
+    "right obj, stranded": 1
+   },
+   "rec:o0_tile_b": {
+    "right obj, stranded": 4,
+    "right obj, wrong dest": 1,
+    "wrong obj only": 4,
+    "both moved": 4,
+    "right obj, near miss <=6": 2,
+    "nothing moved (near miss <=6)": 1
+   },
+   "rec:o0_tile_a": {
+    "nothing moved (near miss <=6)": 2,
+    "both moved": 6,
+    "wrong obj only": 2
+   },
+   "rec:o1_tile_a": {
+    "wrong obj only": 4,
+    "right obj, stranded": 1,
+    "both moved": 2,
+    "nothing moved (near miss <=6)": 3
+   },
+   "rec:o1_ped": {
+    "nothing moved (near miss <=6)": 6,
+    "right obj, near miss <=6": 1
+   },
+   "rec:o0_ped": {
+    "nothing moved (near miss <=6)": 3
+   }
+  }
+ }
+}

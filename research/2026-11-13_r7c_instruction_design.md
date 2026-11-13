@@ -237,3 +237,86 @@ Program ≈ $215 of $500 at the start of R7c.
       idle boxes; nothing ships unless the bars above are met.
   - **Budget:** Phase 0 ≈ 3 boxes × 1.7 h ≈ $10. Phase 0b: 3 boxes ×
     ≈ 2 h ≈ $12. R7c ≈ $22 of $60 after 0b; program ≈ $237 of $500.
+- **#3 (2026-11-13): Phase 0b read — no joint arm qualifies; grounding
+  alone is VIABLE and composes; the next step is the user's**
+  (`artifacts/r7c_p0b.json`, read script `r7c_p0b_read.py`; failure
+  classes `r7c_p0b_tax.{py,json}`). 9 trainings, 27 evals, 0 job
+  failures; the two-instruction corpus was 1,200/1,200 teacher
+  successes on every box; 0 exploit rows in any eval. Launched at
+  commit 213e339 on the three Phase 0 boxes, one seed per box.
+  - **Heldout, pooled over 3 seeds, paired vs MARK:**
+
+    | arm | F4 trained /540 | recovery trained /516 | never-trained pairing, singles /216 | two-instruction trained rows /864 |
+    |---|---|---|---|---|
+    | MARK (Phase 0) | 529 | 495 | 52 | — |
+    | FILM (Phase 0) | 520 (p = 0.08) | **476** (p = 0.008, REGRESS) | 92 | — |
+    | FILMG | 530 (+11/−10) | 482 (+14/−27, p = 0.06) | **176** (+130/−6, p = 2e-31) | 3 (zero-shot) |
+    | FILM-J | 525 (+6/−10) | **473** (+15/−37, p = 0.003, REGRESS) | 87 | 823 (95.3%) |
+    | FILMG-J | 527 (+8/−10) | **470** (+11/−36, p = 0.0003, REGRESS) | 139 | 822 (95.1%) |
+
+  - **Bars.** FILMG is VIABLE (recovery is 13 rows short of MARK,
+    p = 0.06 — inside the bar, not comfortably). Both joint arms clear
+    the 85% two-instruction bar by a wide margin (per seed 272–277 of
+    288) and fail VIABLE on the recovery suite. **No joint arm
+    qualifies; no retrained base is declared.**
+  - **Grounding is the composition lever.** FILMG does the
+    never-trained pairing 176 of 216 (81%; per seed 63 / 48 / 65 of
+    72), against FILM 92, MARK 52 and R3's marker model 143. On
+    trained cells FILMG vs FILM is 530 vs 520 (p = 0.09) and 482 vs
+    476 (p = 0.48): grounding does not cost anything there.
+  - **Joint data does not hurt trained singles and does not help
+    composition.** FILM-J vs FILM: 525 vs 520, 473 vs 476 (p = 0.36,
+    0.78). FILMG-J vs FILM-J: 527 vs 525, 470 vs 473, doubles 822 vs
+    823. But on the never-trained pairing FILMG-J trails FILMG, 139 vs
+    176 (p = 7e-5): the doubles show object 1 at every destination
+    except tile_b eight more ways, which reads as more evidence for
+    the shortcut. Amendment #2's guess that the doubles would supply
+    the task diversity R3 had is not supported.
+  - **Two-instruction rows that contain the never-trained pairing
+    (report-only, /432):** FILM-J 121, FILMG-J 140. Strongly ordered:
+    with the pairing second, 106 and 135 of 216; with it first, 15 and
+    5 of 216. Eyes: with it first the policy does carry the green
+    object to the magenta tile, then wedges against the red object
+    that still sits there.
+  - **What the recovery gap is (trained cells, F4 + recovery,
+    classified from privileged state; thresholds differ slightly from
+    amendment #2's table, same classes):**
+
+    | | MARK | FILM | FILMG | FILM-J | FILMG-J |
+    |---|---|---|---|---|---|
+    | failures | 32 | 60 | 44 | 58 | 59 |
+    | both objects moved | 16 | 33 | 9 | 42 | 20 |
+    | nothing moved | 7 | 14 | 20 | 5 | 17 |
+    | wrong object only | 4 | 1 | 7 | 5 | 10 |
+    | right object, short / far / wrong tile | 5 | 12 | 8 | 6 | 12 |
+
+    The loss against MARK sits in the recovery suite's red-object tile
+    cells (o0→tile_a and o0→tile_b: MARK 206 of 216; FILM 187, FILMG
+    203, FILM-J 186, FILMG-J 190). Eyes on FILM-J's failures there:
+    near-miss starts where the other object sits beside the commanded
+    one; the gripper comes down between or against the pair, shoves
+    both, and stalls for the rest of the episode. This is R7b
+    amendment #3's stall class in clutter, not a wrong reading of the
+    instruction. FILMG's own residue is different: 9 of its 44 are
+    o1→ped starts already near the pedestal where it never moves.
+  - **Side finding (not a census):** the in-training dev check uses
+    the 100-step sampler; the joint models score 10–14 of 24 there
+    while the same checkpoint scores 21 of 24 under the deploy sampler
+    (DDIM-10; the 3 misses are the never-trained pairing). Confirmed
+    on film_j seed 0 on the box. All censuses use DDIM-10. The dev
+    check should use the deploy sampler; fix at clean-up.
+  - **Eyes:** `runs/r7/eyes/r7c_p0b/` — two-instruction successes
+    (order respected, pedestal placements on top, no marker), FILM-J
+    recovery failures, never-trained-pairing episodes.
+  - **Budget:** Phase 0b ran 20:18Z–22:50Z on 3 boxes ≈ $15 (projected
+    $12; the joint arms took 100 min, not 80). Boxes terminated
+    22:50Z, all outputs pulled (2,589 files per box, checksummed).
+    R7c ≈ $25 of $60; program ≈ $240 of $500.
+  - **Returned to the user (per the bar above).** Options: (A) take
+    FILMG-J as the base as it stands — it is the Phase 1 recipe (one
+    family, singles + doubles + recovery, marker-free), already
+    trained on 3 seeds — and make the recovery gap the explicit target
+    of Phase 2's perturbation demos; this sets aside the VIABLE bar on
+    the recovery suite and so needs the user's go. (B) one more pilot
+    before declaring a base (e.g. FILMG-J with the recovery corpora
+    up-weighted or enlarged with cluttered near-miss starts).
