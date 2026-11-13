@@ -46,13 +46,6 @@ def main():
                                                  False, CONSTANTS)),
         ("f4_dev_small_marker_v1", lambda: build_suite4("f4_dev_small_v1",
                                                         4, True, CONSTANTS)),
-        ("rl6dev_f1_v1", lambda: build_suite("rl6dev_f1_v1", 8, CONSTANTS)),
-        ("rl6dev_f2_v1", lambda: build_suite2("rl6dev_f2_v1", 8, CONSTANTS)),
-        ("rl6dev_f3_v1", lambda: build_suite3("rl6dev_f3_v1", 8, CONSTANTS)),
-        # R7 amendment #2: F4 learning-curve dev census, marker in pixels
-        # (the RL env's rendering): 4 scenes x 6 cells = 24
-        ("rl6dev_f4_v1", lambda: build_suite4("rl6dev_f4_v1", 4, True,
-                                              CONSTANTS)),
         # R7b design §3: F4 near-miss recovery census (marker in pixels)
         ("f4_recovery_marker_v1", lambda: build_suite4_rec(
             "f4_recovery_v1", 36, True, CONSTANTS)),

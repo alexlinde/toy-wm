@@ -326,13 +326,6 @@ def test_train_save_reload_rollout(mode, marker_free_corpus, tmp_path,
         make_policy(f"ckpt:{path}", "x", "cpu")
 
 
-def test_rl_base_refuses_instr_models():
-    from toy_wm.rl.base import model_from_state
-    m = PolicyModel(config_for("dp", 16, "ssm", "late"))
-    with pytest.raises(ValueError, match="not supported here yet"):
-        model_from_state(config_to_dict(m.cfg), m.state_dict(), "cpu")
-
-
 def test_aux_targets_ground_single_and_double():
     from toy_wm.train.dataset import aux_targets_ground
     from toy_wm.world.constants import CONSTANTS

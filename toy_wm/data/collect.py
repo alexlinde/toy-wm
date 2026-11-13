@@ -119,20 +119,6 @@ def _auto4x2_policy():
                          plan_methods(scene, CONSTANTS))
 
 
-def parse_rl_spec(name: str) -> tuple:
-    """'rl:PATH' -> (PATH, None: scale from the checkpoint);
-    'rl:PATH@S' -> (PATH, float(S)) when the suffix after the LAST '@'
-    parses as a float (a path containing '@' otherwise stays whole)."""
-    rest = name.split(":", 1)[1]
-    head, sep, tail = rest.rpartition("@")
-    if sep:
-        try:
-            return head, float(tail)
-        except ValueError:
-            pass
-    return rest, None
-
-
 def make_policy(name: str, seed_path: str, device: str):
     if name == "teacher:push_v1":
         return PushTeacher(CONSTANTS, STOP_FRAC_V1)
@@ -168,18 +154,6 @@ def make_policy(name: str, seed_path: str, device: str):
         return CheckpointPolicy.from_file(name.split(":", 1)[1], device,
                                           seed_path, _POLICY_SCENE["sampler"],
                                           _POLICY_SCENE["noise_salt"], instr)
-    if name.startswith("rl:"):
-        # R6 RL checkpoint (toy_wm/rl/policy.py): frozen base + critic +
-        # edit actor, OTF argmax, mean edit. Its draw scheme is DDIM-10.
-        if not device:
-            raise ValueError("rl policies require an explicit --device")
-        if _POLICY_SCENE["sampler"] != "ddim10":
-            raise ValueError("rl: policies require --sampler ddim10, got "
-                             f"{_POLICY_SCENE['sampler']!r}")
-        from toy_wm.rl.policy import RLPolicy
-        path, scale = parse_rl_spec(name)
-        return RLPolicy.from_file(path, device, seed_path,
-                                  _POLICY_SCENE["noise_salt"], scale)
     raise ValueError(f"unknown policy {name!r}")
 
 
