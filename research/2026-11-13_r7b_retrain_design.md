@@ -145,4 +145,77 @@ idle > 1 h are torn down; chains run box-side.
 
 ## Amendment log
 
-(none yet)
+- **#1 (2026-11-13, PRE-REGISTERED before arm R3 trains; user
+  directive).** "Make all the changes we can now given the evidence and
+  include [them] for this retrain, even though we usually make one
+  change at a time ... if we regress for some reason we can go back and
+  sequence." The retrain recipe becomes a BUNDLE; R1/R2 (training now)
+  stay as the sequenced fallback and as attribution evidence.
+  - **New evidence behind the extra changes (probes, no training):**
+    - The push teacher's own finished states sit at the tolerance edge
+      (tol 3.0 u): final |offset| F4 tile demos median 1.73 (40% beyond
+      2 u), F2 demos median 2.51 (83% beyond 2 u), pedestal 0.00. A
+      near-miss at 3.3 u is under one pixel from a demonstrated
+      "finished" state; REC's unnoticed tile near-misses are 0.27 of
+      starts at 3–4 u and 0.00 beyond 6 u (§2).
+    - **Teachers v2** (commit 8eca927;
+      `teacher:push_v2`, `push2_color_v2`, `auto4_v2`): push stop radius
+      0.33 tol (v1 0.8); the F2 teacher re-opens a parked target beyond
+      0.6 tol (v1 1.0). v1 names are bit-identical to the previous code
+      (62/62 episodes compared). v2 probes: F1 36/36, F2 36/36, F4
+      heldout 216/216, F4 recovery suite 208/208, F2 recovery starts
+      60/60; final offsets F1 1.68 → 0.54, F2 2.37 → 1.33, F4 tiles
+      1.73 → 0.58; episodes 5–18 steps longer. Residual: ~5–10% of F4
+      tile demos still end beyond 2 u (max ≈ 3.0), unexamined (carried
+      or jammed cases keep v1 logic).
+    - Side note: current code does not reproduce the stored R3 push
+      corpora bit-for-bit (0/15; XL 15/20). That predates this rung
+      (teacher/world changes since August) and affects nothing here:
+      R3 uses freshly generated corpora.
+  - **Arm R3 = "ALL"** (3 seeds, same recipe as R1/R2). Corpora, all
+    v2 teachers, action noise 0, same scene namespaces as the originals:
+
+    | corpus | demos | frames | teacher final offset (median) |
+    |---|---|---|---|
+    | F1 `r7b_corpus_push` | 200 | 18,019 | 0.58 |
+    | F2 `r7b_corpus_push2` | 200 | 21,325 | 1.33 |
+    | F3 `r3_corpus_pick` (unchanged) | 200 | 12,048 | — |
+    | F4 `r7b_corpus_marker_xl` | 1,500 | 82,646 | tiles 0.56 |
+    | F4 recovery `r7b_corpus_f4rec` (5 trained cells) | 300 | 13,948 | — |
+    | F4 pedestal recovery `r7b_corpus_f4rec_ped` (`r7rec/corpus_ped`) | 280 | 12,337 | — |
+    | F2 recovery `r7b_corpus_f2rec` | 102 | 4,519 | — |
+
+    - 100% teacher success in every corpus; zero scene-hash overlap
+      with any suite. Pedestal-on recovery demos: 59 + 142 = **201**
+      (pedestal-beside 199, tile 180). Eyes on `runs/r7/eyes/r7b_corpus_*`:
+      genuine.
+    - 164,842 frames → **207,000 steps** (exposure-matched to B\*4b).
+      Recovery corpora as `--train-only-demos`.
+  - **Rules for R3:**
+    - **G1:** no REGRESS vs B\*4b on F1–F4 heldout. If it passes, **R3
+      is the base for Phase 2** (the directive; no superiority test
+      against R1/R2 is required).
+    - If R3 fails G1: fall back to the §3 selection between R1 and R2,
+      and sequence the remaining changes from there.
+    - G2 (recovery suite vs B\*4b, pedestal-on ≥ 0.50) is read for R3
+      as for the others; reported, not gating.
+    - Reported: R3 vs R1 vs R2 on every read (the bundle is confounded
+      by design: teacher + pedestal demos + F2 recovery); the
+      never-touched share on the recovery suite; the student's own
+      final-offset distribution (does it inherit the tighter stop);
+      the held-out cell; F2 taxonomy.
+  - **Phase 2 bundle (built and tested now; final pre-registration at
+    the Phase-1 gate):** opt-in RL options, defaults bit-identical
+    (238 tests pass):
+    - `--deploy-edit-scale 0.5`: stored in the checkpoint, applied by
+      the deployed policy only (`rl:PATH@S` overrides for the scale-1.0
+      and select-only reads).
+    - `--timeout-terminal 1`: a t_max cutoff is stored as a terminal
+      failure (r = 0), online and for failed prior episodes.
+    - `--recovery-frac 0.25`: that share of F4 and F2 RL episodes start
+      from near-miss scenes.
+    - Demo buffer: the v2 corpora + the recovery corpora + the TF
+      foothold successes (collected with the selected base; no BC).
+    - Everything else as R7 2b (β 0.1, 2.5M steps, same mixture).
+  - **Held-out combination:** unchanged (stays held out).
+  - **Budget:** R3 adds ≈ 1.5 box-h (≈ $3). R7b line raised $30 → $35.
