@@ -49,8 +49,7 @@ def aux_targets(sc: dict) -> np.ndarray:
     """ssm_aux reconstruction targets (8-d: 2 slots x (present, x0, goal,
     is_block)) from an episode's scene dict. Forms: F2 (`goals`),
     F4 Task4Spec (`obj_slot`), F1 (`goal_x`+`target_idx`), F3 (`ped_x`+
-    `target_idx`), teacher-free (`kind` tf1/tf2; no goal x exists -> 0).
-    Anything else raises."""
+    `target_idx`). Anything else raises."""
     if "objects" not in sc:
         raise ValueError(f"aux_targets: scene has no objects: {sorted(sc)}")
     if "goals" in sc:
@@ -66,8 +65,6 @@ def aux_targets(sc: dict) -> np.ndarray:
         goals = {sc["target_idx"]: sc["goal_x"]}
     elif "ped_x" in sc and "target_idx" in sc:         # F3: pick-place
         goals = {sc["target_idx"]: sc["ped_x"]}
-    elif sc.get("kind") in ("tf1", "tf2"):             # teacher-free
-        goals = {}
     else:
         raise ValueError(f"aux_targets: unknown scene form {sorted(sc)}")
     aux = np.zeros(8, dtype=np.float32)
@@ -94,7 +91,7 @@ def instr_ids(sc: dict) -> np.ndarray:
     episode's scene dict. A Task4Spec dict (`obj_slot` + `goal_slot`) is
     one bound pair, second pair NULL; a Task4x2Spec dict (`pairs`) is two
     pairs in instruction order; a scene with no bound instruction
-    (F1-F3, teacher-free, unbound Scene4Spec) is all-NULL. Malformed
+    (F1-F3, unbound Scene4Spec) is all-NULL. Malformed
     (no objects, half an instruction, out-of-vocabulary slot) raises."""
     if not isinstance(sc, dict) or "objects" not in sc:
         raise ValueError(f"instr_ids: scene has no objects: "

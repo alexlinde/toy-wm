@@ -1,7 +1,5 @@
-"""R6 families: scenes6 golden vectors, trackers, dispatch regression,
-suites, family registry, feasibility witnesses (design §5)."""
+"""R6 family registry, suite census sizes, tracker dispatch regression."""
 
-import ast
 import glob
 import hashlib
 import json
@@ -10,21 +8,11 @@ import os
 import numpy as np
 import pytest
 
-from witness_tf import CraneWitness
 from toy_wm.data.collect import (any_scene_from_dict, scene_dict_of,
                                  scene_hash_of, task_family_of)
-from toy_wm.data.rollout import rollout
-from toy_wm.eval.truth import (ConjunctiveTracker, PlaceTracker,
-                               SuccessTracker, TF1Tracker, TF2Tracker,
-                               make_tracker)
+from toy_wm.eval.truth import make_tracker
 from toy_wm.world.constants import CONSTANTS as C
-from toy_wm.world.engine import Engine
 from toy_wm.world.families import FAMILIES, rl_scene, t_max
-from toy_wm.world.raster import draw_scene_256
-from toy_wm.world.scenes import ObjectSpec
-from toy_wm.world.scenes6 import (Scene6TF1, Scene6TF2, generate_tf1,
-                                  generate_tf2, scene6_from_dict,
-                                  scene6_hash, scene6_to_dict)
 from toy_wm.world.world import World
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -45,11 +33,8 @@ EXISTING_SUITE_SHA = {
     "suite_r2_heldout_v1.json": "711097a728d7f7b3409ac44850a81174dd07af8b6fe1ece8b0d21d0ee81cd4ae",
 }
 NEW_SUITES = {
-    "suite_tf1_heldout_v1.json": 36, "suite_tf1_dev_v1.json": 24,
-    "suite_tf2_heldout_v1.json": 36, "suite_tf2_dev_v1.json": 24,
     "suite_rl6dev_f1_v1.json": 24, "suite_rl6dev_f2_v1.json": 24,
-    "suite_rl6dev_f3_v1.json": 24, "suite_rl6dev_tf1_v1.json": 24,
-    "suite_rl6dev_tf2_v1.json": 24,
+    "suite_rl6dev_f3_v1.json": 24,
     "suite_rl6dev_f4_v1.json": 24,           # R7 amendment #2
 }
 
@@ -57,193 +42,6 @@ NEW_SUITES = {
 def _suite(fn):
     with open(os.path.join(REPO, "suites", fn)) as f:
         return json.load(f)
-
-
-# ------------------------------------------------------------ golden vectors
-
-GOLDEN_TF1 = {
-    "test/golden/tf1/0": {"band": "T", "eff_x0": 21.25, "eff_z0": 29.75,
-                          "marker_x": 18.25, "ped_obj": 0, "ped_x": 49.25,
-                          "xs": [10.0, 31.0], "shapes": ["ball", "block"]},
-    "test/golden/tf1/1": {"band": "T", "eff_x0": 32.0, "eff_z0": 42.0,
-                          "marker_x": 48.75, "ped_obj": 1, "ped_x": 24.25,
-                          "xs": [9.0, 38.75], "shapes": ["block", "ball"]},
-}
-GOLDEN_TF2 = {
-    "test/golden/tf2/0": {"eff_x0": 18.25, "eff_z0": 40.5,
-                          "xs": [43.25, 27.75]},
-    "test/golden/tf2/1": {"eff_x0": 39.0, "eff_z0": 28.5,
-                          "xs": [47.0, 15.5]},
-}
-
-
-def test_golden_draw_order_tf1():
-    for path, g in GOLDEN_TF1.items():
-        s = generate_tf1(path, C)
-        assert (s.band, s.eff_x0, s.eff_z0, s.marker_x, s.ped_obj,
-                s.ped_x) == (g["band"], g["eff_x0"], g["eff_z0"],
-                             g["marker_x"], g["ped_obj"], g["ped_x"])
-        assert [o.x0 for o in s.objects] == g["xs"]
-        assert [o.shape for o in s.objects] == g["shapes"]
-
-
-def test_golden_draw_order_tf2():
-    for path, g in GOLDEN_TF2.items():
-        s = generate_tf2(path, C)
-        assert (s.eff_x0, s.eff_z0) == (g["eff_x0"], g["eff_z0"])
-        assert [o.x0 for o in s.objects] == g["xs"]
-        assert all(o.shape == "block" for o in s.objects)
-
-
-def test_golden_hashes():
-    assert scene6_hash(generate_tf1("test/golden/tf1/0", C)) == \
-        "33907c7d40deb8e3b442bcf008cd638462853d45375e62ef1f7bb43dd33cca94"
-    assert scene6_hash(generate_tf2("test/golden/tf2/0", C)) == \
-        "d4cd6d26aac9c56411c2df1ebe9aae235a2cd383221da09b8f87e046577a8751"
-
-
-def test_grid_and_layout_constraints():
-    for i in range(150):
-        s1 = generate_tf1(f"test/constraints/tf1/{i}", C)
-        s2 = generate_tf2(f"test/constraints/tf2/{i}", C)
-        for v in (s1.ped_x, s1.marker_x, s1.eff_x0, s1.eff_z0,
-                  *[o.x0 for o in s1.objects + s2.objects]):
-            assert v * 4 == int(v * 4)          # 0.25-u grid
-        assert {o.shape for o in s1.objects} == {"block", "ball"}
-        assert abs(s1.marker_x - s1.ped_x) >= 16.0
-        for o in s1.objects:
-            assert abs(o.x0 - s1.ped_x) >= C.ped_half_w + 4.0 + 3.0
-            assert abs(o.x0 - s1.marker_x) >= 8.0
-            assert 9.0 <= o.x0 <= 55.0
-        assert abs(s1.objects[0].x0 - s1.objects[1].x0) >= 12.0
-        assert abs(s2.objects[0].x0 - s2.objects[1].x0) >= 14.0
-        assert s1.goals[0][0] != s1.goals[1][0]
-
-
-def test_roundtrip_and_collect_dispatch():
-    for gen, fam in ((generate_tf1, "tf1"), (generate_tf2, "tf2")):
-        s = gen(f"test/rt/{fam}/0", C)
-        d = scene_dict_of(s)
-        assert d == scene6_to_dict(s) and d["v"] == 6 and d["kind"] == fam
-        back = any_scene_from_dict(json.loads(json.dumps(d)))
-        assert back == s and scene_hash_of(back) == scene_hash_of(s)
-        assert task_family_of(s) == fam
-    with pytest.raises(ValueError):
-        scene6_from_dict({"kind": "tf9", "objects": []})
-
-
-def test_tf2_has_no_goal_cue():
-    s = generate_tf2("test/cue/tf2/0", C)
-    w = World(s, C)
-    assert w.observable_state().goals == ()
-    ref = draw_scene_256(
-        C, (s.eff_x0, s.eff_z0), False,
-        [{"shape": "block", "color_idx": i, "x": o.x0, "z": C.ground_z + 4.0,
-          "angle": 0.0} for i, o in enumerate(s.objects)], [], None, None)
-    assert np.array_equal(w.render256(), ref)      # no marker, no pedestal
-
-
-def test_tf1_renders_pedestal_and_two_markers():
-    s = generate_tf1("test/cue/tf1/0", C)
-    w = World(s, C)
-    assert len(w.observable_state().goals) == 2
-    assert w.observable_state().ped_x == s.ped_x
-
-
-# ----------------------------------------------------------------- trackers
-
-def _priv(*objs):
-    """objs: (x, z, vx, vz) per object."""
-    out = [0.0, 0.0]
-    for x, z, vx, vz in objs:
-        out += [x, z, 0.0, vx, vz]
-    return np.array(out, dtype=np.float32)
-
-
-def _hold(tr, priv, n=None):
-    n = C.hold_steps if n is None else n
-    fired = False
-    for _ in range(n):
-        fired = tr.update(priv)
-    return fired
-
-
-def test_tf1_symmetric_predicate():
-    ped_z = C.ground_z + C.ped_height + 4.0
-    gnd_z = C.ground_z + 4.0
-    for a_on_ped in (True, False):
-        tr = TF1Tracker(C, ("block", "ball"), 20.0, 44.0)
-        pa = (20.5, ped_z, 0, 0)
-        gb = (43.0, gnd_z, 0, 0)
-        pb = (20.5, ped_z, 0, 0)
-        ga = (43.0, gnd_z, 0, 0)
-        priv = _priv(pa, gb) if a_on_ped else _priv(ga, pb)
-        assert not _hold(tr, priv, C.hold_steps - 1)
-        assert tr.update(priv)
-        assert tr.dist(priv) <= C.tol_success
-    # both on the ground at the marker / both at the pedestal: no
-    tr = TF1Tracker(C, ("block", "ball"), 20.0, 44.0)
-    assert not _hold(tr, _priv((44.0, gnd_z, 0, 0), (44.0, gnd_z, 0, 0)), 30)
-    tr = TF1Tracker(C, ("block", "ball"), 20.0, 44.0)
-    assert not _hold(tr, _priv((20.0, ped_z, 0, 0), (20.0, ped_z, 0, 0)), 30)
-    # carried (airborne) at the marker: not on the ground
-    tr = TF1Tracker(C, ("block", "ball"), 20.0, 44.0)
-    assert not _hold(tr, _priv((20.0, ped_z, 0, 0), (44.0, 30.0, 0, 0)), 30)
-    # moving: resets
-    tr = TF1Tracker(C, ("block", "ball"), 20.0, 44.0)
-    assert not _hold(tr, _priv((20.0, ped_z, 0, 0), (44.0, gnd_z, 3.0, 0)), 30)
-    # on the pedestal's x but on the ground (leaning): not placed
-    tr = TF1Tracker(C, ("block", "ball"), 20.0, 44.0)
-    assert not _hold(tr, _priv((20.0, gnd_z, 0, 0), (44.0, gnd_z, 0, 0)), 30)
-
-
-def test_tf2_symmetric_predicate_and_displacement_settle():
-    g = C.ground_z + C.block_half
-    for lo, hi in ((0, 1), (1, 0)):
-        tr = TF2Tracker(C)
-        pos = [None, None]
-        pos[lo] = (30.0, g, 0.0, -1.0)           # vz ~ -g*dt: resting stack
-        pos[hi] = (31.5, g + 8.0 - 0.01, 0.0, -1.0)
-        priv = _priv(*pos)
-        assert not _hold(tr, priv, C.hold_steps)  # 1st update never settled
-        assert tr.update(priv)
-    # tolerance edges
-    tr = TF2Tracker(C)
-    assert not _hold(tr, _priv((30.0, g, 0, 0), (32.5, g + 8.0, 0, 0)), 30)
-    tr = TF2Tracker(C)
-    assert not _hold(tr, _priv((30.0, g, 0, 0), (30.0, g + 7.0, 0, 0)), 30)
-    # bottom not on the ground (both in the air)
-    tr = TF2Tracker(C)
-    assert not _hold(tr, _priv((30.0, g + 5, 0, 0), (30.0, g + 13, 0, 0)), 30)
-    # moving blocks: displacement exceeds limit
-    tr = TF2Tracker(C)
-    for k in range(30):
-        assert not tr.update(_priv((30.0 + 0.5 * k, g, 0, 0),
-                                   (30.0 + 0.5 * k, g + 8.0, 0, 0)))
-
-
-def test_resting_stack_velocity_is_unsettleable_by_speed():
-    """The measured fact behind TF2's displacement-based 'settled': a
-    resting block stack in the frozen engine reports |v| ~ g*dt > v_settle."""
-    e = Engine(C, [("block", 4.0, C.block_mass, 30.0, 10.0),
-                   ("block", 4.0, C.block_mass, 30.5, 18.5)], 10.0, 40.0,
-               None)
-    for _ in range(30):
-        e.control_step(0.0, 0.0, False)
-    assert abs(e.bodies[1].vz) > C.v_settle
-    assert abs(e.bodies[1].z - 18.0) < 0.1 and e.bodies[0].z == 10.0
-
-
-def test_make_tracker_unknown_kind_fails_loudly():
-    class Weird:
-        tf_kind = "tf9"
-    with pytest.raises(ValueError):
-        make_tracker(C, Weird())
-
-
-def test_make_tracker_kind_dispatch():
-    assert isinstance(make_tracker(C, generate_tf1("t/d/1", C)), TF1Tracker)
-    assert isinstance(make_tracker(C, generate_tf2("t/d/2", C)), TF2Tracker)
 
 
 def _legacy_tracker_name(scene):
@@ -283,7 +81,6 @@ def test_new_suites_reproduce_sizes_and_namespaces():
     from toy_wm.world.scenes import build_suite
     from toy_wm.world.scenes2 import build_suite2
     from toy_wm.world.scenes3 import build_suite3
-    from toy_wm.world.scenes6 import build_suite6
     for fn, n in NEW_SUITES.items():
         suite = _suite(fn)
         assert len(suite["scenes"]) == n, fn
@@ -292,14 +89,6 @@ def test_new_suites_reproduce_sizes_and_namespaces():
         for rec in suite["scenes"]:
             assert any_scene_from_dict(rec["scene"]).seed_path.startswith(
                 f"suite/{name}/")
-    for name, kind, n in (("tf1_heldout_v1", "tf1", 36),
-                          ("tf1_dev_v1", "tf1", 24),
-                          ("tf2_heldout_v1", "tf2", 36),
-                          ("tf2_dev_v1", "tf2", 24),
-                          ("rl6dev_tf1_v1", "tf1", 24),
-                          ("rl6dev_tf2_v1", "tf2", 24)):
-        assert build_suite6(name, kind, n, C)["suite_hash"] == \
-            _suite(f"suite_{name}.json")["suite_hash"]
     for name, b, per in (("rl6dev_f1_v1", build_suite, 8),
                          ("rl6dev_f2_v1", build_suite2, 8),
                          ("rl6dev_f3_v1", build_suite3, 8)):
@@ -336,8 +125,8 @@ def test_all_suites_scene_hashes_disjoint():
 
 def test_family_registry_t_max():
     # append-only (replay/memory store FAMILIES.index)
-    assert FAMILIES == ("f1", "f2", "f3", "tf1", "tf2", "f4")
-    assert [t_max(f, C) for f in FAMILIES] == [150, 300, 150, 300, 150, 150]
+    assert FAMILIES == ("f1", "f2", "f3", "f4")
+    assert [t_max(f, C) for f in FAMILIES] == [150, 300, 150, 150]
     with pytest.raises(ValueError):
         t_max("f9", C)
 
@@ -349,7 +138,7 @@ def test_rl_scene_deterministic_disjoint_and_generators():
     from toy_wm.world.families import RL_CELLS4
     from toy_wm.world.scenes4 import Task4Spec
     types = {"f1": SceneSpec, "f2": Scene2Spec, "f3": Scene3Spec,
-             "tf1": Scene6TF1, "tf2": Scene6TF2, "f4": Task4Spec}
+             "f4": Task4Spec}
     cells4 = {f"o{o}_{g}" for o, g in RL_CELLS4}
     suite_hashes = set()
     for fp in glob.glob(os.path.join(REPO, "suites", "*.json")):
@@ -367,8 +156,7 @@ def test_rl_scene_deterministic_disjoint_and_generators():
         if fam == "f4":
             assert bands == cells4 and a.marker is True
         else:
-            assert bands == ({"T"} if fam.startswith("tf")
-                             else {"A", "B", "C"})
+            assert bands == {"A", "B", "C"}
         with pytest.raises(ValueError):
             rl_scene(fam, "suite/rl6dev_x", 0, C, 0.0)
     with pytest.raises(ValueError):
@@ -421,42 +209,3 @@ def test_rl_scene_f4_renders_like_the_marker_suite():
     assert np.array_equal(f0, World(sc, C).render_obs())
     assert not np.array_equal(
         f0, World(dataclasses.replace(sc, marker=False), C).render_obs())
-
-
-
-
-
-# ---------------------------------------------------------------- witnesses
-
-@pytest.mark.parametrize("kind", ["tf1", "tf2"])
-def test_feasibility_witness_solves_dev_scenes(kind):
-    scenes = _suite(f"suite_{kind}_dev_v1.json")["scenes"][:10]
-    ok = 0
-    for rec in scenes:
-        sc = any_scene_from_dict(rec["scene"])
-        res = rollout(sc, CraneWitness(C, kind), C, 0.0, sc.seed_path, False, None, None)
-        ok += bool(res.success)
-        assert res.T <= t_max(kind, C)
-    assert ok >= 8, f"{kind}: witness solved {ok}/10"
-
-
-def test_witness_never_imported_by_library_or_scripts():
-    bad = []
-    for sub in ("toy_wm", "scripts"):
-        for dirpath, _d, files in os.walk(os.path.join(REPO, sub)):
-            for fn in files:
-                if not fn.endswith(".py"):
-                    continue
-                path = os.path.join(dirpath, fn)
-                tree = ast.parse(open(path).read(), filename=path)
-                for node in ast.walk(tree):
-                    mods = []
-                    if isinstance(node, ast.Import):
-                        mods = [a.name for a in node.names]
-                    elif isinstance(node, ast.ImportFrom):
-                        mods = [node.module or ""] + \
-                            [a.name for a in node.names]
-                    if any("witness_tf" in m or "CraneWitness" in m
-                           for m in mods):
-                        bad.append(path)
-    assert not bad, bad

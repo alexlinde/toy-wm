@@ -196,7 +196,7 @@ def test_recovery_frac_one_and_other_families():
         n_fb += not feasible
         assert _is_rec(families.rl_scene("f2", "rl6/f2/o", i, C, 1.0))
     assert n_rec4 > 30
-    for fam in ("f1", "f3", "tf1", "tf2"):
+    for fam in ("f1", "f3"):
         for i in range(8):
             a = families.rl_scene(fam, f"rl6/{fam}/o", i, C, 1.0)
             assert a == families.rl_scene(fam, f"rl6/{fam}/o", i, C, 0.0)

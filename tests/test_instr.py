@@ -27,7 +27,6 @@ from toy_wm.world.scenes2 import BANDS2, generate_scene2  # noqa: E402
 from toy_wm.world.scenes3 import BANDS3, generate_scene3  # noqa: E402
 from toy_wm.world.scenes4 import (INSTRUCTIONS4, bind_instruction,  # noqa: E402
                                   generate_scene4, scene4_to_dict)
-from toy_wm.world.scenes6 import generate_scene6  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -139,8 +138,6 @@ def test_instr_ids_no_instruction_all_null():
     scenes = [generate_scene("test/instr/f1", b1, C),
               generate_scene2("test/instr/f2", b2, C),
               generate_scene3("test/instr/f3", b3, C),
-              generate_scene6("tf1", "test/instr/tf1", C),
-              generate_scene6("tf2", "test/instr/tf2", C),
               generate_scene4("test/instr/f4u", C)]       # unbound F4
     for s in scenes:
         assert tuple(instr_ids(scene_dict_of(s))) == NULL_INSTR

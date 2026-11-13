@@ -38,8 +38,6 @@ from toy_wm.world.scenes4 import (INSTRUCTIONS4, INSTRUCTIONS4X2,
                                   demo_recovery4, demo_scene4,
                                   scene4_from_dict, scene4_hash,
                                   scene4_to_dict)
-from toy_wm.world.scenes6 import (BAND6, demo_scene6, scene6_from_dict,
-                                  scene6_hash, scene6_to_dict)
 
 # F4 instruction cells, as the demos-mode "bands" vocabulary
 CELLS4 = tuple(f"o{o}_{g}" for o, g in INSTRUCTIONS4)
@@ -48,8 +46,6 @@ CELLS4X2 = tuple(cell2_label(p) for p in INSTRUCTIONS4X2)
 
 
 def scene_dict_of(scene) -> dict:
-    if hasattr(scene, "tf_kind"):
-        return scene6_to_dict(scene)
     if hasattr(scene, "tile_xa"):
         return scene4_to_dict(scene)
     if hasattr(scene, "ped_x"):
@@ -60,8 +56,6 @@ def scene_dict_of(scene) -> dict:
 
 
 def scene_hash_of(scene) -> str:
-    if hasattr(scene, "tf_kind"):
-        return scene6_hash(scene)
     if hasattr(scene, "tile_xa"):
         return scene4_hash(scene)
     if hasattr(scene, "ped_x"):
@@ -72,8 +66,6 @@ def scene_hash_of(scene) -> str:
 
 
 def any_scene_from_dict(d: dict):
-    if d.get("v") == 6:
-        return scene6_from_dict(d)
     if d.get("v") == 4:
         return scene4_from_dict(d)
     if d.get("v") == 3:
@@ -83,8 +75,6 @@ def any_scene_from_dict(d: dict):
     return scene_from_dict(d)
 
 def task_family_of(scene) -> str:
-    if hasattr(scene, "tf_kind"):
-        return scene.tf_kind
     if hasattr(scene, "pairs"):
         return "commanded2_v1"
     if hasattr(scene, "tile_xa"):
@@ -350,12 +340,6 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                 i += 1
                 scenes.append(bind_instruction(base, slot, goal,
                                                bool(marker)))
-        elif task in ("tf1", "tf2"):
-            # R6 teacher-free families (R7 footholds/distil rollouts): the
-            # single band "T"; same generator as the RL registry
-            for i in range(n_scenes):
-                scenes.append(demo_scene6(task, namespace, i, CONSTANTS,
-                                          suite_hashes))
         else:
             from toy_wm.world.scenes2 import recovery_scene2
             gen = {"push": demo_scene, "push2": demo_scene2,
@@ -430,8 +414,7 @@ def main():
                    help="required for ckpt: policies (e.g. cpu, cuda:0)")
     p.add_argument("--task", default="push",
                    choices=["push", "push2", "pick", "commanded",
-                            "commanded2", "commanded_rec", "recovery2",
-                            "tf1", "tf2"],
+                            "commanded2", "commanded_rec", "recovery2"],
                    help="demos-mode scene generator (suite mode auto-detects)")
     p.add_argument("--marker", type=int, default=0, choices=[0, 1],
                    help="task=commanded demos: render the goal marker "
@@ -526,8 +509,7 @@ def main():
         valid = {"push": BANDS, "push2": BANDS2, "pick": BANDS3,
                  "commanded": CELLS4, "commanded_rec": CELLS4,
                  "commanded2": CELLS4X2,
-                 "recovery2": BANDS2,
-                 "tf1": (BAND6,), "tf2": (BAND6,)}[a.task]
+                 "recovery2": BANDS2}[a.task]
         for b in bands:
             if b not in valid:
                 p.error(f"unknown band {b!r}")

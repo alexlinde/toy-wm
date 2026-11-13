@@ -56,17 +56,6 @@ def test_f4_task4spec():
         aux_targets(sc), _a(1, -0.5, 0, 0, 1, 0.5, -0.25, 1))
 
 
-def test_tf1_tf2_goalless():
-    objs = [_o("block", 16.0), _o("ball", 40.0, 1), _o("ball", 8.0, 2),
-            _o("block", 56.0, 0)]
-    for kind in ("tf1", "tf2"):
-        sc = {"objects": objs, "kind": kind, "v": 6, "ped_x": 40.0,
-              "marker_x": 20.0, "ped_obj": 0}
-        out = aux_targets(sc)
-        assert out.shape == (8,)
-        np.testing.assert_allclose(out, _a(1, -0.5, 0, 1, 1, 0.25, 0, 0))
-
-
 def test_unknown_form_raises():
     with pytest.raises(ValueError):
         aux_targets({"objects": [_o("ball", 16.0)], "band": "A"})

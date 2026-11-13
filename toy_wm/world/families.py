@@ -49,9 +49,8 @@ from toy_wm.world.scenes2 import demo_scene2, recovery_scene2
 from toy_wm.world.scenes3 import demo_scene3
 from toy_wm.world.scenes4 import (RecoveryInfeasible, bind_instruction,
                                   demo_scene4, recovery_scene4, scene4_hash)
-from toy_wm.world.scenes6 import demo_scene6
 
-FAMILIES = ("f1", "f2", "f3", "tf1", "tf2", "f4")   # append-only
+FAMILIES = ("f1", "f2", "f3", "f4")
 BANDS_RL = ("A", "B", "C")
 # F4 RL cells = the 5 TRAINED cells (orchestrator decision 2026-11-10).
 # Evidence: runs/r4_corpus_marker_xl (the B*4 corpus) argv --bands
@@ -138,8 +137,6 @@ def rl_scene(family: str, namespace: str, index: int, c: PhysicsConstants,
             raise RuntimeError(f"rl scene {task.scene_id} collides with a "
                                "suite")
         return task
-    if family == "tf1" or family == "tf2":
-        return demo_scene6(family, namespace, index, c, hashes)
     band = rl_band(family, namespace, index)
     if use_rec:
         return recovery_scene2(namespace, index, band, c, hashes)
@@ -148,8 +145,8 @@ def rl_scene(family: str, namespace: str, index: int, c: PhysicsConstants,
 
 
 def t_max(family: str, c: PhysicsConstants) -> int:
-    if family in ("f1", "f3", "f4", "tf2"):
+    if family in ("f1", "f3", "f4"):
         return c.t_max
-    if family in ("f2", "tf1"):
+    if family == "f2":
         return c.t_max_two_stage
     raise ValueError(f"unknown family {family!r}")
