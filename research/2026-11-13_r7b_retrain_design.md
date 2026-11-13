@@ -219,3 +219,77 @@ idle > 1 h are torn down; chains run box-side.
     - Everything else as R7 2b (β 0.1, 2.5M steps, same mixture).
   - **Held-out combination:** unchanged (stays held out).
   - **Budget:** R3 adds ≈ 1.5 box-h (≈ $3). R7b line raised $30 → $35.
+- **#2 (2026-11-13): Phase 1 read — R3 (the bundle) is the base — and
+  the Phase 2 pre-registration** (`artifacts/r7b_p1.json`; eyes on
+  `runs/r7/eyes/r7b_p1`). 9 trainings, 0 job failures, 0 exploits in
+  every cell.
+  - **Heldout, pooled over 3 seeds, paired vs B\*4b:**
+
+    | arm | F1 /108 | F2 /108 | F3 /108 | F4 /648 | recovery suite /624 |
+    |---|---|---|---|---|---|
+    | B\*4b (reference) | 104 | 72 | 96 | 597 | 330 |
+    | R1 (+ F4 recovery) | 106 | 70 | 105 | 601 | 539 |
+    | R2 (+ F2 recovery) | 107 | 86 | 100 | 604 | 519 |
+    | **R3 (bundle, v2 teachers)** | **106** | **105** | **101** | **605** | **570** |
+
+    - R3 vs B\*4b: F2 +33 (p ≈ 1e-8); F1, F3, F4 n.s. up; recovery
+      suite p ≈ 3e-56. Per seed R3: F2 35 / 34 / 36, F4 186 / 211 / 208,
+      recovery 180 / 196 / 194 of 208.
+    - **G1 passes for all three arms; G2 passes for all three.** By
+      amendment #1, **R3 is the Phase-2 base.** (The sequenced fallback
+      would have selected R2: R2 > R1 on F2, +27 / −11, p = 0.014, no
+      REGRESS.)
+  - **Attribution from the sequenced arms (confounded for R3 by
+    design, but the steps are visible):**
+    - F4 recovery demos (R1): the recovery suite 330 → 539; F2
+      unchanged (70).
+    - F2 recovery demos (R2 vs R1): F2 70 → 86.
+    - Tighter teachers + pedestal demos (R3 vs R2): F2 86 → 105
+      (+21 / −2), recovery suite 519 → 570 (+79 / −28).
+  - **The F2 endgame class is gone in R3:** taxonomy C1 / C2 / C3 =
+    2 / 1 / **0** (B\*4b 7 / 4 / 25; R7's RL-with-critic left C3 at 7).
+    R3 is a critic-free policy at 105/108 on F2; R7's RL reached 96.
+  - **The student inherits the tighter stop** (median final |offset| on
+    its own successes; share beyond 2 u): F1 0.58 (0.01) vs B\*4b 1.97
+    (0.48); F2 1.40 (0.18) vs 2.39 (0.78); F4 tiles 0.63 (0.08) vs 1.60
+    (0.34). R1/R2, on v1 corpora, stay at B\*4b's offsets.
+  - **Recovery suite by start (R3; B\*4b in brackets):** pedestal-on
+    106/108 (7), pedestal-beside 82/84 (50), tile 382/432 (273).
+    Never-touched starts: 18 of 624 (218). With 201 pedestal-on demos
+    the pedestal gap of #14 (0.53) is closed.
+  - **Not improved: the held-out combination.** R3 68/108 vs B\*4b 75
+    (+21 / −28, p = 0.39); trained cells 537/540. Seed 0 is the weak
+    seed (F4 186). As planned, nothing here addresses binding.
+  - **Phase 2 (final pre-registration; components as amendment #1):**
+    - **2a footholds:** R3 rolled out on TF1 and TF2, 3,000 episodes per
+      family per seed, keep-all, exploit-audited (R7 2a's collection,
+      same `rl7boot` namespaces). No BC: the kept successes go to the RL
+      demo buffer only.
+    - **2b joint RL over frozen R3** (per seed): R7 2b settings (β 0.1,
+      REDQ 10 heads, 32 draws, UTD 20, update-every 25, 2.5M env steps,
+      mixture F2 0.25 / F4 0.20 / F1 0.075 / F3 0.075 / TF1 0.20 / TF2
+      0.20) plus `--deploy-edit-scale 0.5 --timeout-terminal 1
+      --recovery-frac 0.25`; demo buffer = v2 corpora F1–F4 + the three
+      recovery corpora (first 200 episodes each) + all TF footholds.
+    - **Reads** (heldout F1–F4, TF1, TF2 and the recovery suite; paired
+      vs R3 on identical scenes; DDIM-10; exploit-excluded):
+      - **Primary deploy rule: edit scale 0.5** (the checkpoint's own
+        setting). Scale 1.0 and select-only (scale 0) are reported on
+        every suite.
+      - **Q-g′(a) no cost:** no REGRESS vs R3 on F1, F2, F3, F4 and the
+        recovery suite. (F2 has 3 failures left; a closure bar is
+        meaningless there.)
+      - **Q-g′(b) teacher-free acquisition:** per TF family, R7's rule
+        (ACQUIRED: pooled p < 0.05 vs R3 and ≥ 4/36 on ≥ 2 of 3 seeds;
+        PARTIAL: p < 0.05 on < 2 seeds; else NOT_ACQUIRED).
+      - **RL earns its place** iff Q-g′(a) holds and at least one TF
+        family is ACQUIRED. PARTIAL-only is reported as "not yet".
+    - **K2′ (before Phase 3):** if Q-g′(a) fails at all three deploy
+      rules, RL is not adopted, Phase 3 is not run, and the demo
+      candidate is R3 alone.
+    - **Phase 3** (if K2′ does not fire): distil from the deployed
+      policy as R7 3a, init = R3; Q-d′ = no REGRESS vs R3 on F1–F4 and
+      the recovery suite, and ≥ 0.75 retention on every ACQUIRED TF
+      family.
+  - **Budget:** Phase 1 ran ≈ 2.4 box-h on box 1 and ≈ 1.6 on box 2
+    (≈ $8). R7b ≈ $8 of its $35 line; program ≈ $204 of $500.
