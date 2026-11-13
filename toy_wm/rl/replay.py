@@ -1,4 +1,4 @@
-"""Chunk-transition replay, prior-data conversion, and the ACCRUE memory
+"""Chunk-transition replay and prior-data conversion
 (design §3 "Transitions"/"Prior data", §4 phase 2, §8.2).
 
 One transition = one executed window:
@@ -13,7 +13,7 @@ transition): online it is the very tensor the actor acted on at s (= the
 previous transition's draws_n, or the episode's replan-0 draws); for demos
 it is computed at seeding with the same pinned scheme. Storing costs
 N*24 floats (3 KB at N=32) per transition and keeps transitions
-self-contained (memory export, demo/online mixing). Terminal transitions
+self-contained (demo/online mixing). Terminal transitions
 carry zero draws_n (never read).
 Frames live in a deduplicated pool (s' of transition j is s of j+1).
 No eviction: a 500k-step run is ~62.5k transitions (~1.5 GB of frames).
@@ -29,12 +29,6 @@ dataset.py rule). Draws are computed ONCE at seeding with the frozen base
 under the pinned draw scheme (tag = run tag, seed path = the demo
 episode's scene seed path, replan j at window boundary t = 8j; the end
 state T gets replan n_windows when non-terminal).
-
-ACCRUE memory (carry mode): the last N completed training episodes per
-family, exported as FULL transitions (frames resolved) to
-<ckpt>.memory.npz, re-imported as a Replay. In the carry run it feeds both
-the critic (1:1 with current-stage transitions, same TD loss, its own
-cached draws_n) and the actor anchor (cached targets on its draws_t).
 """
 
 import json
@@ -50,9 +44,6 @@ from toy_wm.train.dataset import norm_pixels, norm_proprio
 from toy_wm.world.families import FAMILIES
 
 FRAME_SHAPE = (64, 64, 3)
-MEMORY_KEYS = ("obs_t", "obs_tm1", "obs_n", "obs_nm1", "prop_t", "prop_n",
-               "window", "r", "k", "terminal", "truncated", "draws_t",
-               "draws_n", "family", "replan", "episode")
 
 
 class _Grow:
@@ -191,43 +182,6 @@ class Replay:
                           "truncated": int(trunc[m].sum())}
         return out
 
-    # ---------------------------------------------------- memory export
-
-    def export(self, idx: np.ndarray, episode: np.ndarray) -> dict:
-        """Full transitions (frames resolved) for the ACCRUE memory."""
-        fr = self.frames.view()
-        return {
-            "obs_t": fr[self.f_t.view()[idx]], "obs_tm1": fr[self.f_tm1.view()[idx]],
-            "obs_n": fr[self.f_n.view()[idx]], "obs_nm1": fr[self.f_nm1.view()[idx]],
-            "prop_t": self.prop_t.view()[idx], "prop_n": self.prop_n.view()[idx],
-            "window": self.window.view()[idx], "r": self.r.view()[idx],
-            "k": self.k.view()[idx], "terminal": self.terminal.view()[idx],
-            "truncated": self.truncated.view()[idx],
-            "draws_t": self.draws_t.view()[idx],
-            "draws_n": self.draws_n.view()[idx],
-            "family": self.family.view()[idx], "replan": self.replan.view()[idx],
-            "episode": np.asarray(episode, dtype=np.int64),
-        }
-
-    @classmethod
-    def from_arrays(cls, a: dict, name: str):
-        """Rebuild a Replay from exported memory arrays (seed path = the
-        memory episode id; frames not deduplicated)."""
-        n_draws = int(a["draws_n"].shape[1])
-        rep = cls(n_draws, name)
-        for j in range(int(a["r"].shape[0])):
-            ft = rep.add_frame(a["obs_t"][j])
-            ftm1 = rep.add_frame(a["obs_tm1"][j])
-            fn = rep.add_frame(a["obs_n"][j])
-            fnm1 = rep.add_frame(a["obs_nm1"][j])
-            rep.add(ft, ftm1, a["prop_t"][j], a["window"][j], float(a["r"][j]),
-                    int(a["k"][j]), bool(a["terminal"][j]),
-                    bool(a["truncated"][j]), fn, fnm1, a["prop_n"][j],
-                    a["draws_t"][j], a["draws_n"][j],
-                    FAMILIES[int(a["family"][j])], int(a["replan"][j]),
-                    f"memory/{int(a['episode'][j])}")
-        return rep
-
 
 def cat_batches(a: dict, b: dict) -> dict:
     return {k: torch.cat([a[k], b[k]]) for k in a}
@@ -235,8 +189,7 @@ def cat_batches(a: dict, b: dict) -> dict:
 
 # ------------------------------------------------------------ device fetch
 #
-# The host arrays above stay the source of truth (export, composition,
-# tests). Training batches are gathered from an append-only DEVICE mirror:
+# The host arrays above stay the source of truth (composition, tests). Training batches are gathered from an append-only DEVICE mirror:
 # frames uint8 [*, 64, 64, 3] and transitions packed as float32 rows
 #   [prop_t 4 | prop_n 4 | window 24 | r | k | terminal | draws_t N*24 |
 #    draws_n N*24]
@@ -441,48 +394,6 @@ def batch_reference(replay: Replay, idx: np.ndarray, device: str) -> dict:
         "draws_t": t(replay.draws_t.view()[idx], torch.float32),
         "draws_n": t(replay.draws_n.view()[idx], torch.float32),
     }
-
-
-# ------------------------------------------------------------ ACCRUE memory
-
-def memory_arrays(replay: Replay, episodes: list) -> dict:
-    """episodes: dicts with 'episode' and 'transitions' (indices into
-    `replay`), in completion order."""
-    idx, ep = [], []
-    for e in episodes:
-        idx += e["transitions"]
-        ep += [e["episode"]] * len(e["transitions"])
-    return replay.export(np.array(idx, dtype=np.int64), np.array(ep, dtype=np.int64))
-
-
-def save_memory(path: str, arrays: dict) -> None:
-    np.savez_compressed(path, **arrays)
-
-
-def load_memory(path: str) -> dict:
-    with np.load(path, allow_pickle=False) as z:
-        missing = [k for k in MEMORY_KEYS if k not in z.files]
-        if missing:
-            raise ValueError(f"{path}: memory file lacks {missing} (pre-"
-                             "draws_t format?)")
-        return {k: z[k] for k in MEMORY_KEYS}
-
-
-def memory_last_n_per_family(a: dict, n: int) -> dict:
-    keep = np.zeros(a["r"].shape[0], dtype=bool)
-    for f in np.unique(a["family"]):
-        eps = np.unique(a["episode"][a["family"] == f])
-        keep |= (a["family"] == f) & np.isin(a["episode"], eps[-n:])
-    return {k: v[keep] for k, v in a.items()}
-
-
-def memory_composition(a: dict) -> dict:
-    out = {}
-    for f in np.unique(a["family"]):
-        m = a["family"] == f
-        out[FAMILIES[int(f)]] = {"episodes": int(len(np.unique(a["episode"][m]))),
-                                 "transitions": int(m.sum())}
-    return out
 
 
 # ------------------------------------------------------------ prior data

@@ -1,14 +1,18 @@
-"""R7 Phase-3a DISTIL / Phase-2a BOOTSTRAP driver (design
+"""R7 Phase-3a DISTIL / Phase-2a FOOTHOLDS driver (design
 2026-11-10_r7_design.md sections 3.3 2a and 3.4 + amendment #2(iii)).
 
 --mode distil:    policy `rl:<ckpt>`, namespace root rl7dist, BC from base+
                   (init ckpt MUST differ from the collecting policy).
---mode bootstrap: policy `ckpt:<base>` (plain dp, DDIM-10), root rl7boot,
-                  BC from the base on its OWN audited successes (init ckpt
-                  MUST be the policy's checkpoint). A family with zero
-                  clean successes records NO_FOOTHOLD and is skipped in
-                  training (not a failure); if no family has any, training
-                  is skipped (no-op; final_ckpt = the init ckpt).
+--mode footholds: policy `ckpt:<base>` (plain dp, DDIM-10), root rl7boot.
+                  Same collection + exploit audit + keep logic as distil,
+                  but NO training: writes <out>/footholds.json
+                  {family: {episodes, kept, clean_rate, successes_raw,
+                  audit_rejected, status, kept_dirs}}. A family with zero
+                  clean successes records NO_FOOTHOLD (not a failure).
+                  The training-only arguments (--init-ckpt, --demo-corpora,
+                  --steps, --lr, --lr-schedule, --warmup, --batch,
+                  --horizon, --trunk, --val-episodes, --dev-suite) are
+                  required in distil mode and REJECTED in footholds mode.
 --quota-mode exact: stop a family at --successes-per-family (>0) clean
                   successes. all: keep every clean success up to the
                   episode cap (--successes-per-family must be 0).
@@ -38,7 +42,10 @@ Layout under --out:
   distil_summary.json
 A collect/kept/train dir that exists without its completion artifact is a
 PARTIAL output: PartialOutput error, never overwritten.
+(footholds mode: footholds.log / footholds.json instead of distil.log /
+distil_summary.json; no train/ dir.)
 Sentinels (last log line + stdout): R7_DISTIL_DONE | R7_DISTIL_FAILED: why
+(distil); R7_FOOTHOLDS_DONE | R7_FOOTHOLDS_FAILED: why (footholds).
 """
 
 import argparse
@@ -46,6 +53,7 @@ import datetime
 import json
 import math
 import os
+import subprocess
 import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -53,12 +61,88 @@ for _p in (REPO, os.path.dirname(os.path.abspath(__file__))):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-import r6_selfsft as base  # noqa: E402  (helpers reused, not copied)
+# family key -> (collect.py --task, train.py family id). The train id is
+# a corpus LABEL only (dataset.load_corpus_ext); F4 uses the `instr:` spec
+# form of its demo corpus (runs/r4_corpus_marker_xl).
+FAMILIES = {"f1": ("push", 0), "f2": ("push2", 1), "f3": ("pick", 2),
+            "f4": ("commanded", "instr"), "tf1": ("tf1", 3), "tf2": ("tf2", 4)}
+# rollout namespace roots (footholds: rl7boot, distil: rl7dist); both
+# disjoint from suite/ and demos/. rl6sft is the retired R6 self-SFT root,
+# kept so its namespaces stay reserved.
+NS_ROOTS = ("rl6sft", "rl7boot", "rl7dist")
+MODE_ROOT = {"distil": "rl7dist", "footholds": "rl7boot"}
+MODE_PREFIX = {"distil": "rl:", "footholds": "ckpt:"}
+# train.py-only arguments: required in distil mode, rejected in footholds
+TRAIN_ONLY_ARGS = ("init_ckpt", "demo_corpora", "steps", "lr", "lr_schedule",
+                    "warmup", "batch", "horizon", "trunk", "val_episodes",
+                    "dev_suite")
 
-FAMILIES = base.FAMILIES
-MODE_ROOT = {"distil": "rl7dist", "bootstrap": "rl7boot"}
-MODE_PREFIX = {"distil": "rl:", "bootstrap": "ckpt:"}
-PartialOutput = base.PartialOutput
+
+def family_bands(fam: str, f13_bands: str) -> str:
+    """collect.py --bands per family. F1-F3: the --bands flag (A,B,C).
+    F4: the 5 TRAINED instruction cells (families.RL_CELLS4; never R4's
+    held-out combination), cycled by episode index. TF: the single band T."""
+    if fam in ("f1", "f2", "f3"):
+        return f13_bands
+    if fam == "f4":
+        from toy_wm.world.families import RL_CELLS4
+        return ",".join(f"o{o}_{g}" for o, g in RL_CELLS4)
+    if fam in ("tf1", "tf2"):
+        from toy_wm.world.scenes6 import BAND6
+        return BAND6
+    raise ValueError(f"unknown family {fam!r}")
+
+
+def family_extra_args(fam: str) -> list:
+    """Extra collect.py flags: F4 renders the goal marker in pixels (the
+    B*4 corpus / suite_f4_*_marker_v1 form). None for the others."""
+    return ["--marker", "1"] if fam == "f4" else []
+
+
+class PartialOutput(RuntimeError):
+    pass
+
+
+def batch_namespace(root: str, fam: str, seed: int, rnd: int,
+                    batch: int) -> str:
+    return f"{root}/{fam}/s{seed}/r{rnd}/b{batch}"
+
+
+class Log:
+    def __init__(self, path: str):
+        self.f = open(path, "w")      # truncated at start
+        self.t0 = datetime.datetime.now(datetime.UTC)
+        self.stage_t = {}
+
+    def say(self, msg: str) -> None:
+        line = f"[{datetime.datetime.now(datetime.UTC):%Y-%m-%dT%H:%M:%SZ}] {msg}"
+        print(line, flush=True)
+        self.f.write(line + "\n")
+        self.f.flush()
+
+    def stage(self, name: str) -> None:
+        self.stage_t[name] = datetime.datetime.now(datetime.UTC)
+        self.say(f"=== STAGE {name} ===")
+
+    def end(self, name: str) -> float:
+        dt = (datetime.datetime.now(datetime.UTC)
+              - self.stage_t[name]).total_seconds()
+        self.say(f"=== END {name} {dt:.1f}s ===")
+        return dt
+
+
+def run_cmd(cmd: list, logpath: str, log: Log) -> None:
+    log.say("RUN " + " ".join(cmd))
+    with open(logpath, "w") as lf:
+        rc = subprocess.run(cmd, cwd=REPO, stdout=lf,
+                            stderr=subprocess.STDOUT).returncode
+    if rc != 0:
+        raise RuntimeError(f"rc={rc} (see {logpath}): " + " ".join(cmd[:6]))
+
+
+def read_index(d: str) -> dict:
+    with open(os.path.join(d, "index.json")) as f:
+        return json.load(f)
 
 
 # ---- pure logic -----------------------------------------------------------
@@ -94,13 +178,13 @@ def next_batch_size(kept: int, episodes: int, quota, cap: int,
 def family_status(kept: int, quota, episodes: int, cap: int,
                   mode: str = None) -> dict:
     """Quota/shortfall verdict for one family. quota None = keep-all (met
-    iff anything kept). Zero clean successes in bootstrap mode is
+    iff anything kept). Zero clean successes in footholds mode is
     NO_FOOTHOLD (reported, not a shortfall failure). clean_rate = kept /
     episodes (the p0 estimate; computed before quota truncation)."""
     rate = kept / episodes if episodes else 0.0
     if quota is not None:
         kept = min(kept, quota)
-    if kept == 0 and mode == "bootstrap":
+    if kept == 0 and mode == "footholds":
         status, short = "NO_FOOTHOLD", 0
     elif quota is None:
         status, short = ("met" if kept > 0 else "SHORTFALL"), \
@@ -128,26 +212,42 @@ def select_kept(batches: list, quota) -> list:
 
 def check_namespace(ns: str, mode: str) -> None:
     root = MODE_ROOT[mode]
-    base.check_namespace(ns, root)
-    others = [r + "/" for r in base.NS_ROOTS if r != root]
+    if ns.startswith("suite/") or ns.startswith("demos/") \
+            or not ns.startswith(root + "/"):
+        raise ValueError(f"namespace {ns!r} not disjoint from suite/demos")
+    others = [r + "/" for r in NS_ROOTS if r != root]
     if ns.startswith(tuple(others)):
         raise ValueError(f"namespace {ns!r} not disjoint from other rolls")
 
 
+def validate_train_args(a) -> None:
+    """Training-only arguments: all present in distil, none in footholds
+    (argparse default None; no silent defaults)."""
+    given = {k: getattr(a, k) for k in TRAIN_ONLY_ARGS}
+    flag = lambda k: "--" + k.replace("_", "-")  # noqa: E731
+    if a.mode == "distil":
+        miss = [flag(k) for k, v in given.items() if v is None]
+        if miss:
+            raise ValueError(f"--mode distil requires {', '.join(miss)}")
+    else:
+        extra = [flag(k) for k, v in given.items() if v is not None]
+        if extra:
+            raise ValueError(f"--mode footholds does not train; remove "
+                             f"{', '.join(extra)}")
+
+
 def validate_mode(a) -> str:
     """Returns the policy checkpoint path; raises on a mode mismatch."""
+    validate_train_args(a)
     pre = MODE_PREFIX[a.mode]
     if not a.policy.startswith(pre):
         raise ValueError(f"--mode {a.mode} needs --policy {pre}<path>, "
                          f"got {a.policy!r}")
     path = a.policy[len(pre):]
-    same = os.path.realpath(path) == os.path.realpath(a.init_ckpt)
-    if a.mode == "distil" and same:
+    if a.mode == "distil" and \
+            os.path.realpath(path) == os.path.realpath(a.init_ckpt):
         raise ValueError("distil: --init-ckpt (base+) must differ from the "
                          "collecting RL policy")
-    if a.mode == "bootstrap" and not same:
-        raise ValueError("bootstrap: --init-ckpt must equal the policy "
-                         "checkpoint (BC from the base on its own successes)")
     if a.quota_mode == "exact" and a.successes_per_family <= 0:
         raise ValueError("--quota-mode exact needs --successes-per-family>0")
     if a.quota_mode == "all" and a.successes_per_family != 0:
@@ -176,10 +276,10 @@ def collect_cmd(a, fam: str, n_eps: int, ns: str, bdir: str) -> list:
     return [a.python, "-m", "toy_wm.data.collect", "--mode", "demos",
             "--task", FAMILIES[fam][0], "--episodes", str(n_eps),
             "--seed-namespace", ns, "--bands",
-            base.family_bands(fam, a.bands),
+            family_bands(fam, a.bands),
             "--policy", a.policy, "--action-noise", "0.0",
             "--sampler", "ddim10", "--device", a.device,
-            "--out", bdir] + base.family_extra_args(fam)
+            "--out", bdir] + family_extra_args(fam)
 
 
 # ---- IO (monkeypatched in tests) -----------------------------------------
@@ -225,12 +325,12 @@ def collect_family(a, fam: str, quota, log) -> dict:
                             a.init_batch_episodes, a.overshoot_guard)
         if n == 0:
             break
-        ns = base.batch_namespace(MODE_ROOT[a.mode], fam, a.seed, 1, j)
+        ns = batch_namespace(MODE_ROOT[a.mode], fam, a.seed, 1, j)
         check_namespace(ns, a.mode)
         bdir = os.path.join(cdir, f"b{j}")
         if os.path.exists(os.path.join(bdir, "index.json")):
             log.say(f"SKIP collect {fam} b{j} (complete)")
-            idx = base.read_index(bdir)
+            idx = read_index(bdir)
             if idx["seed_namespace"] != ns:
                 raise PartialOutput(f"{bdir}: namespace mismatch "
                                     f"{idx['seed_namespace']} != {ns}")
@@ -243,9 +343,9 @@ def collect_family(a, fam: str, quota, log) -> dict:
                 raise PartialOutput(f"partial collect dir (no index.json): "
                                     f"{bdir} -- remove it deliberately")
             os.makedirs(cdir, exist_ok=True)
-            base.run_cmd(collect_cmd(a, fam, n, ns, bdir),
+            run_cmd(collect_cmd(a, fam, n, ns, bdir),
                          os.path.join(cdir, f"collect_b{j}.log"), log)
-            idx = base.read_index(bdir)
+            idx = read_index(bdir)
         bad = set(audit_batch(bdir))
         with open(os.path.join(bdir, "audit.json"), "w") as f:
             json.dump({"exploit_episode_ids": sorted(bad)}, f)
@@ -298,13 +398,53 @@ def collect_family(a, fam: str, quota, log) -> dict:
     return st
 
 
-def run(a, log) -> dict:
+def _collect_all(a, log, fams: list, quota) -> dict:
+    out = {}
+    log.stage("collect")
+    for fam in fams:
+        out[fam] = collect_family(a, fam, quota, log)
+    log.end("collect")
+    return out
+
+
+def run_footholds(a, log) -> dict:
+    """Collection + audit + keep only; writes <out>/footholds.json."""
     fams = parse_families(a.families)
+    policy_path = validate_mode(a)
+    if not os.path.exists(policy_path):
+        raise FileNotFoundError(policy_path)
+    quota = a.successes_per_family if a.quota_mode == "exact" else None
+    log.say(f"args: {vars(a)}")
+    families = _collect_all(a, log, fams, quota)
+    out = {f: {k: v[k] for k in ("episodes", "kept", "clean_rate",
+                                 "successes_raw", "audit_rejected",
+                                 "status", "kept_dirs")}
+           for f, v in families.items()}
+    fp = os.path.join(a.out, "footholds.json")
+    with open(fp, "w") as f:
+        json.dump(out, f, indent=1)
+    short = {f: v["shortfall"] for f, v in families.items()
+             if v["status"] == "SHORTFALL"}
+    if short:
+        log.say(f"!!! SHORTFALLS: {short}")
+        if a.on_shortfall == "stop":
+            raise RuntimeError(f"shortfalls {short} and --on-shortfall stop "
+                               f"(footholds: {fp})")
+    log.say("FOOTHOLDS SUMMARY " + json.dumps(
+        {f: {"kept": v["kept"], "clean_rate": v["clean_rate"],
+             "status": v["status"]} for f, v in out.items()}))
+    return out
+
+
+def run(a, log) -> dict:
+    if a.mode == "footholds":
+        return run_footholds(a, log)
+    fams = parse_families(a.families)
+    policy_path = validate_mode(a)
     for c in a.demo_corpora.split(","):
         fam, d = c.split(":", 1)
         if not os.path.exists(os.path.join(d, "index.json")):
             raise FileNotFoundError(f"demo corpus {d} has no index.json")
-    policy_path = validate_mode(a)
     for pth in (a.init_ckpt, policy_path):
         if not os.path.exists(pth):
             raise FileNotFoundError(pth)
@@ -314,10 +454,7 @@ def run(a, log) -> dict:
                "quota_mode": a.quota_mode,
                "init_ckpt": a.init_ckpt, "seed": a.seed,
                "sampler": "ddim10", "ns_root": MODE_ROOT[a.mode]}
-    log.stage("collect")
-    for fam in fams:
-        summary["families"][fam] = collect_family(a, fam, quota, log)
-    log.end("collect")
+    summary["families"] = _collect_all(a, log, fams, quota)
     short = {f: v["shortfall"] for f, v in summary["families"].items()
              if v["status"] == "SHORTFALL"}
     summary["shortfalls"] = short
@@ -332,15 +469,6 @@ def run(a, log) -> dict:
     tdir = os.path.join(a.out, "train")
     final = os.path.join(tdir, f"ckpt_{a.steps:06d}.pt")
     sp = os.path.join(a.out, "distil_summary.json")
-    if not specs and a.mode == "bootstrap":
-        summary["status"] = "no-op: no successes"
-        summary["train_cmd"] = None
-        summary["final_ckpt"] = a.init_ckpt
-        with open(sp, "w") as f:
-            json.dump(summary, f, indent=1)
-        log.say("no-op: no successes in any family; training skipped, "
-                f"final_ckpt = {a.init_ckpt}")
-        return summary
     summary["status"] = "trained"
     summary["train_cmd"] = train_cmd(a, specs, tdir)
     summary["final_ckpt"] = final
@@ -358,8 +486,7 @@ def run(a, log) -> dict:
         if os.path.exists(tdir):
             raise PartialOutput(f"partial train dir (no {final}): {tdir} "
                                 "-- remove it deliberately")
-        base.run_cmd(summary["train_cmd"],
-                     os.path.join(a.out, "train.log"), log)
+        run_cmd(summary["train_cmd"], os.path.join(a.out, "train.log"), log)
         if not os.path.exists(final):
             raise RuntimeError(f"train finished without {final}")
     log.end("train")
@@ -381,13 +508,12 @@ def run(a, log) -> dict:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="R7 Phase-3a distil driver")
-    p.add_argument("--mode", required=True, choices=["distil", "bootstrap"])
+    p.add_argument("--mode", required=True, choices=["distil", "footholds"])
     p.add_argument("--policy", required=True,
                    help="collect.py --policy spec: rl:PATH (distil) or "
-                        "ckpt:PATH (bootstrap)")
-    p.add_argument("--init-ckpt", required=True,
-                   help="distil: base+ ckpt (!= policy); bootstrap: the "
-                        "base (== policy ckpt)")
+                        "ckpt:PATH (footholds)")
+    p.add_argument("--init-ckpt", default=None,
+                   help="distil only: base+ ckpt (!= policy)")
     p.add_argument("--quota-mode", required=True, choices=["exact", "all"],
                    help="exact: stop at --successes-per-family; all: keep "
                         "every clean success up to the cap")
@@ -402,20 +528,23 @@ def build_parser() -> argparse.ArgumentParser:
                    help="top-up batch multiplier (>=1)")
     p.add_argument("--on-shortfall", required=True, choices=["train", "stop"])
     p.add_argument("--bands", required=True, help="F1-F3 bands, e.g. A,B,C")
-    p.add_argument("--demo-corpora", required=True,
-                   help="train.py --demos spec (famId:dir,..., incl. instr:)")
-    p.add_argument("--steps", type=int, required=True)
-    p.add_argument("--lr", type=float, required=True)
-    p.add_argument("--lr-schedule", required=True,
+    p.add_argument("--demo-corpora", default=None,
+                   help="distil only: train.py --demos spec "
+                        "(famId:dir,..., incl. instr:)")
+    # training-only arguments (TRAIN_ONLY_ARGS): default None, validated
+    # by validate_train_args (required in distil, rejected in footholds)
+    p.add_argument("--steps", type=int, default=None)
+    p.add_argument("--lr", type=float, default=None)
+    p.add_argument("--lr-schedule", default=None,
                    choices=["cosine", "constant"])
-    p.add_argument("--warmup", type=int, required=True)
-    p.add_argument("--batch", type=int, required=True)
-    p.add_argument("--horizon", type=int, required=True)
-    p.add_argument("--trunk", required=True, choices=["ssm", "ssm_aux"],
+    p.add_argument("--warmup", type=int, default=None)
+    p.add_argument("--batch", type=int, default=None)
+    p.add_argument("--horizon", type=int, default=None)
+    p.add_argument("--trunk", default=None, choices=["ssm", "ssm_aux"],
                    help="must match the init ckpt (train.py refuses else)")
     p.add_argument("--seed", type=int, required=True)
-    p.add_argument("--val-episodes", type=int, required=True)
-    p.add_argument("--dev-suite", required=True)
+    p.add_argument("--val-episodes", type=int, default=None)
+    p.add_argument("--dev-suite", default=None)
     p.add_argument("--device", required=True)
     p.add_argument("--python", required=True)
     p.add_argument("--out", required=True)
@@ -425,15 +554,16 @@ def build_parser() -> argparse.ArgumentParser:
 def main():
     a = build_parser().parse_args()
     os.makedirs(a.out, exist_ok=True)
-    log = base.Log(os.path.join(a.out, "distil.log"))
+    tag = "FOOTHOLDS" if a.mode == "footholds" else "DISTIL"
+    log = Log(os.path.join(a.out, f"{tag.lower()}.log"))
     try:
         run(a, log)
     except BaseException as e:   # noqa: BLE001 -- sentinel on ANY failure
-        log.say(f"R7_DISTIL_FAILED: {type(e).__name__}: {e}")
+        log.say(f"R7_{tag}_FAILED: {type(e).__name__}: {e}")
         sys.exit(1)
     total = (datetime.datetime.now(datetime.UTC) - log.t0).total_seconds()
     log.say(f"total wall {total:.1f}s")
-    log.say("R7_DISTIL_DONE")
+    log.say(f"R7_{tag}_DONE")
 
 
 if __name__ == "__main__":

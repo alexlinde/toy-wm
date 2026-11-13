@@ -2,17 +2,12 @@
 toy_wm/rl/). Arms by flags:
   A1 SELECT   --beta 0        (critic only; argmax over the N base draws)
   A2 EDIT     --beta 0.1      (critic + edit actor; base frozen)
-  A2-carry    --beta 0.3 --carry-from <phase-1 ckpt_final.pt>
-              --anchor-lambda 1 --memory-episodes 100 --mix tf1:1
-              --demos none    (ACCRUE: critic on current-stage data only)
 
 Outputs under --out: log.jsonl (truncated at start; stage markers; LAST
 line is the sentinel R6_RL_DONE | R6_RL_FAILED: <reason>), episodes.jsonl
 (every completed training episode incl. executed actions -> replayable for
 the 20+20 video protocol), ckpt_<env_steps>.pt every --save-every env steps
-+ ckpt_final.pt, each with a sibling .memory.npz (last N episodes per
-family = the carry-mode anchor memory), summary.json (counts + per-
-component timing).
++ ckpt_final.pt, summary.json (counts + per-component timing).
 
 Design-pinned hyperparameters carry their design values as argparse
 defaults; run-identity args are required.
@@ -52,8 +47,6 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--demo-episodes", type=int, required=True,
                    help="episodes per corpus, first N in collection order; "
                         "-1 = all")
-    p.add_argument("--carry-from", required=True,
-                   help="previous R6 checkpoint to carry (ACCRUE) or 'none'")
     p.add_argument("--n-draws", type=int, default=32)
     p.add_argument("--gamma", type=float, default=0.99)
     p.add_argument("--tau", type=float, default=5e-3)
@@ -69,15 +62,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--hidden", type=int, default=256)
     p.add_argument("--layers", type=int, default=3)
     p.add_argument("--save-every", type=int, default=50000)
-    p.add_argument("--memory-episodes", type=int, default=100,
-                   help="N: last-N episodes per family saved with each "
-                        "checkpoint and read back in carry mode")
-    p.add_argument("--anchor-lambda", type=float, default=1.0)
     p.add_argument("--log-every", type=int, default=50,
                    help="progress log line every this many lockstep ticks")
-    p.add_argument("--fine-timers", type=int, choices=[0, 1], default=0,
-                   help="1 = per-critic-step timing breakdown (forces 2 GPU "
-                        "syncs per step; profiling only)")
     p.add_argument("--threads", type=int, default=0,
                    help="torch intra-op threads in the learner process "
                         "(0 = leave torch's choice)")
@@ -103,9 +89,6 @@ def config_from_args(a):
         raise FileNotFoundError(a.base)
     if not 0.0 <= a.recovery_frac <= 1.0:
         raise ValueError(f"--recovery-frac must be in [0, 1]: {a.recovery_frac}")
-    carry = "" if a.carry_from == "none" else a.carry_from
-    if carry and not os.path.isfile(carry):
-        raise FileNotFoundError(carry)
     return RunConfig(
         base=a.base, out=a.out, run_tag=a.run_tag, device=a.device,
         env_steps=a.env_steps, n_envs=a.n_envs, workers=a.workers,
@@ -115,9 +98,7 @@ def config_from_args(a):
         start_episodes=a.start_episodes, alpha0=a.alpha0,
         target_entropy=a.target_entropy, n_heads=a.n_heads, hidden=a.hidden,
         layers=a.layers, save_every=a.save_every,
-        memory_episodes=a.memory_episodes, carry_from=carry,
-        anchor_lambda=a.anchor_lambda, log_every=a.log_every,
-        fine_timers=bool(a.fine_timers),
+        log_every=a.log_every,
         deploy_edit_scale=a.deploy_edit_scale,
         timeout_terminal=bool(a.timeout_terminal),
         recovery_frac=a.recovery_frac)

@@ -204,7 +204,7 @@ class EditActor(nn.Module):
         return beta * a, logp
 
     def mean_edit(self, enc, pfeat, w_flat, beta: float) -> torch.Tensor:
-        """Deterministic edit (eval + ACCRUE anchor): beta * tanh(mu)."""
+        """Deterministic edit (eval): beta * tanh(mu)."""
         mu, _ = self.dist(enc, pfeat, w_flat)
         return beta * torch.tanh(mu)
 

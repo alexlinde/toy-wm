@@ -36,7 +36,7 @@ def norm_proprio(p: torch.Tensor) -> torch.Tensor:
 
 def aux_targets(sc: dict) -> np.ndarray:
     """ssm_aux reconstruction targets (8-d: 2 slots x (present, x0, goal,
-    is_block)) from an episode's scene dict. Forms: F2/F4.5 (`goals`),
+    is_block)) from an episode's scene dict. Forms: F2 (`goals`),
     F4 Task4Spec (`obj_slot`), F1 (`goal_x`+`target_idx`), F3 (`ped_x`+
     `target_idx`), teacher-free (`kind` tf1/tf2; no goal x exists -> 0).
     Anything else raises."""

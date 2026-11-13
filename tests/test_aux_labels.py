@@ -95,8 +95,7 @@ def _old_aux(sc):
     return aux
 
 
-INVARIANT = ["r45_corpus_t1", "r45_corpus_t1rec", "r45_corpus_t2",
-             "r45_corpus_t2rec", "r4_corpus_marker_xl", "r3_corpus_push2",
+INVARIANT = ["r4_corpus_marker_xl", "r3_corpus_push2",
              "r2_corpus_primary"]
 
 

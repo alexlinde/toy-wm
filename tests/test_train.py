@@ -2,7 +2,9 @@
 group is absent so the R0 gate stays valid without torch."""
 
 import glob
+import json
 import os
+import sys
 
 import numpy as np
 import pytest
@@ -11,7 +13,8 @@ torch = pytest.importorskip("torch")
 
 from toy_wm.data.collect import run_collection  # noqa: E402
 from toy_wm.data.rollout import rollout  # noqa: E402
-from toy_wm.train.dataset import load_corpus, norm_pixels, norm_proprio  # noqa: E402
+from toy_wm.train.dataset import (load_corpus, load_corpus_ext,  # noqa: E402
+                                  norm_pixels, norm_proprio)
 from toy_wm.train.model import EXEC_HORIZON, PolicyModel, config_for  # noqa: E402
 from toy_wm.train.policy import CheckpointPolicy  # noqa: E402
 from toy_wm.world.constants import CONSTANTS  # noqa: E402
@@ -84,3 +87,105 @@ def test_checkpoint_roundtrip_and_rollout(tmp_path):
     assert res.T > 0 and res.actions.shape[1] == 3
     # replan cadence: T steps should need ceil(T/8) replans
     assert policy.replan_count == (res.T + EXEC_HORIZON - 1) // EXEC_HORIZON
+
+
+def test_config_dict_roundtrip_strict():
+    from toy_wm.train.model import config_from_dict, config_to_dict
+    for trunk in ("ssm", "ssm_aux"):
+        cfg = config_for("dp", 16, trunk)
+        assert config_from_dict(config_to_dict(cfg)) == cfg
+    d = config_to_dict(config_for("dp", 16, "ssm"))
+    with pytest.raises(TypeError):
+        config_from_dict({**d, "stage_token": False})     # unknown field
+    with pytest.raises(TypeError):
+        config_from_dict({k: v for k, v in d.items() if k != "trunk"})
+    with pytest.raises(ValueError):
+        config_from_dict({**d, "arm": "act"})
+    with pytest.raises(ValueError):
+        config_from_dict({**d, "trunk": "ssm_feat"})
+
+
+def test_train_only_corpus_enters_train_never_val(corpus):
+    """load_corpus_ext (the distil path): train-only successes go entirely
+    to train; val is exactly the demo-corpus rule."""
+    t0, v0, r0 = load_corpus_ext([(0, corpus)], [], 16, 2, "cpu")
+    t1, v1, r1 = load_corpus_ext([(0, corpus)], [("instr", corpus)], 16, 2,
+                                 "cpu")
+    assert r1["val_episodes"] == r0["val_episodes"] == 2
+    assert v1.n_samples == v0.n_samples
+    n_ok = r1["train_only"][corpus]["kept"]
+    assert r1["train_only"][corpus]["family"] == "instr"
+    assert r1["train_episodes"] == r0["train_episodes"] + n_ok
+    assert t1.n_samples > t0.n_samples
+    assert "train_only" not in r0
+
+
+def _train(corpus, dev, out, extra, steps=1, horizon=16, lr="1e-4"):
+    from toy_wm.train import train
+    argv = ["train.py", "--arm", "dp", "--demos", f"0:{corpus}",
+            "--steps", str(steps), "--batch", "4", "--seed", "0", "--lr", lr,
+            "--device", "cpu", "--out", out, "--dev-suite", dev,
+            "--val-episodes", "2", "--warmup", "1",
+            "--horizon", str(horizon)] + extra
+    old = sys.argv
+    sys.argv = argv
+    try:
+        train.main()
+    finally:
+        sys.argv = old
+    return os.path.join(out, f"ckpt_{steps:06d}.pt")
+
+
+def _psum(ck):
+    return sum(float(v.double().sum()) for v in ck["model_state"].values()
+               if v.dtype.is_floating_point)
+
+
+GOLDEN_STEP = {"loss": 1.4922806024551392, "psum": 1640.6202104642393}
+
+
+@pytest.fixture(scope="module")
+def golden_corpus(tmp_path_factory):
+    # the golden step values are pinned to this exact corpus namespace
+    out = str(tmp_path_factory.mktemp("golden_corpus"))
+    run_collection("demos", "", 6, "test_selfsft_corpus", ["A", "B", "C"],
+                   "teacher:push_v1", 0.0, out, "", "push", 0,
+                   "ddpm100", "")
+    return out
+
+
+def test_default_step_unchanged_and_init_roundtrip(golden_corpus, tmp_path,
+                                                   monkeypatch):
+    corpus = golden_corpus
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    with open(os.path.join(root, "suites", "suite_dev_v1.json")) as f:
+        suite = json.load(f)
+    suite["scenes"] = suite["scenes"][:1]
+    dev = str(tmp_path / "dev1.json")
+    with open(dev, "w") as f:
+        json.dump(suite, f)
+    # explicit --lr-schedule cosine == the (golden) default path
+    a = torch.load(_train(corpus, dev, str(tmp_path / "a"),
+                          ["--lr-schedule", "cosine"]),
+                   map_location="cpu", weights_only=False)
+    rows = [json.loads(ln) for ln in open(tmp_path / "a" / "log.jsonl")]
+    loss = [r for r in rows if "train_loss" in r][-1]["train_loss"]
+    assert loss == pytest.approx(GOLDEN_STEP["loss"], rel=1e-3)
+    assert _psum(a) == pytest.approx(GOLDEN_STEP["psum"], rel=1e-5)
+    assert a["dev_result"]["n"] == 1        # the dev-eval path ran (once)
+    # --init-ckpt at lr 0: weights round-trip bit-exactly (dev rollout
+    # stubbed; it reads EMA weights only and cannot affect model_state)
+    from toy_wm.train import train as train_mod
+    monkeypatch.setattr(train_mod, "eval_model_bundle",
+                        lambda *args: {"suite": "stub", "successes": 0,
+                                       "n": 0})
+    p = str(tmp_path / "a" / "ckpt_000001.pt")
+    c = torch.load(_train(corpus, dev, str(tmp_path / "c"),
+                          ["--init-ckpt", p, "--lr-schedule", "constant"],
+                          lr="0.0"), map_location="cpu", weights_only=False)
+    for k in a["model_state"]:
+        assert torch.equal(a["model_state"][k], c["model_state"][k])
+    # arch mismatch refuses loudly
+    with pytest.raises(SystemExit, match="mismatch"):
+        _train(corpus, dev, str(tmp_path / "d"), ["--init-ckpt", p],
+               horizon=8)

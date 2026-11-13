@@ -55,8 +55,10 @@ class RLPolicy(PixelPolicy):
                                  device)
         base = BaseProposer(model, device, meta["n_draws"])
         if edit_scale is None:
-            # read-compat rule: pre-R7b checkpoints have no deploy scale
-            edit_scale = meta.get("deploy_edit_scale", 1.0)
+            if "deploy_edit_scale" not in meta:
+                raise KeyError(f"{path}: agent_meta has no 'deploy_edit_scale'"
+                               " and no explicit edit scale was passed")
+            edit_scale = meta["deploy_edit_scale"]
         return cls(agent, base, device, seed_path, eval_tag(noise_salt),
                    float(edit_scale))
 

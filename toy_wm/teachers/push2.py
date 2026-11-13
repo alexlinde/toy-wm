@@ -4,12 +4,10 @@ Composes push_v1 per stage. The current stage = first UNFINISHED target
 in the corpus order; "unfinished" (|x - goal| > reopen_frac*tol) is observable.
 v2 (R7b): stop_frac 0.33 / reopen_frac 0.6 (v1: 0.8 / 1.0).
 
-Order modes:
-- "color": lower color index first — deterministic, observable,
-  memoryless (A7-clean like R1). The PRIMARY corpus.
-- "seed":  order drawn from the episode seed — a DELIBERATE, documented
-  episode-level latent (the stage-multimodality probe, R2 design §2).
-  Unobservable at t=0 by construction; this is the intended aliasing.
+Order: lower color index first — deterministic, observable, memoryless
+(A7-clean like R1). The seed-drawn order mode was removed; order_mode and
+seed_path stay in the signature only because scripts/export_web.py passes
+them.
 
 When all targets are finished the teacher retreats to a hover far from
 both objects (anti-idle) while the conjunctive success-hold runs.
@@ -24,7 +22,6 @@ import numpy as np
 from toy_wm.teachers.base import PHASE_RETREAT, Policy
 from toy_wm.teachers.push import STOP_FRAC_V1, STOP_FRAC_V2, PushTeacher
 from toy_wm.world.constants import PhysicsConstants
-from toy_wm.world.rng import rng_for
 from toy_wm.world.world import ObservableState
 
 STAGE_NONE = 255
@@ -40,13 +37,9 @@ class Push2Teacher(Policy):
         self.inner = PushTeacher(c, stop_frac)
         v1 = stop_frac == STOP_FRAC_V1 and reopen_frac == REOPEN_FRAC_V1
         self.version = "push2_v1" if v1 else "push2_v2"
-        if order_mode == "color":
-            self.order = (0, 1)
-        elif order_mode == "seed":
-            rng = rng_for("order/" + seed_path)
-            self.order = (0, 1) if rng.randbelow(2) == 0 else (1, 0)
-        else:
+        if order_mode != "color":
             raise ValueError(f"unknown order_mode {order_mode!r}")
+        self.order = (0, 1)
 
     def _goal_for(self, s: ObservableState, tidx: int):
         for g in s.goals:

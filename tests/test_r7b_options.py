@@ -62,8 +62,8 @@ def test_deploy_edit_scale_checkpoint_roundtrip(tiny):
     from toy_wm.rl.policy import RLPolicy
     d, base, _corpus = tiny
     cfg = dataclasses.replace(
-        tiny_cfg(base, str(d / "scale"), "tScale", 0.1, (), 20, 10 ** 6, "",
-                 1, MIX), deploy_edit_scale=0.5)
+        tiny_cfg(base, str(d / "scale"), "tScale", 0.1, (), 20, 10 ** 6,
+                 MIX), deploy_edit_scale=0.5)
     run_tiny(cfg)
     path = os.path.join(cfg.out, "ckpt_final.pt")
     ck = torch.load(path, map_location="cpu", weights_only=False)
@@ -71,10 +71,12 @@ def test_deploy_edit_scale_checkpoint_roundtrip(tiny):
     assert RLPolicy.from_file(path, "cpu", "test/s", "", None).edit_scale == 0.5
     assert RLPolicy.from_file(path, "cpu", "test/s", "", 0.25).edit_scale == 0.25
     assert RLPolicy.from_file(path, "cpu", "test/s", "", 1.0).edit_scale == 1.0
-    del ck["agent_meta"]["deploy_edit_scale"]            # pre-R7b checkpoint
+    del ck["agent_meta"]["deploy_edit_scale"]    # no stored deploy scale
     old = str(d / "old.pt")
     torch.save(ck, old)
-    assert RLPolicy.from_file(old, "cpu", "test/s", "", None).edit_scale == 1.0
+    with pytest.raises(KeyError, match="deploy_edit_scale"):
+        RLPolicy.from_file(old, "cpu", "test/s", "", None)
+    assert RLPolicy.from_file(old, "cpu", "test/s", "", 0.75).edit_scale == 0.75
 
 
 # ------------------------------------------------------------ option 2
@@ -95,7 +97,7 @@ def test_demo_windows_timeout_terminal():
 def test_timeout_terminal_online_and_prior(tiny):
     d, base, corpus = tiny
     off = dataclasses.replace(tiny_cfg(base, str(d / "to0"), "tTO", 0.1, (),
-                                       304, 10 ** 6, "", 1, MIX))
+                                       304, 10 ** 6, MIX))
     on = dataclasses.replace(off, out=str(d / "to1"), timeout_terminal=True)
     _s0, h0 = run_tiny(off)
     _s1, h1 = run_tiny(on)

@@ -58,7 +58,7 @@ BANDS_RL = ("A", "B", "C")
 # o0_tile_a,o0_tile_b,o0_ped,o1_tile_a,o1_ped; its 1,500 episode metas
 # hold exactly 300 per cell above (all marker=True) and ZERO of
 # (1, "tile_b") = scenes4.HELDOUT_COMBO, R4's held-out combination
-# (RESULTS: trained /180 + held-out /36). RL, bootstrap and distil never
+# (RESULTS: trained /180 + held-out /36). RL, footholds and distil never
 # train on the held-out cell; suite_rl6dev_f4_v1 (6 cells) is eval-only.
 # Changing this tuple changes the draw contract (golden in test_scenes6).
 RL_CELLS4 = ((0, "tile_a"), (0, "tile_b"), (0, "ped"),

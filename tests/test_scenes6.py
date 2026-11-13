@@ -43,10 +43,6 @@ EXISTING_SUITE_SHA = {
     "suite_r1_heldout_v1.json": "eb0daeeca1550c479163217665f2445ed57bb68ed72c5fcb80b8b29f6849f96a",
     "suite_r2_dev_v1.json": "f1b462ceb781ee518d5471b8f85514ace5b9055901e6c6530379a99d5d9766e6",
     "suite_r2_heldout_v1.json": "711097a728d7f7b3409ac44850a81174dd07af8b6fe1ece8b0d21d0ee81cd4ae",
-    "suite_t1_dev_v1.json": "0087c0fac02313ee5782996fa234c4538dca2f707e158d9d33edc0a07991b2e6",
-    "suite_t1_heldout_v1.json": "e2a5e37a4613499e3867d028ab28c0ce119b6d371d84637cc06860a7b740cbfa",
-    "suite_t2_dev_v1.json": "a5a47fece9a61b0893880079e646620c67b84c9fa5c9f7eb2401cb77474f30b5",
-    "suite_t2_heldout_v1.json": "f390d2c5d553801348ac18c9634cd18e5a953cef0eb8e390a2065661077bccde",
 }
 NEW_SUITES = {
     "suite_tf1_heldout_v1.json": 36, "suite_tf1_dev_v1.json": 24,
@@ -395,7 +391,7 @@ GOLDEN_CELLS_F4 = [(1, "tile_a"), (0, "ped"), (1, "tile_a"),
 
 
 def test_rl_cells4_are_the_trained_cells():
-    """RL/bootstrap/distil F4 cells = INSTRUCTIONS4 minus R4's held-out
+    """RL/footholds/distil F4 cells = INSTRUCTIONS4 minus R4's held-out
     combination (no F4 demo corpus has it); 200 draws cover all 5 and
     never the held-out cell."""
     from toy_wm.world.families import RL_CELLS4, rl_cell

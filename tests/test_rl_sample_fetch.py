@@ -13,11 +13,11 @@ import numpy as np
 import pytest
 import torch
 
-from rl_helpers import make_tiny_base, make_tiny_corpus, run_tiny, tiny_cfg
+from rl_helpers import (make_tiny_base, make_tiny_corpus, replay_from_arrays,
+                        run_tiny, tiny_cfg)
 from toy_wm.rl import replay as R
-from toy_wm.rl.learner import Learner, cache_anchor_targets
+from toy_wm.rl.learner import Learner
 from toy_wm.rl.nets import Agent
-from toy_wm.rl.trainer import Timers
 
 
 def synth(M: int, N: int, seed: int) -> dict:
@@ -45,27 +45,18 @@ def assert_same_batch(a: dict, b: dict) -> None:
 
 def reference_sample(self, online, demo):
     """Learner.sample as it was before the device mirror (verbatim logic)."""
-    def current(n):
-        has_on = online is not None and len(online) > 0
-        has_demo = demo is not None and len(demo) > 0
-        if has_on and has_demo:
-            h = n // 2
-            b_on = R.batch_reference(online, online.sample_idx(n - h, self.gen),
-                                     self.device)
-            b_d = R.batch_reference(demo, demo.sample_idx(h, self.gen),
-                                    self.device)
-            return R.cat_batches(b_on, b_d)
-        src = online if has_on else demo
-        return R.batch_reference(src, src.sample_idx(n, self.gen), self.device)
-    if self.memory is None:
-        return current(self.batch), self.batch
-    n_mem = self.batch // 2
-    n_cur = self.batch - n_mem
-    b_cur = current(n_cur)
-    b_mem = R.batch_reference(self.memory,
-                              self.memory.sample_idx(n_mem, self.gen),
-                              self.device)
-    return R.cat_batches(b_cur, b_mem), n_cur
+    has_on = online is not None and len(online) > 0
+    has_demo = demo is not None and len(demo) > 0
+    n = self.batch
+    if has_on and has_demo:
+        h = n // 2
+        b_on = R.batch_reference(online, online.sample_idx(n - h, self.gen),
+                                 self.device)
+        b_d = R.batch_reference(demo, demo.sample_idx(h, self.gen),
+                                self.device)
+        return R.cat_batches(b_on, b_d)
+    src = online if has_on else demo
+    return R.batch_reference(src, src.sample_idx(n, self.gen), self.device)
 
 
 def use_reference(mp) -> None:
@@ -115,9 +106,9 @@ def assert_same_state(m1: torch.nn.Module, m2: torch.nn.Module) -> None:
 def test_fetch_multichunk_growth_and_parts(monkeypatch):
     monkeypatch.setattr(R, "FRAME_CHUNK_ROWS", 8)
     monkeypatch.setattr(R, "TRANS_CHUNK_ROWS", 4)
-    on = R.Replay.from_arrays(synth(10, 3, 0), "online")     # 40 frames
-    demo = R.Replay.from_arrays(synth(5, 3, 1), "demo")
-    mem = R.Replay.from_arrays(synth(3, 3, 2), "mem")
+    on = replay_from_arrays(synth(10, 3, 0), "online")     # 40 frames
+    demo = replay_from_arrays(synth(5, 3, 1), "demo")
+    mem = replay_from_arrays(synth(3, 3, 2), "mem")
     g = np.random.default_rng(9)
     idx = g.integers(0, 10, 13)                              # repeats
     assert_same_batch(on.batch(idx, "cpu"), R.batch_reference(on, idx, "cpu"))
@@ -146,15 +137,14 @@ def test_fetch_multichunk_growth_and_parts(monkeypatch):
         on.batch(i1, "meta")
 
 
-def test_learner_carry_updates_identical(monkeypatch):
-    """Carry mode exercises every fetch: online+demo+memory critic batches,
-    the actor slice, the anchor memory batch and the cached anchor
-    targets."""
+def test_learner_updates_identical(monkeypatch):
+    """Online+demo critic batches and the actor minibatch, old vs new
+    fetch."""
     monkeypatch.setattr(R, "FRAME_CHUNK_ROWS", 16)
     monkeypatch.setattr(R, "TRANS_CHUNK_ROWS", 4)
     torch.manual_seed(7)
     agent0 = Agent(32, 128, 4, 16, 2, 0.1, 0.01)
-    arrays = (synth(9, 3, 4), synth(6, 3, 5), synth(5, 3, 6))
+    arrays = (synth(9, 3, 4), synth(6, 3, 5))
     recs, finals = [], []
     for ref in (True, False):
         with monkeypatch.context() as mp:
@@ -162,20 +152,17 @@ def test_learner_carry_updates_identical(monkeypatch):
                 use_reference(mp)
             rec = {"critic": [], "actor": [], "upd": []}
             record(mp, rec)
-            on, demo, mem = (R.Replay.from_arrays(a, n) for a, n in
-                             zip(arrays, ("online", "demo", "mem")))
+            on, demo = (replay_from_arrays(a, n) for a, n in
+                        zip(arrays, ("online", "demo")))
             ag = copy.deepcopy(agent0)
-            tg = cache_anchor_targets(ag, mem, "cpu", 2, 0.1)
             L = Learner(ag, "cpu", 3e-4, 8, 2, 0.99, 5e-3, -12.0,
-                        torch.Generator().manual_seed(3), 1.0, mem, tg,
-                        Timers("cpu", True))
+                        torch.Generator().manual_seed(3))
             for _ in range(2):
                 L.update_call(on, demo)
             recs.append(rec)
-            finals.append((ag, tg, L))
+            finals.append((ag, L))
     assert_same_records(*recs)
-    (a1, t1, l1), (a2, t2, l2) = finals
-    assert torch.equal(t1, t2)
+    (a1, l1), (a2, l2) = finals
     assert_same_state(a1, a2)
     assert torch.equal(l1.gen.get_state(), l2.gen.get_state())
     o1, o2 = l1.opt_critic.state_dict(), l2.opt_critic.state_dict()
@@ -199,7 +186,7 @@ def test_tiny_run_identical_old_vs_new_fetch(monkeypatch, tmp_path):
             record(mp, rec)
             cfg = dataclasses.replace(
                 tiny_cfg(base, str(tmp_path / name), "tF", 0.1,
-                         (("f1", corpus),), 32, 0, "", 1,
+                         (("f1", corpus),), 32, 0,
                          (("f1", 0.5), ("f3", 0.5))), update_every=2)
             s, h = run_tiny(cfg)
             out.append((s, h, rec))

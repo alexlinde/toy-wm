@@ -5,8 +5,8 @@ an amendment.
 One arm survives the 2026-11-10 cleanup: the dp head (DDPM-100 train,
 DDIM-10 deploy) on the keypoint trunk, trunk "ssm" or "ssm_aux". The R1-R4
 alternatives (act / l1 heads, task / stage tokens, R4 instruction
-channels, the ssm_feat trunk) were deleted; checkpoints that used them
-fail loudly in config_from_dict (check out REMOVED_FEATURES_COMMIT)."""
+channels, the ssm_feat trunk) were deleted; config_from_dict is strict,
+so checkpoints that used them fail loudly (commit 13b0256 has them)."""
 
 from dataclasses import asdict, dataclass
 
@@ -23,20 +23,6 @@ AUX_W = 0.1        # ssm_aux reconstruction weight (R4.5 §3, pinned)
 ARMS = ("dp",)
 TRUNKS = ("ssm", "ssm_aux")
 SAMPLERS = ("ddpm100", "ddim10")
-
-REMOVED_FEATURES_COMMIT = "13b0256"
-# Legacy config fields of deleted features, accepted ONLY at the value
-# that made them inert (pre-cleanup checkpoints, e.g. the R3 united_nt
-# base, carry them). Any other value means the checkpoint used the
-# feature -> refuse.
-_LEGACY_INERT = {"stage_token": False, "task_token": False,
-                 "channel": "none"}
-# Legacy fields that are inert whenever the features above are off
-# (dropout rates of an absent token/channel) or the arm is dp (the act/l1
-# head hyperparameters): dropped on load whatever their value.
-_LEGACY_DROPPED = ("stage_dropout", "channel_dropout", "act_d_model",
-                   "act_nhead", "act_layers", "act_ffn", "act_latent",
-                   "act_kl", "l1_hidden")
 
 
 @dataclass(frozen=True)
@@ -61,12 +47,6 @@ def config_for(arm: str, horizon: int, trunk: str) -> ModelConfig:
         arm=arm, trunk=trunk, horizon=horizon, act_dim=ACT_DIM, num_kp=32,
         cond_dim=128, dp_steps=100, dp_kernel=5, dp_time_dim=64,
     )
-
-
-def _removed(field: str, value) -> ValueError:
-    return ValueError(
-        f"checkpoint was trained with removed feature {field}={value!r}; "
-        f"check out commit {REMOVED_FEATURES_COMMIT} to use it")
 
 
 class PolicyModel(nn.Module):
@@ -115,20 +95,11 @@ def config_to_dict(cfg: ModelConfig) -> dict:
 
 
 def config_from_dict(d: dict) -> ModelConfig:
-    """Versioned load. Pre-cleanup checkpoints carry fields of deleted
-    features: accepted only at their inert values, then dropped. Older
-    checkpoints predate the trunk field (-> "ssm")."""
-    d = dict(d)
-    for field, inert in _LEGACY_INERT.items():
-        if field in d:
-            v = d.pop(field)
-            if v != inert:
-                raise _removed(field, v)
-    for field in _LEGACY_DROPPED:
-        d.pop(field, None)
-    if d.get("arm") not in ARMS:
-        raise _removed("arm", d.get("arm"))
-    d.setdefault("trunk", "ssm")
-    if d["trunk"] not in TRUNKS:
-        raise _removed("trunk", d["trunk"])
-    return ModelConfig(**d)
+    """Strict load: the dict must carry exactly the ModelConfig fields
+    (unknown or missing fields raise TypeError) with a live arm/trunk."""
+    cfg = ModelConfig(**d)
+    if cfg.arm not in ARMS:
+        raise ValueError(f"unknown arm {cfg.arm!r}")
+    if cfg.trunk not in TRUNKS:
+        raise ValueError(f"unknown trunk {cfg.trunk!r}")
+    return cfg

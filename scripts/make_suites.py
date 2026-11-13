@@ -14,7 +14,6 @@ from toy_wm.world.scenes import build_suite
 from toy_wm.world.scenes2 import build_suite2
 from toy_wm.world.scenes3 import build_suite3
 from toy_wm.world.scenes4 import build_suite4, build_suite4_rec
-from toy_wm.world.scenes45 import build_suite45
 from toy_wm.world.scenes6 import build_suite6
 
 
@@ -47,14 +46,6 @@ def main():
                                                  False, CONSTANTS)),
         ("f4_dev_small_marker_v1", lambda: build_suite4("f4_dev_small_v1",
                                                         4, True, CONSTANTS)),
-        ("t1_dev_v1", lambda: build_suite45("t1_dev_v1", "tile1", 8,
-                                            CONSTANTS)),
-        ("t1_heldout_v1", lambda: build_suite45("t1_heldout_v1", "tile1",
-                                                12, CONSTANTS)),
-        ("t2_dev_v1", lambda: build_suite45("t2_dev_v1", "tile2", 8,
-                                            CONSTANTS)),
-        ("t2_heldout_v1", lambda: build_suite45("t2_heldout_v1", "tile2",
-                                                12, CONSTANTS)),
         # R6 (design §5, §2.3): teacher-free heldout/dev censuses and the
         # learning-curve dev suites (distinct names => distinct suite/...
         # namespaces; RL training uses rl6/... namespaces)

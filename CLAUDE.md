@@ -22,8 +22,9 @@ uv run python -m toy_wm.data.collect --mode demos --episodes N \
     --action-noise 0.0 --out runs/DIR
 uv run python -m toy_wm.eval.evaluate --suite suites/suite_dev_v1.json \
     --policy teacher:push_v1 --out runs/truth.json
-uv run python -m toy_wm.video.render --episodes runs/DIR --out runs/vids \
-    --max-videos 20 --eps-per-sheet 5 --render-videos 1   # F1 episodes only
+uv run python scripts/r6_sheets.py --arm-dir runs/DIR --out runs/eyes \
+    --n-sample 20 --n-flip 0 --frames-per-ep 10 --eps-per-sheet 5 \
+    --mp4 0 --fps 10 --seed 0
 # trainer (torch: uv sync --group train; CPU local, CUDA on the box).
 # The only arm is dp; --trunk ssm|ssm_aux; --demos is famLabel:dir[,...]
 # ("instr:dir" for F4 marker corpora). R1-R4 features (act/l1 heads,

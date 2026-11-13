@@ -33,9 +33,6 @@ from toy_wm.world.scenes4 import (INSTRUCTIONS4, RecoveryInfeasible,
                                   demo_recovery4, demo_scene4,
                                   scene4_from_dict, scene4_hash,
                                   scene4_to_dict)
-from toy_wm.world.scenes45 import (BANDS45, demo_scene45,
-                                   scene45_from_dict, scene45_hash,
-                                   scene45_to_dict)
 from toy_wm.world.scenes6 import (BAND6, demo_scene6, scene6_from_dict,
                                   scene6_hash, scene6_to_dict)
 
@@ -46,8 +43,6 @@ CELLS4 = tuple(f"o{o}_{g}" for o, g in INSTRUCTIONS4)
 def scene_dict_of(scene) -> dict:
     if hasattr(scene, "tf_kind"):
         return scene6_to_dict(scene)
-    if hasattr(scene, "task"):
-        return scene45_to_dict(scene)
     if hasattr(scene, "tile_xa"):
         return scene4_to_dict(scene)
     if hasattr(scene, "ped_x"):
@@ -60,8 +55,6 @@ def scene_dict_of(scene) -> dict:
 def scene_hash_of(scene) -> str:
     if hasattr(scene, "tf_kind"):
         return scene6_hash(scene)
-    if hasattr(scene, "task"):
-        return scene45_hash(scene)
     if hasattr(scene, "tile_xa"):
         return scene4_hash(scene)
     if hasattr(scene, "ped_x"):
@@ -74,8 +67,6 @@ def scene_hash_of(scene) -> str:
 def any_scene_from_dict(d: dict):
     if d.get("v") == 6:
         return scene6_from_dict(d)
-    if d.get("v") == 45:
-        return scene45_from_dict(d)
     if d.get("v") == 4:
         return scene4_from_dict(d)
     if d.get("v") == 3:
@@ -87,8 +78,6 @@ def any_scene_from_dict(d: dict):
 def task_family_of(scene) -> str:
     if hasattr(scene, "tf_kind"):
         return scene.tf_kind
-    if hasattr(scene, "task"):
-        return scene.task
     if hasattr(scene, "tile_xa"):
         return "commanded_v1"
     if hasattr(scene, "ped_x"):
@@ -146,16 +135,10 @@ def make_policy(name: str, seed_path: str, device: str):
     if name == "teacher:push2_color_v2":
         return Push2Teacher(CONSTANTS, "color", seed_path,
                             STOP_FRAC_V2, REOPEN_FRAC_V2)
-    if name == "teacher:push2_seed":
-        return Push2Teacher(CONSTANTS, "seed", seed_path,
-                            STOP_FRAC_V1, REOPEN_FRAC_V1)
     if name == "teacher:pick_place":
         from toy_wm.teachers.pick_place import PickPlaceTeacher
         return PickPlaceTeacher(CONSTANTS,
                                 CONSTANTS.ground_z + CONSTANTS.ped_height)
-    if name == "teacher:tile":
-        from toy_wm.teachers.tile import TileTeacher
-        return TileTeacher(CONSTANTS)
     if name == "teacher:auto4":
         return _auto4_policy(STOP_FRAC_V1)
     if name == "teacher:auto4_v2":
@@ -277,19 +260,11 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                 scenes.append(bind_instruction(base, slot, goal,
                                                bool(marker)))
         elif task in ("tf1", "tf2"):
-            # R6 teacher-free families (R7 bootstrap/distil rollouts): the
+            # R6 teacher-free families (R7 footholds/distil rollouts): the
             # single band "T"; same generator as the RL registry
             for i in range(episodes):
                 scenes.append(demo_scene6(task, namespace, i, CONSTANTS,
                                           suite_hashes))
-        elif task.startswith("tile"):
-            # tile1 | tile2 | tile1rec | tile2rec (R4.5 §2, §2b)
-            base = task[:5]
-            rec = task.endswith("rec")
-            for i in range(episodes):
-                band = bands[i % len(bands)]
-                scenes.append(demo_scene45(namespace, i, band, base,
-                                           CONSTANTS, suite_hashes, rec))
         else:
             from toy_wm.world.scenes2 import recovery_scene2
             gen = {"push": demo_scene, "push2": demo_scene2,
@@ -345,8 +320,7 @@ def main():
                    help="required for ckpt: policies (e.g. cpu, cuda:0)")
     p.add_argument("--task", default="push",
                    choices=["push", "push2", "pick", "commanded",
-                            "commanded_rec", "recovery2", "tile1", "tile2", "tile1rec",
-                            "tile2rec", "tf1", "tf2"],
+                            "commanded_rec", "recovery2", "tf1", "tf2"],
                    help="demos-mode scene generator (suite mode auto-detects)")
     p.add_argument("--marker", type=int, default=0, choices=[0, 1],
                    help="task=commanded demos: render the goal marker "
@@ -371,8 +345,6 @@ def main():
         valid = {"push": BANDS, "push2": BANDS2, "pick": BANDS3,
                  "commanded": CELLS4, "commanded_rec": CELLS4,
                  "recovery2": BANDS2,
-                 "tile1": BANDS45, "tile2": BANDS45,
-                 "tile1rec": BANDS45, "tile2rec": BANDS45,
                  "tf1": (BAND6,), "tf2": (BAND6,)}[a.task]
         for b in bands:
             if b not in valid:

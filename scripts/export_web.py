@@ -541,7 +541,7 @@ def main():
     p.add_argument("--r6-tf2-base-ckpt", required=True,
                    help="frozen base of the TF2 panel's RL seed")
     p.add_argument("--r6-tf2-rl-ckpt", required=True,
-                   help="R6 TF2 carry checkpoint trained on --r6-tf2-base-ckpt")
+                   help="R6 TF2 RL checkpoint trained on --r6-tf2-base-ckpt")
     p.add_argument("--tf2-episodes", required=True,
                    help="recorded heldout_tf2 episode dir (index.json + "
                         "npz) of --r6-tf2-rl-ckpt: tracker/raster goldens")

@@ -1,5 +1,5 @@
 """R6 RL machinery: tiny end-to-end runs on CPU (determinism, frozen-base
-draw cache validity, carry mode, deploy policy)."""
+draw cache validity, deploy policy)."""
 
 import json
 import os
@@ -11,7 +11,6 @@ import torch
 from rl_helpers import make_tiny_base, make_tiny_corpus, run_tiny, tiny_cfg
 from toy_wm.rl.act import act_batch
 from toy_wm.rl.base import draw_prefix
-from toy_wm.rl.trainer import memory_path_of
 from toy_wm.world import families
 from toy_wm.world.constants import CONSTANTS as C
 from toy_wm.world.world import World
@@ -30,18 +29,15 @@ def fx(tmp_path_factory):
         if name not in runs:
             if name in ("A", "A2"):
                 cfg = tiny_cfg(base, str(d / name), "tA", 0.1,
-                               (("f1", corpus),), 112, 0, "", 1, MIX)
+                               (("f1", corpus),), 112, 0, MIX)
             elif name == "N":          # no learning: acting is frozen
                 cfg = tiny_cfg(base, str(d / name), "tN", 0.1, (), 304,
-                               10 ** 6, "", 1, MIX)
+                               10 ** 6, MIX)
             elif name == "S":          # arm A1 SELECT (beta = 0)
                 cfg = tiny_cfg(base, str(d / name), "tS", 0.0,
-                               (("f1", corpus),), 64, 0, "", 1, MIX)
-            else:                      # carry from N
-                cfg = tiny_cfg(base, str(d / name), "tC", 0.2, (), 96, 0,
-                               str(d / "N" / "ckpt_final.pt"), 1,
-                               (("f1", 1.0),))
-                get("N")
+                               (("f1", corpus),), 64, 0, MIX)
+            else:
+                raise KeyError(name)
             runs[name] = (cfg,) + run_tiny(cfg)
         return runs[name]
 
@@ -140,24 +136,13 @@ def test_select_arm_beta0_runs(fx):
     assert s["actor_steps"] == 0
 
 
-def test_checkpoint_memory_and_carry(fx):
+def test_checkpoint_contents_no_memory_file(fx):
     cfgN, sN, _hN = fx("N")
     ck = torch.load(os.path.join(cfgN.out, "ckpt_final.pt"),
                     map_location="cpu", weights_only=False)
     assert ck["kind"] == "r6_rl" and ck["env_steps"] == sN["env_steps"]
     assert ck["git_sha"] and ck["actor"] is not None
-    assert os.path.isfile(memory_path_of(os.path.join(cfgN.out,
-                                                      "ckpt_final.pt")))
-    cfgC, sC, hC = fx("C")
-    log = [json.loads(ln) for ln in open(os.path.join(cfgC.out, "log.jsonl"))]
-    comp = [r for r in log if r["kind"] == "composition"][0]
-    assert comp["anchor"]["prev_beta"] == 0.1
-    assert sum(v["episodes"] for v in comp["anchor"]["memory"].values()) >= 1
-    mem = hC["learner"].memory
-    assert mem is not None and len(mem) > 0 and sC["actor_steps"] > 0
-    assert hC["learner"].anchor_targets.shape == (len(mem), 3, 24)
-    assert "memory" in comp["critic_data"]
-    assert all(f == "f1" for f in sC["per_family"])
+    assert not [f for f in os.listdir(cfgN.out) if f.endswith(".memory.npz")]
 
 
 def test_rl_policy_deploys_deterministically(fx):
@@ -206,7 +191,7 @@ def test_six_family_pool_smoke_on_ssm_aux_base(tmp_path):
     base = make_tiny_base(str(tmp_path / "base.pt"), "ssm_aux")
     cfg = dataclasses.replace(
         tiny_cfg(base, str(tmp_path / "run"), "mix6", 0.1, (), 60, 10 ** 6,
-                 "", 1, mix), n_envs=6)
+                 mix), n_envs=6)
     s, h = run_tiny(cfg)
     assert s["env_steps"] >= 60                 # 2 lockstep ticks
     comp = h["online"].composition()

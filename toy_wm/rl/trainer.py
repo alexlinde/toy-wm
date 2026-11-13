@@ -32,11 +32,9 @@ import torch
 from toy_wm.rl.act import act_batch
 from toy_wm.rl.base import BaseProposer, draw_prefix, load_base_model
 from toy_wm.rl.env import VecEnv
-from toy_wm.rl.learner import Learner, cache_anchor_targets
+from toy_wm.rl.learner import Learner
 from toy_wm.rl.nets import MASK63, Agent, exec_window, gen_from_path
-from toy_wm.rl.replay import (Replay, load_memory, load_prior, memory_arrays,
-                              memory_composition, memory_last_n_per_family,
-                              save_memory)
+from toy_wm.rl.replay import Replay, load_prior
 from toy_wm.util import git_sha
 from toy_wm.world import families
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION
@@ -76,11 +74,7 @@ class RunConfig:
     hidden: int
     layers: int
     save_every: int
-    memory_episodes: int
-    carry_from: str       # "" = no carry
-    anchor_lambda: float
     log_every: int
-    fine_timers: bool     # per-critic-step timing (2 GPU syncs per step)
     deploy_edit_scale: float  # stored in agent_meta; deploy-time only
     timeout_terminal: bool    # t_max cutoff stored terminal r=0, not truncated
     recovery_frac: float      # share of f2/f4 episodes from near-miss starts
@@ -146,13 +140,10 @@ def pick_family(mix: tuple, tag: str, episode_no: int) -> str:
 
 
 class Timers:
-    """add(): synced, always recorded (coarse phases). fine(): per-critic-
-    step breakdown, recorded (and synced) only when fine=True — the syncs
-    cost ~2 forced GPU waits per critic step, so they are opt-in."""
+    """add(): synced, always recorded (coarse phases)."""
 
-    def __init__(self, device: str, fine: bool):
+    def __init__(self, device: str):
         self.cuda = device.startswith("cuda")
-        self.fine_on = fine
         self.acc = collections.defaultdict(float)
         self.cnt = collections.defaultdict(int)
 
@@ -166,11 +157,6 @@ class Timers:
         self.acc[name] += t1 - t0
         self.cnt[name] += 1
         return t1
-
-    def fine(self, name: str, t0: float) -> float:
-        if not self.fine_on:
-            return t0
-        return self.add(name, t0)
 
     def report(self) -> dict:
         return {k: {"total_s": round(v, 3), "calls": self.cnt[k],
@@ -192,12 +178,6 @@ def build_agent(meta: dict, device: str) -> Agent:
                  meta["alpha0"]).to(device)
 
 
-def memory_path_of(ckpt_path: str) -> str:
-    if not ckpt_path.endswith(".pt"):
-        raise ValueError(f"checkpoint path must end in .pt: {ckpt_path}")
-    return ckpt_path[:-3] + ".memory.npz"
-
-
 def run(cfg: RunConfig, log: RunLog) -> tuple:
     """-> (summary dict, in-memory handles {online, demo, agent, learner,
     base} for tests/inspection)."""
@@ -207,7 +187,7 @@ def run(cfg: RunConfig, log: RunLog) -> tuple:
                          "never 'suite')")
     if cfg.batch % 2:
         raise ValueError("--batch must be even (50/50 demo/online halves)")
-    timers = Timers(cfg.device, cfg.fine_timers)
+    timers = Timers(cfg.device)
     wall0 = time.perf_counter()
     log.stage("setup")
     torch.manual_seed(seed_from_path(f"init/{cfg.run_tag}") & MASK63)
@@ -217,53 +197,9 @@ def run(cfg: RunConfig, log: RunLog) -> tuple:
     agent = build_agent(meta, cfg.device)
     agent.init_encoder_from_base(model.trunk)
 
-    memory = None
-    anchor_targets = None
-    carry_info = None
-    if cfg.carry_from:
-        if agent.actor is None:
-            raise ValueError("carry mode needs beta > 0 (the anchor is on the "
-                             "edit actor)")
-        ck = torch.load(cfg.carry_from, map_location=cfg.device,
-                        weights_only=False)
-        if ck.get("kind") != CKPT_KIND:
-            raise ValueError(f"{cfg.carry_from} is not an R6 RL checkpoint")
-        pm = ck["agent_meta"]
-        for key in ("num_kp", "cond_dim", "n_heads", "hidden", "layers"):
-            if pm[key] != meta[key]:
-                raise ValueError(f"carry mismatch on {key}: {pm[key]} vs "
-                                 f"{meta[key]}")
-        if ck["actor"] is None:
-            raise ValueError("carry source has no actor (beta was 0)")
-        if ck["base"]["sha256"] != _sha256(cfg.base):
-            raise ValueError("carry source was trained on a different base")
-        agent.critic.load_state_dict(ck["critic"])
-        agent.critic_target.load_state_dict(ck["critic_target"])
-        agent.actor.load_state_dict(ck["actor"])
-        with torch.no_grad():
-            agent.log_alpha.copy_(ck["log_alpha"].to(cfg.device))
-        mem_arrays = memory_last_n_per_family(
-            load_memory(memory_path_of(cfg.carry_from)), cfg.memory_episodes)
-        if mem_arrays["r"].shape[0] == 0:
-            raise ValueError("carry source memory is empty")
-        if mem_arrays["draws_n"].shape[1] != cfg.n_draws:
-            raise ValueError(f"carry memory has {mem_arrays['draws_n'].shape[1]}"
-                             f" draws per state, --n-draws is {cfg.n_draws}")
-        memory = Replay.from_arrays(mem_arrays, "prior_memory")
-        anchor_targets = cache_anchor_targets(agent, memory, cfg.device, 64,
-                                              pm["beta"])
-        carry_info = {"from": cfg.carry_from, "prev_beta": pm["beta"],
-                      "prev_env_steps": ck["env_steps"],
-                      "memory": memory_composition(mem_arrays),
-                      "memory_transitions": len(memory),
-                      "anchor_lambda": cfg.anchor_lambda,
-                      "critic_memory_replay": "1:1 current-stage : memory"}
-
     gen = gen_from_path(f"train/{cfg.run_tag}")
     learner = Learner(agent, cfg.device, cfg.lr, cfg.batch, cfg.utd,
-                      cfg.gamma, cfg.tau, cfg.target_entropy, gen,
-                      cfg.anchor_lambda, memory, anchor_targets,
-                      timers)
+                      cfg.gamma, cfg.tau, cfg.target_entropy, gen)
 
     log.stage("prior_data")
     t0 = time.perf_counter()
@@ -282,13 +218,10 @@ def run(cfg: RunConfig, log: RunLog) -> tuple:
                        "online per critic minibatch once online data exists; "
                        "all-demo before, all-online if no demos")
         if demo is not None else f"{cfg.batch} online (no prior data)",
-        "actor_minibatch": "current-stage rows of the last critic minibatch;"
+        "actor_minibatch": "the last critic minibatch;"
                            " input = one uniformly chosen cached BASE window "
                            "at s (draws_t)",
-        "anchor": carry_info,
-        "critic_data": ("1:1 current-stage (online + --demos) : retained "
-                        "prior-stage memory") if carry_info else
-                       "current-stage transitions (online + --demos)",
+        "critic_data": "transitions (online + --demos)",
         "rl_mix": dict(cfg.mix),
         "timeout_terminal": cfg.timeout_terminal,
         "recovery_frac": cfg.recovery_frac,
@@ -303,7 +236,7 @@ def run(cfg: RunConfig, log: RunLog) -> tuple:
     vec = VecEnv(cfg.n_envs, cfg.workers, CONSTANTS)
     try:
         summary = _loop(cfg, log, base, agent, learner, online, demo, vec,
-                        timers, sha, meta, base_cfg, base_state, carry_info,
+                        timers, sha, meta, base_cfg, base_state,
                         composition)
     finally:
         vec.close()
@@ -326,14 +259,12 @@ def _sha256(path: str) -> str:
 
 
 def _loop(cfg, log, base, agent, learner, online, demo, vec, timers, sha,
-          meta, base_cfg, base_state, carry_info, composition) -> dict:
+          meta, base_cfg, base_state, composition) -> dict:
     E = cfg.n_envs
     zeros_draws = np.zeros((cfg.n_draws, 8, 3), dtype=np.float32)
     fam_counter = collections.Counter()
     ep_counter = [0]
     completed = []                       # episode summaries (no arrays)
-    last_n = {f: collections.deque(maxlen=cfg.memory_episodes)
-              for f in families.FAMILIES}
     ep_log = open(os.path.join(cfg.out, "episodes.jsonl"), "w")
     st = [None] * E
     env_steps = 0
@@ -385,12 +316,6 @@ def _loop(cfg, log, base, agent, learner, online, demo, vec, timers, sha,
 
     def save(name):
         path = os.path.join(cfg.out, name)
-        eps = sorted((e for f in families.FAMILIES for e in last_n[f]),
-                     key=lambda e: e["episode"])
-        mem = memory_arrays(online, eps)
-        tmp_mem = memory_path_of(path) + ".tmp.npz"
-        save_memory(tmp_mem, mem)
-        os.replace(tmp_mem, memory_path_of(path))
         ckpt = {
             "kind": CKPT_KIND, "format": CKPT_FORMAT,
             "config": asdict(cfg), "git_sha": sha,
@@ -408,9 +333,7 @@ def _loop(cfg, log, base, agent, learner, online, demo, vec, timers, sha,
             "opt_critic": learner.opt_critic.state_dict(),
             "opt_actor": learner.opt_actor.state_dict() if learner.opt_actor else None,
             "opt_alpha": learner.opt_alpha.state_dict() if learner.opt_alpha else None,
-            "memory_file": os.path.basename(memory_path_of(path)),
-            "memory_composition": memory_composition(mem),
-            "composition": composition, "carry": carry_info,
+            "composition": composition,
             "family_counters": dict(fam_counter),
             "timing": timers.report(),
         }
@@ -489,9 +412,6 @@ def _loop(cfg, log, base, agent, learner, online, demo, vec, timers, sha,
                 ep_log.write(json.dumps(row) + "\n")
                 completed.append({k: row[k] for k in
                                   ("episode", "family", "success", "T")})
-                last_n[e["family"]].append({"episode": e["episode"],
-                                            "family": e["family"],
-                                            "transitions": list(e["transitions"])})
             else:
                 e["replan"] += 1
                 set_state(i, e, r["frame"], r["frame_prev"], r["proprio"],

@@ -1,5 +1,5 @@
 """R6 RL machinery: unit-level fixtures (TD target, OTF argmax, grip,
-reward/truncation semantics, anchor, priv_state lint, demo windows)."""
+reward/truncation semantics, priv_state lint, demo windows)."""
 
 import ast
 import math
@@ -9,15 +9,15 @@ import numpy as np
 import pytest
 import torch
 
+from rl_helpers import replay_from_arrays
 from toy_wm.data.rollout import replay_obs, rollout
 from toy_wm.rl import nets
 from toy_wm.rl.env import EnvSlot, VecEnv
-from toy_wm.rl.learner import Learner, cache_anchor_targets
+from toy_wm.rl.learner import Learner
 from toy_wm.rl.nets import (Agent, candidates, exec_window, exec_window_st,
                             min2, otf_value, td_target)
-from toy_wm.rl.replay import (Replay, demo_windows, memory_composition,
-                              memory_last_n_per_family)
-from toy_wm.rl.trainer import Timers, parse_mix, pick_family
+from toy_wm.rl.replay import demo_windows
+from toy_wm.rl.trainer import parse_mix, pick_family
 from toy_wm.teachers.push import STOP_FRAC_V1, PushTeacher
 from toy_wm.world import families
 from toy_wm.world.constants import CONSTANTS as C
@@ -55,9 +55,8 @@ def test_td_target_terminal_truncation_midwindow():
 
 def test_backup_uses_cached_draws_and_terminal_masks():
     ag = tiny_agent(0.0)
-    timers = Timers("cpu", True)
     L = Learner(ag, "cpu", 3e-4, 4, 1, 0.99, 5e-3, -12.0,
-                torch.Generator().manual_seed(0), 1.0, None, None, timers)
+                torch.Generator().manual_seed(0))
     o_t, o_tm1, p = rand_obs(2, 1)
     draws = torch.rand((2, 3, 8, 3)) * 2 - 1
     b = {"obs_n": o_t, "obs_nm1": o_tm1, "prop_n": p, "draws_n": draws,
@@ -205,10 +204,10 @@ def test_vecenv_workers_match_inprocess():
         assert np.array_equal(x["proprio"], y["proprio"])
 
 
-# ------------------------------------------------------------ anchor
+# ------------------------------------------------------------ actor input
 
 def synth_arrays(M: int, N: int, seed: int, k: int, marker: float) -> dict:
-    """Exported-memory-format transitions. `k` and prop_t[:, 0] = marker
+    """Column-array transitions. `k` and prop_t[:, 0] = marker
     tag the source; draws_t / window / draws_n are disjoint value ranges:
     draws_t in [-0.9, -0.5], window = +0.7 everywhere, draws_n in [0, 0.3]."""
     g = np.random.default_rng(seed)
@@ -226,35 +225,13 @@ def synth_arrays(M: int, N: int, seed: int, k: int, marker: float) -> dict:
             "episode": np.arange(M) % 3}
 
 
-def test_anchor_zero_when_current_equals_previous():
-    ag = tiny_agent(0.2)
-    M, N = 6, 3
-    mem = Replay.from_arrays(synth_arrays(M, N, 0, 8, 10.0), "mem")
-    tg = cache_anchor_targets(ag, mem, "cpu", M, 0.2)
-    assert tg.shape == (M, N, 24)
-    L = Learner(ag, "cpu", 3e-4, 4, 1, 0.99, 5e-3, -12.0,
-                torch.Generator().manual_seed(0), 1.0, mem, tg, Timers("cpu", True))
-    idx = np.arange(M)
-    mb = mem.batch(idx, "cpu")
-    for j in range(N):
-        jj = torch.full((M,), j, dtype=torch.long)
-        assert L.anchor_loss(mb, idx, jj).item() < 1e-10
-    with torch.no_grad():
-        ag.actor.head.bias.add_(0.5)
-    assert L.anchor_loss(mb, idx, torch.zeros(M, dtype=torch.long)).item() > 0
-    # last-N-per-family selection on the exported memory format
-    a = memory_last_n_per_family(synth_arrays(M, N, 0, 8, 10.0), 1)
-    assert a["r"].shape[0] == 6
-    assert sorted(memory_composition(a)) == ["f1", "f2", "f3"]
-
-
 def test_actor_input_is_a_base_draw_at_s():
     """The actor trains on one of the N cached BASE windows at s (draws_t),
     never on the executed/demo window."""
     ag = tiny_agent(0.1)
-    rep = Replay.from_arrays(synth_arrays(8, 4, 1, 8, 10.0), "on")
+    rep = replay_from_arrays(synth_arrays(8, 4, 1, 8, 10.0), "on")
     L = Learner(ag, "cpu", 3e-4, 8, 1, 0.99, 5e-3, -12.0,
-                torch.Generator().manual_seed(0), 1.0, None, None, Timers("cpu", True))
+                torch.Generator().manual_seed(0))
     seen = []
     orig = ag.actor.sample
 
@@ -263,8 +240,8 @@ def test_actor_input_is_a_base_draw_at_s():
         return orig(enc, pf, w_flat, eps, beta)
 
     ag.actor.sample = spy
-    b, n_cur = L.sample(rep, None)
-    assert n_cur == 8
+    b = L.sample(rep, None)
+    assert b["k"].shape[0] == 8
     L.actor_alpha_step(b)
     w = seen[0].reshape(-1, 8, 3)
     for row in range(w.shape[0]):
@@ -274,27 +251,6 @@ def test_actor_input_is_a_base_draw_at_s():
     js = torch.stack([(b["draws_t"][r] == w[r]).all(-1).all(-1).nonzero()[0, 0]
                       for r in range(w.shape[0])])
     assert len(set(js.tolist())) > 1                 # uniform pick varies
-
-
-def test_carry_critic_batches_are_one_to_one_with_memory():
-    ag = tiny_agent(0.1)
-    on = Replay.from_arrays(synth_arrays(10, 3, 2, 8, 10.0), "online")
-    mem = Replay.from_arrays(synth_arrays(7, 3, 3, 5, 20.0), "mem")
-    tg = cache_anchor_targets(ag, mem, "cpu", 7, 0.1)
-    L = Learner(ag, "cpu", 3e-4, 16, 2, 0.99, 5e-3, -12.0,
-                torch.Generator().manual_seed(0), 1.0, mem, tg, Timers("cpu", True))
-    b, n_cur = L.sample(on, None)
-    assert n_cur == 8 and b["k"].shape[0] == 16
-    assert (b["k"][:8] == 8).all() and (b["k"][8:] == 5).all()
-    # memory rows enter the TD loss with their own cached draws_n
-    out = L.update_call(on, None)
-    assert np.isfinite(out["critic_loss"]) and "anchor" in out
-    # without memory: no memory rows
-    L0 = Learner(ag, "cpu", 3e-4, 16, 1, 0.99, 5e-3, -12.0,
-                 torch.Generator().manual_seed(0), 1.0, None, None,
-                 Timers("cpu", True))
-    b0, n0 = L0.sample(on, None)
-    assert n0 == 16 and (b0["k"] == 8).all()
 
 
 # ------------------------------------------------------------ priv_state

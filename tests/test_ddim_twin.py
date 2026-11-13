@@ -14,7 +14,6 @@ from toy_wm.train.heads.dp import DPHead
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 GOLD = os.path.join(HERE, "golden_sampler.pt")
-CKPT = os.path.join(ROOT, "runs/r3/united_nt_s0/ckpt_060000.pt")
 
 
 class _AnalyticNet(torch.nn.Module):
@@ -80,23 +79,3 @@ def test_default_path_bit_exact_goldens():
     h = DPHead(3, 16, 32, 100, 5, 32).eval()
     out = h.sample(g["cond"], torch.Generator().manual_seed(123))
     assert torch.equal(out, g["head_out"])
-
-
-@pytest.mark.skipif(not os.path.exists(CKPT), reason="needs runs/ ckpt")
-def test_checkpoint_policy_default_chunk_bit_exact():
-    from toy_wm.train.policy import CheckpointPolicy
-    from toy_wm.world.constants import CONSTANTS
-    from toy_wm.world.scenes import generate_scene
-    from toy_wm.world.world import World
-    g = torch.load(GOLD)
-    sc = generate_scene("suite/r1_heldout_v1/A/0", "A", CONSTANTS)
-    w = World(sc, CONSTANTS)
-    pol = CheckpointPolicy.from_file(CKPT, "cpu", "suite/r1_heldout_v1/A/0",
-                                     "ddpm100", "")
-    pol._replan(w.render_obs(), w.proprio())
-    assert torch.equal(torch.from_numpy(np.stack(pol.buffer)), g["chunk"])
-    # a non-empty salt changes the noise stream; empty does not
-    pol2 = CheckpointPolicy.from_file(CKPT, "cpu", "suite/r1_heldout_v1/A/0",
-                                      "ddpm100", "s1")
-    pol2._replan(w.render_obs(), w.proprio())
-    assert not torch.equal(torch.from_numpy(np.stack(pol2.buffer)), g["chunk"])
