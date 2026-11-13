@@ -429,3 +429,9 @@ idle > 1 h are torn down; chains run box-side.
   - **Budget:** one A100, 5 collections + 6 fine-tunes + 93 evals,
     projected 1.5–2 box-h ≈ $3–4 (R7b ≈ $19 of $35 so far). Jobs:
     `artifacts/r7b_pert_jobs.py`.
+- **#5 (2026-11-13): #4 is not launched on R3; R7b closes here.** User
+  direction: settle the instruction interface first, retrain without
+  the visual marker, then run the perturbation test on that base, then
+  R8. #4's design moves to `2026-11-13_r7c_instruction_design.md`
+  Phase 2. R7b's outcome stands: demo candidate R3 (imitation only);
+  RL not adopted (#3). Spend: ≈ $19 of $35.
