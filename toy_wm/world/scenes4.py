@@ -211,6 +211,34 @@ def build_suite4(name: str, n_scenes: int, marker: bool,
     }
 
 
+def build_suite4_rec(name: str, n_scenes: int, marker: bool,
+                     c: PhysicsConstants) -> dict:
+    """Near-miss recovery census: scene x instruction rows built with
+    recovery_scene4; infeasible (scene, instruction) pairs are skipped."""
+    from toy_wm.world.constants import CONSTANTS_HASH, WORLD_VERSION
+    rows = []
+    for i in range(n_scenes):
+        sp = f"suite/{name}/{i}"
+        for (o, g) in INSTRUCTIONS4:
+            try:
+                scene = recovery_scene4(sp, o, g, c)
+            except RecoveryInfeasible:
+                continue
+            t = bind_instruction(scene, o, g, marker)
+            rows.append({"scene": scene4_to_dict(t),
+                         "scene_hash": scene4_hash(t)})
+    suite_hash = hashlib.sha256(
+        json.dumps([r["scene_hash"] for r in rows]).encode()).hexdigest()
+    return {
+        "suite_name": name, "world_version": WORLD_VERSION,
+        "constants_hash": CONSTANTS_HASH, "task_family": "commanded_v1",
+        "marker": marker, "n_scenes": n_scenes, "recovery": True,
+        "n_rows": len(rows),
+        "instructions": [[o, g] for o, g in INSTRUCTIONS4],
+        "scenes": rows, "suite_hash": suite_hash,
+    }
+
+
 def demo_scene4(namespace: str, index: int, c: PhysicsConstants,
                 suite_hashes: frozenset) -> Scene4Spec:
     if namespace.startswith("suite"):

@@ -13,7 +13,8 @@ from toy_wm.world.rng import rng_for
 from toy_wm.world.scenes import object_half_width, rest_z
 from toy_wm.world.scenes4 import (GOALS4, INSTRUCTIONS4, REC4_OFFSET,
                                   REC4_PED_MODES, RecoveryInfeasible,
-                                  bind_instruction,
+                                  bind_instruction, build_suite4_rec,
+                                  scene4_from_dict, scene4_hash,
                                   generate_scene4, recovery_scene4)
 from toy_wm.world.world import World
 
@@ -101,6 +102,8 @@ def test_no_op_on_committed_suites():
     for path in sorted(glob.glob(os.path.join(REPO, "suites", "*.json"))):
         with open(path) as f:
             suite = json.load(f)
+        if suite.get("recovery"):
+            continue
         for rec in suite["scenes"]:
             sc = rec["scene"]
             if sc.get("ped_x") is None:
@@ -110,6 +113,40 @@ def test_no_op_on_committed_suites():
                 assert abs(o["x0"] - sc["ped_x"]) >= C.ped_half_w + hw, path
                 n += 1
     assert n > 0
+
+
+REC_SUITE = os.path.join(REPO, "suites", "suite_f4_recovery_marker_v1.json")
+
+
+def test_recovery_suite():
+    with open(REC_SUITE) as f:
+        suite = json.load(f)
+    assert suite["recovery"] is True
+    assert suite["n_rows"] == len(suite["scenes"])
+    reb = build_suite4_rec("f4_recovery_v1", 36, True, C)
+    assert reb["suite_hash"] == suite["suite_hash"]
+    cells = {}
+    for rec in suite["scenes"]:
+        t = scene4_from_dict(rec["scene"])
+        assert scene4_hash(t) == rec["scene_hash"]
+        cells[(t.obj_slot, t.goal_slot)] = \
+            cells.get((t.obj_slot, t.goal_slot), 0) + 1
+        tgt = t.objects[t.obj_slot]
+        if t.goal_slot == "ped":
+            hw = object_half_width(tgt.shape, C)
+            assert abs(tgt.x0 - t.ped_x) >= C.ped_half_w + hw or \
+                abs(tgt.x0 - t.goal_x) > C.tol_success
+        else:
+            assert abs(tgt.x0 - t.goal_x) > C.tol_success
+    assert set(cells) == set(INSTRUCTIONS4)
+    own = {r["scene_hash"] for r in suite["scenes"]}
+    for path in glob.glob(os.path.join(REPO, "suites", "*.json")):
+        if path == REC_SUITE:
+            continue
+        with open(path) as f:
+            other = json.load(f)
+        assert not own & {r["scene_hash"] for r in other["scenes"]}, path
+    assert all(n >= 30 for n in cells.values()), cells
 
 
 def test_collect_smoke(tmp_path):

@@ -13,7 +13,7 @@ from toy_wm.world.constants import CONSTANTS
 from toy_wm.world.scenes import build_suite
 from toy_wm.world.scenes2 import build_suite2
 from toy_wm.world.scenes3 import build_suite3
-from toy_wm.world.scenes4 import build_suite4
+from toy_wm.world.scenes4 import build_suite4, build_suite4_rec
 from toy_wm.world.scenes45 import build_suite45
 from toy_wm.world.scenes6 import build_suite6
 
@@ -77,6 +77,9 @@ def main():
         # (the RL env's rendering): 4 scenes x 6 cells = 24
         ("rl6dev_f4_v1", lambda: build_suite4("rl6dev_f4_v1", 4, True,
                                               CONSTANTS)),
+        # R7b design §3: F4 near-miss recovery census (marker in pixels)
+        ("f4_recovery_marker_v1", lambda: build_suite4_rec(
+            "f4_recovery_v1", 36, True, CONSTANTS)),
     ]
     for fname, fn in builds:
         suite = fn()
