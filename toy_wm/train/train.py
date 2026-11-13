@@ -12,7 +12,7 @@ import time
 import torch
 
 from toy_wm.data.rollout import rollout
-from toy_wm.train.dataset import NULL_INSTR, instr_ids, load_corpus_ext
+from toy_wm.train.dataset import instr_ids, load_corpus_ext
 from toy_wm.train.model import (PolicyModel, config_for, config_from_dict,
                                 config_to_dict)
 from toy_wm.train.policy import CheckpointPolicy
@@ -43,7 +43,8 @@ class EMA:
 
 def eval_model_bundle(model: PolicyModel, ema, device: str, suite_path: str,
                       tag: str) -> dict:
-    """Dev-suite rollout with the would-be-final (EMA) weights."""
+    """Dev-suite rollout with the would-be-final (EMA) weights, sampled
+    with the deploy sampler (DDIM-10)."""
     eval_model = PolicyModel(model.cfg).to(device)
     eval_model.load_state_dict(ema.shadow)
     eval_model.eval()
@@ -54,7 +55,7 @@ def eval_model_bundle(model: PolicyModel, ema, device: str, suite_path: str,
         scene = any_scene_from_dict(rec["scene"])
         sp = f"{tag}/{scene.seed_path}"
         policy = CheckpointPolicy(eval_model, device, sp,
-                                  eval_model.cfg.horizon // 2, "ddpm100", "",
+                                  eval_model.cfg.horizon // 2, "ddim10", "",
                                   instr_ids(rec["scene"]))
         res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False,
                       None, None)
@@ -97,12 +98,11 @@ def main():
     p.add_argument("--trunk", default="ssm",
                    choices=["ssm", "ssm_aux"],
                    help="R4.5 trunk variant (design §3)")
-    p.add_argument("--instr", default="none",
-                   choices=["none", "late", "film", "filmg"],
-                   help="instruction tokens: none = marker-era model (no "
-                        "instruction input); late = embeddings concatenated "
-                        "to the head cond; film = late + FiLM of the trunk "
-                        "conv stack")
+    p.add_argument("--instr", required=True, choices=["film", "filmg"],
+                   help="instruction conditioning: film = embeddings "
+                        "concatenated to the head cond + FiLM of the trunk "
+                        "conv stack; filmg = film + an aux target for where "
+                        "the instruction points")
     p.add_argument("--init-ckpt", default="",
                    help="R6: init model+EMA from this ckpt (fresh optimizer); "
                         "refuses an arch/config mismatch")
@@ -140,20 +140,6 @@ def main():
     print(f"arm={a.arm} trunk={a.trunk} instr={a.instr} "
           f"params={n_params/1e6:.2f}M train_samples="
           f"{train_ds.n_samples} val_samples={val_ds.n_samples}", flush=True)
-    if a.instr != "none":
-        # fail before training, not at the first dev eval: an instruction
-        # model can only be rolled out on scenes that bind an instruction
-        bad = [r["scene"].get("scene_id") for r in load_suite(a.dev_suite)[
-            "scenes"] if tuple(instr_ids(r["scene"])) == NULL_INSTR]
-        if bad:
-            raise SystemExit(f"--instr {a.instr}: dev suite {a.dev_suite} has "
-                             f"{len(bad)} scenes with no instruction "
-                             f"(e.g. {bad[0]}); use an F4 dev suite")
-    null = torch.tensor(NULL_INSTR, device=train_ds.instr.device)
-    n_null = int((train_ds.instr == null).all(1).sum())
-    print(f"instr ids: {train_ds.n_samples - n_null}/{train_ds.n_samples} "
-          "train samples carry an instruction (the rest all-NULL)",
-          flush=True)
 
     init_ema = None
     if a.init_ckpt:

@@ -25,7 +25,7 @@ PUSH_CELLS = ["o0_tile_a", "o0_tile_b", "o1_tile_a"]
 SPEC = PerturbSpec(bursts=3, length=4, motion=0.8, grip_prob=0.5, window=60)
 # Episode-content hash of the no-perturbation collections below (F4 and
 # F4x2 teacher demos, clean and action-noise, plus near-miss starts),
-# computed at 6a0c688 + RL removal (c65f545), before the marker removal.
+# computed at c65f545 (after the RL removal), before the marker removal.
 HEAD_GOLDEN = "1ba996ee1636e506b86ac9a7acfda83ba9ebdc3e3c01f4fa2b1e5fd6022c6cdc"
 
 

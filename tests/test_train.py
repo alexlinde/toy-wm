@@ -11,10 +11,10 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from toy_wm.data.collect import CELLS4, run_collection  # noqa: E402
+from toy_wm.data.collect import CELLS4, run_collection, scene_dict_of  # noqa: E402
 from toy_wm.data.rollout import rollout  # noqa: E402
-from toy_wm.train.dataset import (load_corpus, load_corpus_ext,  # noqa: E402
-                                  norm_pixels, norm_proprio)
+from toy_wm.train.dataset import (instr_ids, load_corpus,  # noqa: E402
+                                  load_corpus_ext, norm_pixels, norm_proprio)
 from toy_wm.train.model import EXEC_HORIZON, PolicyModel, config_for  # noqa: E402
 from toy_wm.train.policy import CheckpointPolicy  # noqa: E402
 from toy_wm.world.constants import CONSTANTS  # noqa: E402
@@ -59,7 +59,7 @@ def test_norms():
 def test_head_forward_backward(trunk, corpus):
     train_ds, _, _ = load_corpus([(0, corpus)], 16, 2, "cpu")
     torch.manual_seed(0)
-    model = PolicyModel(config_for("dp", 16, trunk, "none"))
+    model = PolicyModel(config_for("dp", 16, trunk, "film"))
     gen = torch.Generator().manual_seed(1)
     b = train_ds.batch(torch.arange(4))
     loss = model.loss(b, gen)
@@ -68,23 +68,23 @@ def test_head_forward_backward(trunk, corpus):
     grads = [p.grad for p in model.parameters() if p.grad is not None]
     assert grads and all(torch.isfinite(g).all() for g in grads)
     chunk = model.sample_chunk(b["obs_t"][:2], b["obs_tm1"][:2],
-                               b["proprio"][:2], None, gen, "ddpm100")
+                               b["proprio"][:2], b["instr"][:2], gen, "ddpm100")
     assert chunk.shape == (2, 16, 3)
     assert float(chunk.abs().max()) <= 1.0
 
 
 def test_checkpoint_roundtrip_and_rollout(tmp_path):
     torch.manual_seed(0)
-    model = PolicyModel(config_for("dp", 16, "ssm", "none"))
+    model = PolicyModel(config_for("dp", 16, "ssm", "film"))
     from toy_wm.train.model import config_to_dict
     path = str(tmp_path / "ckpt.pt")
     torch.save({"arm": "dp", "config": config_to_dict(model.cfg),
                 "model_state": model.state_dict(), "ema_state": None},
                path)
-    policy = CheckpointPolicy.from_file(path, "cpu", "test/ckpt", "ddim10",
-                                        "", None)
     scene = bind_instruction(generate_scene4("test/ckpt_rollout/0", CONSTANTS),
                              0, "tile_a")
+    policy = CheckpointPolicy.from_file(path, "cpu", "test/ckpt", "ddim10",
+                                        "", instr_ids(scene_dict_of(scene)))
     res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False,
                   None, None)
     assert res.T > 0 and res.actions.shape[1] == 3
@@ -95,9 +95,9 @@ def test_checkpoint_roundtrip_and_rollout(tmp_path):
 def test_config_dict_roundtrip_strict():
     from toy_wm.train.model import config_from_dict, config_to_dict
     for trunk in ("ssm", "ssm_aux"):
-        cfg = config_for("dp", 16, trunk, "none")
+        cfg = config_for("dp", 16, trunk, "film")
         assert config_from_dict(config_to_dict(cfg)) == cfg
-    d = config_to_dict(config_for("dp", 16, "ssm", "none"))
+    d = config_to_dict(config_for("dp", 16, "ssm", "film"))
     with pytest.raises(TypeError):
         config_from_dict({**d, "stage_token": False})     # unknown field
     with pytest.raises(TypeError):
@@ -123,13 +123,15 @@ def test_train_only_corpus_enters_train_never_val(corpus):
     assert "train_only" not in r0
 
 
-def _train(corpus, dev, out, extra, steps=1, horizon=16, lr="1e-4"):
+def _train(corpus, dev, out, extra, steps=1, horizon=16, lr="1e-4",
+           instr="film"):
     from toy_wm.train import train
     argv = ["train.py", "--arm", "dp", "--demos", f"0:{corpus}",
             "--steps", str(steps), "--batch", "4", "--seed", "0", "--lr", lr,
             "--device", "cpu", "--out", out, "--dev-suite", dev,
             "--val-episodes", "2", "--warmup", "1",
-            "--horizon", str(horizon)] + extra
+            "--horizon", str(horizon), "--trunk", "ssm_aux",
+            "--instr", instr] + extra
     old = sys.argv
     sys.argv = argv
     try:
@@ -144,7 +146,10 @@ def _psum(ck):
                if v.dtype.is_floating_point)
 
 
-GOLDEN_STEP = {"loss": 1.5140472650527954, "psum": 1639.953712955409}
+# one-step ssm_aux trainings on the "test_selfsft_corpus" F4 corpus (batch
+# 4, seed 0), computed at 7951a64 before the model modes were removed
+GOLDEN_STEP = {"loss": 1.253186821937561, "psum": 1630.1363510012088}
+GOLDEN_STEP_FILMG = {"loss": 1.4524052143096924, "psum": 1603.2549911379722}
 
 
 @pytest.fixture(scope="module")
@@ -192,3 +197,45 @@ def test_default_step_unchanged_and_init_roundtrip(golden_corpus, tmp_path,
     with pytest.raises(SystemExit, match="mismatch"):
         _train(corpus, dev, str(tmp_path / "d"), ["--init-ckpt", p],
                horizon=8)
+
+
+def test_filmg_step_unchanged(golden_corpus, tmp_path, monkeypatch):
+    from toy_wm.train import train as train_mod
+    monkeypatch.setattr(train_mod, "eval_model_bundle",
+                        lambda *args: {"suite": "stub", "successes": 0,
+                                       "n": 0})
+    dev = os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "suites", "suite_f4_dev_small_v1.json")
+    ck = torch.load(_train(golden_corpus, dev, str(tmp_path / "g"), [],
+                           instr="filmg"),
+                    map_location="cpu", weights_only=False)
+    rows = [json.loads(ln) for ln in open(tmp_path / "g" / "log.jsonl")]
+    loss = [r for r in rows if "train_loss" in r][-1]["train_loss"]
+    assert loss == pytest.approx(GOLDEN_STEP_FILMG["loss"], rel=1e-3)
+    assert _psum(ck) == pytest.approx(GOLDEN_STEP_FILMG["psum"], rel=1e-5)
+
+
+def test_dev_eval_uses_the_deploy_sampler(tmp_path, monkeypatch):
+    """The in-training dev check samples with DDIM-10 (the deploy sampler),
+    not DDPM-100."""
+    from toy_wm.train import train as train_mod
+    from toy_wm.train.train import EMA, eval_model_bundle
+    dev = os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "suites", "suite_f4_dev_small_v1.json")
+    with open(dev) as f:
+        suite = json.load(f)
+    suite["scenes"] = suite["scenes"][:1]
+    one = str(tmp_path / "dev1.json")
+    with open(one, "w") as f:
+        json.dump(suite, f)
+    seen = []
+    orig = train_mod.CheckpointPolicy
+
+    def spy(*args):
+        seen.append(args[4])
+        return orig(*args)
+    monkeypatch.setattr(train_mod, "CheckpointPolicy", spy)
+    torch.manual_seed(0)
+    model = PolicyModel(config_for("dp", 16, "ssm", "film"))
+    out = eval_model_bundle(model, EMA(model), "cpu", one, "t")
+    assert out["n"] == 1 and seen == ["ddim10"]

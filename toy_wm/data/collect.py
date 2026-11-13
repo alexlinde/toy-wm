@@ -115,8 +115,7 @@ def make_policy(name: str, seed_path: str, device: str):
         from toy_wm.train.dataset import instr_ids
         from toy_wm.train.policy import CheckpointPolicy
         # the scene's instruction ids, computed once per policy (= per
-        # scene); instr != "none" checkpoints need them, others ignore
-        # them. No scene bound -> None (instruction models then raise).
+        # scene). No scene bound -> None (the policy then raises).
         scene = _POLICY_SCENE.get("scene")
         instr = instr_ids(scene_dict_of(scene)) if scene is not None \
             else None
