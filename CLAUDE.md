@@ -17,25 +17,29 @@ Grep research/ before designing anything (LEARNINGS B11).
 ```bash
 uv run python -m pytest                       # <60 s, must stay green
 uv run python scripts/make_suites.py --out-dir suites
-uv run python -m toy_wm.data.collect --mode demos --episodes N \
-    --seed-namespace NS --bands A,B,C --policy teacher:push_v1 \
-    --action-noise 0.0 --out runs/DIR
-uv run python -m toy_wm.eval.evaluate --suite suites/suite_dev_v1.json \
-    --policy teacher:push_v1 --out runs/truth.json
+# F4 demos (--task commanded|commanded_rec: --bands are instruction cells
+# like o0_tile_a,o1_ped); F4x2 (--task commanded2: cells like o0_tile_a+o1_ped)
+uv run python -m toy_wm.data.collect --mode demos --task commanded \
+    --episodes N --seed-namespace NS --bands o0_tile_a,o1_ped \
+    --policy teacher:auto4_v2 --action-noise 0.0 --out runs/DIR
+uv run python -m toy_wm.data.collect --mode demos --task commanded2 \
+    --episodes N --seed-namespace NS --bands o0_tile_a+o1_ped \
+    --policy teacher:auto4x2_v2 --action-noise 0.0 --out runs/DIR
+uv run python -m toy_wm.eval.evaluate --suite suites/suite_f4_dev_v1.json \
+    --policy teacher:auto4_v2 --out runs/truth.json
 uv run python scripts/r6_sheets.py --arm-dir runs/DIR --out runs/eyes \
     --n-sample 20 --n-flip 0 --frames-per-ep 10 --eps-per-sheet 5 \
     --mp4 0 --fps 10 --seed 0
 # trainer (torch: uv sync --group train; CPU local, CUDA on the box).
-# The only arm is dp; --trunk ssm|ssm_aux; --demos is famLabel:dir[,...]
-# ("instr:dir" for F4 marker corpora). R1-R4 features (act/l1 heads,
-# task/stage tokens, R4 channels, ssm_feat) were deleted 2026-11-10 —
-# check out 13b0256 for them.
-uv run python -m toy_wm.train.train --arm dp --demos 0:runs/r1_corpus_v1 \
+# The only arm is dp; --trunk ssm|ssm_aux; --instr film|filmg (required);
+# --demos is famLabel:dir[,...] (the label is a report key only).
+uv run python -m toy_wm.train.train --arm dp --demos instr:runs/DIR \
     --steps 60000 --batch 64 --seed 0 --lr 1e-4 --device cpu \
-    --out runs/x --dev-suite suites/suite_dev_v1.json \
-    --val-episodes 20 --warmup 500 --horizon 16 --trunk ssm
-# trained-policy eval = collect --mode suite --policy ckpt:<path> (or
-# rl:<path>, ddim10 only) --sampler ddim10 --device cuda:0
+    --out runs/x --dev-suite suites/suite_f4_dev_small_v1.json \
+    --val-episodes 20 --warmup 500 --horizon 16 --trunk ssm_aux \
+    --instr film
+# trained-policy eval = collect --mode suite --suite suites/<f4|f4x2>_*.json
+# --policy ckpt:<path> --sampler ddim10 --device cuda:0 --action-noise 0.0
 ```
 
 ## Iron rules (each one paid for upstream — see LEARNINGS)

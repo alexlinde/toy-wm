@@ -4,7 +4,7 @@ default; per-item resume guards; log sentinel contract).
 A plan is a JSON list of jobs: {"name", "cmd": [argv...], "done": path,
 "out": path}. A job whose `done` file exists is SKIPPED (per-item guard).
 A job whose `out` exists WITHOUT `done` is a partial run: the runner
-refuses it loudly (R6 RL runs do not resume mid-run; delete `out` to
+refuses it loudly (runs do not resume mid-run; delete `out` to
 re-run — that is the re-run contract). Up to --concurrency jobs run at
 once; each job's stdout+stderr goes to <log_dir>/<name>.log. The run log
 is truncated at start, carries dated markers, and ends with exactly one
