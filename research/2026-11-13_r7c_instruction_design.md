@@ -392,3 +392,80 @@ Program ≈ $215 of $500 at the start of R7c.
     commits after 8f7b6c7 are not on the boxes). Projected ≈ 1.2 h ×
     3 boxes ≈ $7–10 (the user's go covered ≈ $10). R7c ≈ $35 of $60
     after it; program ≈ $250 of $500.
+- **#5 (2026-11-14): Phase 2 read — PERT is not adopted; FILMG-J
+  stands. The perturbed fine-tune did not close the near-miss gap and
+  broke the unperturbed two-instruction task** (`artifacts/r7c_p2.json`,
+  read script `r7c_p2_read.py`). 3 boxes, 33 collections, 6 fine-tunes,
+  72 evals, 0 job failures, 0 exploit rows. Teacher success in the
+  perturbed corpora 97–100%; takeover skipped 99–119 driver-solved
+  scenes per 300 kept.
+  - **Trained cells, pooled over 3 seeds (never-trained pairing in
+    brackets):**
+
+    | census | base (FILMG-J) | CTL | PERT |
+    |---|---|---|---|
+    | F4 /540 | 527 [68/108] | 525 [79] | 523 [78] |
+    | recovery /516 | 470 [71/108] | 469 [73] | 460 [79] |
+    | two-instruction /864 | 822 [140/432] | 801 [141] | **621** [109] |
+    | F4 `shk` | 465 | 472 | 462 |
+    | F4 `bst` | 427 | 437 | 434 |
+    | F4 `both` | 396 | 404 | 420 |
+    | F4 `strong` | 320 | 327 | 337 |
+    | two-instruction `both` | 306 | 310 | 378 |
+
+  - **P-i: NULL.** PERT vs CTL on F4 `both`: 420 vs 404 (+75/−59,
+    p = 0.20); CTL's perturbation loss is 121 rows, PERT recovers 16.
+  - **P-ii: NOT CLOSED.** Recovery suite vs MARK (495): base 470, CTL
+    469, PERT 460 (+13/−48, p = 8e-6). PERT vs CTL 460 vs 469
+    (p = 0.30). The takeover-from-near-miss corpus did not move it;
+    the loss stays in the red-object tile cells (PERT 184 of 216,
+    MARK 206).
+  - **P-iii: NOT MET.** F4 unperturbed is level (523 vs 525), but
+    two-instruction trained rows fall from CTL's 801 to **621 of 864**
+    (+29/−209, p = 8e-35; 72%, under the 85% floor), on every seed
+    (215 / 197 / 209 of 288) and every cell (67–86 of 108).
+  - **Registered consequence: PERT is not adopted; FILMG-J stands as
+    the base.**
+  - **What else the table says.** (a) The base is brittle under these
+    perturbations: 527 → 396 on F4 `both`, 822 → 306 on the
+    two-instruction suite. (b) Perturbed demos do buy robustness on
+    the two-instruction task under perturbation (378 vs 310,
+    p = 0.0003) — at the price above. (c) Fine-tuning alone (CTL)
+    costs a little on doubles (801 vs 822). (d) The base re-evaluated
+    on the new boxes matches its Phase 0b census scene for scene
+    (648/648, 624/624, 1,296/1,296).
+  - **Probe of the two-instruction collapse (unperturbed, trained
+    cells):** PERT's 243 failures are timeouts with the gripper still
+    moving: 102 with the first pair never completed (CTL 13), 118 with
+    the first done and the second not (CTL 45). Eyes
+    (`runs/r7/eyes/r7c_p2/`): objects taken to the wrong destination
+    (e.g. onto the pedestal for a tile instruction), then wandering.
+  - **A labelling flaw found while probing (candidate cause, not yet
+    tested).** The trainer cuts each demonstration into 16-step action
+    chunks. In a shaken or burst episode, a chunk that starts before a
+    disturbance carries, after it, the teacher's reaction to something
+    the policy cannot see coming at the chunk's first frame. In the
+    perturbed two-instruction corpus 26% of chunk starts have a
+    disturbance inside their first 8 actions and 37% inside all 16.
+    Takeover corpora do not have this problem (the saved segment is
+    undisturbed). The correct target is to stop supervising a chunk at
+    the first disturbed transition after its start. R7b amendment #4's
+    design had the same flaw; it was never run.
+  - **Side findings.** (i) MARK's per-scene census is frozen as data
+    (`artifacts/r7c_mark_census.json`, written at 8f7b6c7 by
+    `r7c_mark_census_freeze.py`) because the marker code is gone.
+    (ii) EMA vs raw weights of FILMG-J seed 0 on CPU: identical under
+    DDIM-10 on the recovery suite (156 of 172 trained rows each);
+    under DDPM-100 on the dev suite raw 20 of 20, EMA 10 of 20. The
+    low in-training dev scores in Phase 0b were that; the dev check
+    now uses DDIM-10 (commit e724a9f). (iii) A fine-tune restarts the
+    EMA from the raw weights at step 0 (decay starts at 0); same for
+    PERT and CTL.
+  - **Budget:** Phase 2 ran 23:10Z–00:17Z on 3 boxes ≈ $7. Boxes
+    terminated, outputs and corpora pulled (6,488 files per box).
+    R7c ≈ $32 of $60; program ≈ $247 of $500.
+  - **Clean-up done in parallel (commits 6a0c688 … 088d927):**
+    teacher-free families, the RL stack (own commit c65f545), the
+    marker and the F1–F3 families, the `none` and `late` model modes.
+    `scripts/export_web.py` and `scripts/export_engine_goldens.py` do
+    not import until the viewer update rewrites them.
