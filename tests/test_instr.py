@@ -192,7 +192,7 @@ def instr_corpus(tmp_path_factory):
     out = str(tmp_path_factory.mktemp("instr_corpus"))
     run_collection("demos", "", 3, "test/instr_corpus",
                    ["o0_tile_a", "o1_ped", "o0_tile_b"], "teacher:auto4_v2",
-                   0.0, out, "", "commanded", "ddpm100", "", None, None,
+                   0.0, out, "", "commanded", "ddpm100", "", 8, 1, None, None,
                    None)
     return out
 
@@ -234,13 +234,15 @@ def test_train_save_reload_rollout(mode, instr_corpus, tmp_path,
         rec = json.load(f)["scenes"][0]
     scene = any_scene_from_dict(rec["scene"])
     pol = CheckpointPolicy.from_file(path, "cpu", scene.seed_path, "ddim10",
-                                     "", instr_ids(rec["scene"]))
+                                     "", instr_ids(rec["scene"]), 8, 1)
     assert pol.instr.tolist() == [instr_ids(rec["scene"]).tolist()]
     with pytest.raises(ValueError, match="needs the scene's instruction"):
-        CheckpointPolicy.from_file(path, "cpu", "x", "ddim10", "", None)
+        CheckpointPolicy.from_file(path, "cpu", "x", "ddim10", "", None, 8, 1)
     # the collect --mode suite path (make_policy reads the bound scene)
     monkeypatch.setitem(_POLICY_SCENE, "sampler", "ddim10")
     monkeypatch.setitem(_POLICY_SCENE, "noise_salt", "")
+    monkeypatch.setitem(_POLICY_SCENE, "exec_horizon", 8)
+    monkeypatch.setitem(_POLICY_SCENE, "coherent_k", 1)
     os.makedirs(tmp_path / "ev")
     ep, sh, res = collect_scene(scene, f"ckpt:{path}", 0.0,
                                 str(tmp_path / "ev"), False, "cpu", None,

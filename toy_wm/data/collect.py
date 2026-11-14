@@ -133,7 +133,9 @@ def make_policy(name: str, seed_path: str, device: str):
             else None
         return CheckpointPolicy.from_file(name.split(":", 1)[1], device,
                                           seed_path, _POLICY_SCENE["sampler"],
-                                          _POLICY_SCENE["noise_salt"], instr)
+                                          _POLICY_SCENE["noise_salt"], instr,
+                                          _POLICY_SCENE["exec_horizon"],
+                                          _POLICY_SCENE["coherent_k"])
     raise ValueError(f"unknown policy {name!r}")
 
 
@@ -228,7 +230,8 @@ def collect_scene(scene, policy_name: str, action_noise: float, out_dir: str,
 def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                    bands: list, policy_name: str, action_noise: float,
                    out_dir: str, device: str, task: str,
-                   sampler: str, noise_salt: str, perturb,
+                   sampler: str, noise_salt: str, exec_horizon: int,
+                   coherent_k: int, perturb,
                    takeover, shake) -> dict:
     if takeover is not None and mode != "demos":
         raise ValueError("takeover demos are demos-mode only")
@@ -237,6 +240,8 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
     n_scenes = episodes if takeover is None else 4 * episodes + 50
     _POLICY_SCENE["sampler"] = sampler
     _POLICY_SCENE["noise_salt"] = noise_salt
+    _POLICY_SCENE["exec_horizon"] = exec_horizon
+    _POLICY_SCENE["coherent_k"] = coherent_k
     os.makedirs(out_dir, exist_ok=True)
     scenes = []
     if mode == "suite":
@@ -322,6 +327,8 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
         "action_noise": action_noise,
         "sampler": _POLICY_SCENE["sampler"],
         "noise_salt": _POLICY_SCENE["noise_salt"],
+        "exec_horizon": _POLICY_SCENE["exec_horizon"],
+        "coherent_k": _POLICY_SCENE["coherent_k"],
         "constants_hash": CONSTANTS_HASH,
         "episodes": index_rows,
         "counts": {"total": len(index_rows),
@@ -364,6 +371,13 @@ def main():
     p.add_argument("--noise-salt", default="",
                    help="eval-only salt for the sampler noise stream; '' = "
                         "legacy seeds (bit-exact)")
+    p.add_argument("--exec-horizon", type=int, default=8,
+                   help="ckpt: policies: actions executed per 16-action plan "
+                        "before re-planning (1..horizon)")
+    p.add_argument("--coherent-k", type=int, default=1,
+                   help="ckpt: policies: candidate chunks sampled per "
+                        "re-plan; keep the one best continuing the previous "
+                        "plan (1 = off)")
     p.add_argument("--perturb-bursts", type=int, default=None,
                    help="burst perturbation (group: all five or none): "
                         "number of bursts")
@@ -452,7 +466,8 @@ def main():
     index = run_collection(a.mode, a.suite, a.episodes or 0,
                            a.seed_namespace or "", bands, a.policy,
                            a.action_noise, a.out, a.device, a.task,
-                           a.sampler, a.noise_salt, perturb, takeover,
+                           a.sampler, a.noise_salt, a.exec_horizon,
+                           a.coherent_k, perturb, takeover,
                            shake)
     c = index["counts"]
     extra = (f", {c['driver_solved']} driver-solved scenes skipped"

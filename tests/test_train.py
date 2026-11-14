@@ -27,7 +27,7 @@ def corpus(tmp_path_factory):
     out = str(tmp_path_factory.mktemp("corpus"))
     run_collection("demos", "", 6, "test_train_corpus", list(CELLS4),
                    "teacher:auto4_v2", 0.0, out, "", "commanded",
-                   "ddpm100", "", None, None, None)
+                   "ddpm100", "", 8, 1, None, None, None)
     return out
 
 
@@ -83,7 +83,8 @@ def test_checkpoint_roundtrip_and_rollout(tmp_path):
     scene = bind_instruction(generate_scene4("test/ckpt_rollout/0", CONSTANTS),
                              0, "tile_a")
     policy = CheckpointPolicy.from_file(path, "cpu", "test/ckpt", "ddim10",
-                                        "", instr_ids(scene_dict_of(scene)))
+                                        "", instr_ids(scene_dict_of(scene)),
+                                        8, 1)
     res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False,
                   None, None)
     assert res.T > 0 and res.actions.shape[1] == 3
@@ -157,7 +158,7 @@ def golden_corpus(tmp_path_factory):
     out = str(tmp_path_factory.mktemp("golden_corpus"))
     run_collection("demos", "", 6, "test_selfsft_corpus", list(CELLS4),
                    "teacher:auto4_v2", 0.0, out, "", "commanded",
-                   "ddpm100", "", None, None, None)
+                   "ddpm100", "", 8, 1, None, None, None)
     return out
 
 

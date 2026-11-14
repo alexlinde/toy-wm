@@ -24,6 +24,8 @@ def evaluate_suite(suite_path: str, policy_name: str, device: str,
         _POLICY_SCENE["scene"] = scene
         _POLICY_SCENE["sampler"] = sampler
         _POLICY_SCENE["noise_salt"] = noise_salt
+        _POLICY_SCENE["exec_horizon"] = 8
+        _POLICY_SCENE["coherent_k"] = 1
         policy = make_policy(policy_name, scene.seed_path, device)
         res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False,
                       None, None)

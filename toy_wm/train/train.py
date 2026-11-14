@@ -56,7 +56,7 @@ def eval_model_bundle(model: PolicyModel, ema, device: str, suite_path: str,
         sp = f"{tag}/{scene.seed_path}"
         policy = CheckpointPolicy(eval_model, device, sp,
                                   eval_model.cfg.horizon // 2, "ddim10", "",
-                                  instr_ids(rec["scene"]))
+                                  instr_ids(rec["scene"]), 1)
         res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False,
                       None, None)
         succ += int(res.success)

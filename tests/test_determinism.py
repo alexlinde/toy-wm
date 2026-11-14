@@ -13,7 +13,7 @@ def _collect(tmp_path, name):
     out = str(tmp_path / name)
     run_collection("demos", "", 3, "test_determinism", list(CELLS4)[:3],
                    "teacher:auto4_v2", 0.0, out, "", "commanded",
-                   "ddpm100", "", None, None, None)
+                   "ddpm100", "", 8, 1, None, None, None)
     hashes = {}
     for p in sorted(glob.glob(os.path.join(out, "*.npz"))):
         _, meta = read_episode(p)

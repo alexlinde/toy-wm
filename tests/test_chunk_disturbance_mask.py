@@ -89,7 +89,7 @@ def test_end_to_end_report_count(tmp_path):
     out = str(tmp_path / "c")
     run_collection("demos", "", 5, "test/mask", ["o0_tile_a", "o0_tile_b"],
                    "teacher:push_v1", 0.0, out, "", "commanded", "ddpm100",
-                   "", PerturbSpec(bursts=2, length=4, motion=0.8,
+                   "", 8, 1, PerturbSpec(bursts=2, length=4, motion=0.8,
                                    grip_prob=0.5, window=20),
                    None, ShakeSpec(count=2, speed=16.0, window=20))
     with open(out + "/index.json") as f:

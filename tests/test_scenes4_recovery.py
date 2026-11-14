@@ -153,7 +153,7 @@ def test_collect_smoke(tmp_path):
     out = str(tmp_path / "rec")
     idx = run_collection("demos", "", 6, "testrec/smoke", list(CELLS4),
                          "teacher:auto4", 0.0, out, "", "commanded_rec",
-                         "ddpm100", "", None, None, None)
+                         "ddpm100", "", 8, 1, None, None, None)
     assert idx["counts"]["total"] == 6
     assert len(idx["episodes"]) == 6
     assert [e["band"] for e in idx["episodes"]] == list(CELLS4)

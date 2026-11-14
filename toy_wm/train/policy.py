@@ -21,11 +21,20 @@ MASK63 = (1 << 63) - 1
 
 class CheckpointPolicy(PixelPolicy):
     def __init__(self, model: PolicyModel, device: str, seed_path: str,
-                 exec_horizon: int, sampler, noise_salt, instr):
+                 exec_horizon: int, sampler, noise_salt, instr,
+                 coherent_k: int):
         """sampler: "ddpm100" | "ddim10". noise_salt: "" = legacy sample
         seed string (bit-exact); non-empty = eval-only independent noise
         stream. instr: int64 [4] instruction ids of the scene (required,
-        and must not be all-NULL)."""
+        and must not be all-NULL). exec_horizon: actions executed per plan,
+        1..horizon. coherent_k: candidates per re-plan (1 = off); K > 1
+        keeps the candidate whose head best continues the previous plan."""
+        horizon = model.cfg.horizon
+        if not 1 <= exec_horizon <= horizon:
+            raise ValueError(f"exec_horizon must be in [1, {horizon}], "
+                             f"got {exec_horizon}")
+        if coherent_k < 1:
+            raise ValueError(f"coherent_k must be >= 1, got {coherent_k}")
         if instr is None:
             raise ValueError(f"instr={model.cfg.instr!r} checkpoint "
                              "needs the scene's instruction ids; none "
@@ -44,20 +53,22 @@ class CheckpointPolicy(PixelPolicy):
         self.device = device
         self.seed_path = seed_path
         self.exec_horizon = exec_horizon
+        self.coherent_k = coherent_k
+        self.prev_chunk = None
         self.buffer = []
         self.prev_frame = None
         self.replan_count = 0
 
     @classmethod
     def from_file(cls, path: str, device: str, seed_path: str, sampler,
-                  noise_salt, instr):
+                  noise_salt, instr, exec_horizon: int, coherent_k: int):
         ckpt = torch.load(path, map_location=device, weights_only=False)
         cfg = config_from_dict(ckpt["config"])
         model = PolicyModel(cfg)
         state_key = "ema_state" if ckpt.get("ema_state") is not None else "model_state"
         model.load_state_dict(ckpt[state_key])
-        return cls(model, device, seed_path, cfg.horizon // 2, sampler,
-                   noise_salt, instr)
+        return cls(model, device, seed_path, exec_horizon, sampler,
+                   noise_salt, instr, coherent_k)
 
     def _replan(self, frame: np.ndarray, proprio: np.ndarray) -> None:
         prev = self.prev_frame if self.prev_frame is not None else frame
@@ -70,11 +81,37 @@ class CheckpointPolicy(PixelPolicy):
         else:
             sp = f"sample/{self.seed_path}/{self.replan_count}"
         gen.manual_seed(seed_from_path(sp) & MASK63)
+        if self.coherent_k == 1:
+            with torch.no_grad():
+                chunk = self.model.sample_chunk(obs_t, obs_tm1, prop,
+                                                self.instr, gen, self.sampler)
+            self.replan_count += 1
+            self.buffer = [chunk[0, i].cpu().numpy()
+                           for i in range(self.exec_horizon)]
+            return
+        k = self.coherent_k
         with torch.no_grad():
-            chunk = self.model.sample_chunk(obs_t, obs_tm1, prop, self.instr,
-                                            gen, self.sampler)
+            cands = self.model.sample_chunk(
+                obs_t.expand(k, *obs_t.shape[1:]),
+                obs_tm1.expand(k, *obs_tm1.shape[1:]),
+                prop.expand(k, *prop.shape[1:]),
+                self.instr.expand(k, *self.instr.shape[1:]),
+                gen, self.sampler)
         self.replan_count += 1
-        self.buffer = [chunk[0, i].cpu().numpy() for i in range(self.exec_horizon)]
+        if self.prev_chunk is None:
+            best = 0
+        else:
+            e = self.exec_horizon
+            n = cands.shape[1] - e
+            if n > 0:
+                err = ((cands[:, :n] - self.prev_chunk[None, e:e + n]) ** 2
+                       ).mean(dim=(1, 2))
+                best = int(torch.argmin(err))
+            else:
+                best = 0
+        self.prev_chunk = cands[best]
+        self.buffer = [cands[best, i].cpu().numpy()
+                       for i in range(self.exec_horizon)]
 
     def act_pixels(self, frame: np.ndarray, proprio: np.ndarray) -> tuple:
         if not self.buffer:
