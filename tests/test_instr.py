@@ -138,7 +138,7 @@ def _batch(n, seed):
             "obs_tm1": torch.rand(n, 3, 64, 64, generator=g),
             "proprio": torch.rand(n, 4, generator=g) * 2 - 1,
             "chunks": torch.rand(n, 16, 3, generator=g) * 2 - 1,
-            "valid": torch.ones(n, 16, dtype=torch.bool),
+            "sup": torch.ones(n, 16, dtype=torch.bool),
             "aux_instr": torch.from_numpy(np.tile(aux_targets_instr(
                 _f4(0, "ped")), (n, 1))),
             "instr": ids}
@@ -283,7 +283,7 @@ def test_filmg_loss_uses_grounded_targets():
     B = 4
     batch = {"obs_t": torch.rand(B, 3, 64, 64), "obs_tm1": torch.rand(B, 3, 64, 64),
              "proprio": torch.rand(B, 4), "chunks": torch.rand(B, 16, 3),
-             "valid": torch.ones(B, 16, dtype=torch.bool),
+             "sup": torch.ones(B, 16, dtype=torch.bool),
              "aux_instr": torch.zeros(B, AUX_DIM_INSTR),
              "aux_ground": torch.zeros(B, AUX_DIM_GROUND),
              "instr": torch.tensor([[0, 0, 2, 3]] * B)}

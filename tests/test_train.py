@@ -39,13 +39,12 @@ def test_dataset_shapes_padding_mask(corpus):
     b = train_ds.batch(idx)
     assert b["obs_t"].shape[1:] == (3, 64, 64)
     assert b["chunks"].shape[1:] == (16, 3)
-    assert b["valid"].dtype == torch.bool
-    # tail sample: padding repeats last action, valid mask marks the tail
+    assert b["sup"].dtype == torch.bool
+    # tail sample: padding repeats last action and stays supervised
     last = train_ds.n_samples - 1
     b2 = train_ds.batch(torch.tensor([last]))
-    assert bool(b2["valid"][0, 0]) and not bool(b2["valid"][0, -1])
-    a_last_valid = b2["chunks"][0][b2["valid"][0]][-1]
-    assert torch.allclose(b2["chunks"][0, -1], a_last_valid)
+    assert bool(b2["sup"].all())
+    assert torch.allclose(b2["chunks"][0, -1], b2["chunks"][0, 0])
 
 
 def test_norms():

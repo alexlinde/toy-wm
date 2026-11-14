@@ -97,8 +97,11 @@ class DPHead(nn.Module):
         self.act_dim = act_dim
 
     def loss(self, cond: torch.Tensor, chunks: torch.Tensor,
-             valid: torch.Tensor, gen: torch.Generator) -> torch.Tensor:
-        # DP-faithful: trains on the (repeat-last) padded sequence, no mask.
+             sup: torch.Tensor, gen: torch.Generator) -> torch.Tensor:
+        # DP-faithful: trains on the (repeat-last) padded sequence. `sup`
+        # [B, H] bool masks only positions after an in-chunk disturbance
+        # (their labels are already overwritten in the dataset); tail
+        # padding stays supervised. All-True takes the plain mse path.
         B = chunks.shape[0]
         x0 = chunks.transpose(1, 2)                              # [B, 3, H]
         t = torch.randint(0, self.n_steps, (B,), generator=gen,
@@ -108,7 +111,12 @@ class DPHead(nn.Module):
         ab = self.abar[t][:, None, None]
         xt = ab.sqrt() * x0 + (1 - ab).sqrt() * eps
         eps_hat = self.net(xt, t, cond)
-        return torch.nn.functional.mse_loss(eps_hat, eps)
+        if bool(sup.all()):
+            return torch.nn.functional.mse_loss(eps_hat, eps)
+        m = sup[:, None, :].to(eps_hat.dtype)                    # [B, 1, H]
+        se = (eps_hat - eps) ** 2 * m
+        den = (m.expand_as(se)).sum().clamp(min=1)
+        return se.sum() / den
 
     @torch.no_grad()
     def sample(self, cond: torch.Tensor, gen: torch.Generator) -> torch.Tensor:

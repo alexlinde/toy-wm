@@ -4,7 +4,9 @@ Episodes load in collection order from index.json; success-only filter is
 applied HERE, named and counted; the val split is the LAST `val_episodes`
 by collection index; composition is printed by the trainer on every run
 (LEARNINGS A8/A9). Samples are (2-frame obs, proprio, T_p-action chunk,
-valid mask); tails pad by repeating the last action.
+supervision mask `sup`); tails pad by repeating the last action and stay
+supervised (DP-faithful); only positions after an in-chunk disturbance are
+unsupervised, with their labels replaced by the last legitimate action.
 
 Obs/proprio normalization lives here and ONLY here (the deploy policy
 imports these functions): pixels /255, effector coords /32 - 1.
@@ -147,7 +149,7 @@ class ChunkDataset:
     frame_tm1: torch.Tensor  # [S] long
     proprio: torch.Tensor    # [S, 4] float32 raw (normalize at batch time)
     chunks: torch.Tensor     # [S, H, 3] float32
-    valid: torch.Tensor      # [S, H] bool
+    sup: torch.Tensor        # [S, H] bool supervision mask (False only after a disturbance cut)
     aux_instr: torch.Tensor  # [S, 12] float32 instruction-independent aux
     # targets (aux_targets_instr)
     aux_ground: torch.Tensor  # [S, 6] float32 instruction-grounded aux
@@ -161,7 +163,7 @@ class ChunkDataset:
             "obs_tm1": norm_pixels(self.frames[self.frame_tm1[idx]]),
             "proprio": norm_proprio(self.proprio[idx]),
             "chunks": self.chunks[idx],
-            "valid": self.valid[idx],
+            "sup": self.sup[idx],
             "aux_instr": self.aux_instr[idx],
             "aux_ground": self.aux_ground[idx],
             "instr": self.instr[idx],
@@ -214,7 +216,7 @@ def _episode_samples(arrays: dict, horizon: int, meta: dict) -> tuple:
     T = arrays["actions"].shape[0]
     obs = arrays["obs"]                      # [T+1, 64, 64, 3]
     chunks = np.zeros((T, horizon, 3), dtype=np.float32)
-    valid = np.zeros((T, horizon), dtype=bool)
+    sup = np.ones((T, horizon), dtype=bool)
     dist = disturbed_steps(meta, T)
     n_masked = 0
     for t in range(T):
@@ -222,18 +224,21 @@ def _episode_samples(arrays: dict, horizon: int, meta: dict) -> tuple:
         n = end - t
         chunks[t, :n] = arrays["actions"][t:end]
         chunks[t, n:] = arrays["actions"][end - 1]   # repeat-last padding
-        valid[t, :n] = True
         # label k (step t+k) is legitimate iff no step in [t, t+k-1] was
-        # disturbed: clear k > d - t for the first disturbed d >= t.
+        # disturbed: cut k > d - t for the first disturbed d >= t. Cut
+        # positions are unsupervised and relabelled with the last
+        # legitimate action, so post-disturbance actions never enter the
+        # network, even as noised input. Tail padding stays supervised.
         hit = np.flatnonzero(dist[t:end])
         if hit.size:
             cut = int(hit[0]) + 1
-            n_masked += int(valid[t, cut:].sum())
-            valid[t, cut:] = False
+            n_masked += max(n - cut, 0)    # real (non-padding) positions
+            sup[t, cut:] = False
+            chunks[t, cut:] = chunks[t, cut - 1]
     frame_t = np.arange(T)
     frame_tm1 = np.maximum(frame_t - 1, 0)           # t=0 duplicates frame 0
     return (obs[: T + 1], frame_t, frame_tm1, arrays["proprio"][:T], chunks,
-            valid, n_masked)
+            sup, n_masked)
 
 
 def load_corpus(demo_specs, horizon: int, val_episodes: int,
@@ -318,7 +323,7 @@ def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
             frame_tm1=torch.from_numpy(np.concatenate(ftm1_l)).long().to(device),
             proprio=torch.from_numpy(np.concatenate(prop_l)).to(device),
             chunks=torch.from_numpy(np.concatenate(ch_l)).to(device),
-            valid=torch.from_numpy(np.concatenate(va_l)).to(device),
+            sup=torch.from_numpy(np.concatenate(va_l)).to(device),
             aux_instr=torch.from_numpy(np.concatenate(auxi_l)).to(device),
             aux_ground=torch.from_numpy(np.concatenate(auxg_l)).to(device),
             instr=torch.from_numpy(np.concatenate(ins_l)).to(device),

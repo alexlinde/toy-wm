@@ -122,7 +122,7 @@ class PolicyModel(nn.Module):
         feats = self.encode(batch["obs_t"], batch["obs_tm1"],
                             batch["proprio"], batch["instr"])
         main = self.head.loss(feats["head_cond"], batch["chunks"],
-                              batch["valid"], gen)
+                              batch["sup"], gen)
         if self.aux_head is not None:
             pred = self.aux_head(feats["cond"])
             main = main + AUX_W * self._aux_loss_instr(
