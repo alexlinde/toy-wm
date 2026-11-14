@@ -34,19 +34,21 @@ def label(r):
     elif r["end"] == "short": base = "ended short"
     else: base = "inside tolerance, not held"
     return base, ("repeating small moves beside it" if loop else ("object still, effector elsewhere/steady" if still else "object still moving"))
-out = {}
-for cen, d in (("f4", "heldout_f4"), ("rec", "heldout_rec"), ("x2", "heldout_x2")):
-    cnt = Counter(); rows = []
-    for s in (0, 1, 2):
-        for p in sorted(glob.glob(f"runs/r7c/p2b/take_s{s}/{d}/*.npz")):
-            z = np.load(p, allow_pickle=True); m = json.loads(str(z["meta"]))
-            if m["success"] or "o1_tile_b" in m["band"]: continue
-            scene = any_scene_from_dict(m["scene"]); prs, tr = pairs_of(scene); pv = z["priv_state"]
-            rs = [classify(pv, t, gx) for t, gx in prs]
-            # the failing pair: the one furthest outside tolerance at the end (two-instruction), else the only one
-            r = max(rs, key=lambda q: abs(q["dend"]))
-            b, l = label(r); cnt[(b, l)] += 1; rows.append({"seed": s, "band": m["band"], **r, "class": b, "tail": l})
-    out[cen] = rows
-    print(f"== {cen}: {len(rows)} failed trained episodes")
-    for (b, l), n in sorted(cnt.items(), key=lambda kv: -kv[1]): print(f"  {n:3d}  {b:34s} | {l}")
-json.dump(out, open(sys.argv[1], "w"), indent=1)
+if __name__ == '__main__':
+    out = {}
+    for cen, d in (("f4", "heldout_f4"), ("rec", "heldout_rec"), ("x2", "heldout_x2")):
+        cnt = Counter(); rows = []
+        for s in (0, 1, 2):
+            for p in sorted(glob.glob(f"runs/r7c/p2b/take_s{s}/{d}/*.npz")):
+                z = np.load(p, allow_pickle=True); m = json.loads(str(z["meta"]))
+                if m["success"] or "o1_tile_b" in m["band"]: continue
+                scene = any_scene_from_dict(m["scene"]); prs, tr = pairs_of(scene); pv = z["priv_state"]
+                rs = [classify(pv, t, gx) for t, gx in prs]
+                # the failing pair: the one furthest outside tolerance at the end (two-instruction), else the only one
+                r = max(rs, key=lambda q: abs(q["dend"]))
+                b, l = label(r); cnt[(b, l)] += 1; rows.append({"seed": s, "band": m["band"], **r, "class": b, "tail": l})
+        out[cen] = rows
+        print(f"== {cen}: {len(rows)} failed trained episodes")
+        for (b, l), n in sorted(cnt.items(), key=lambda kv: -kv[1]): print(f"  {n:3d}  {b:34s} | {l}")
+    json.dump(out, open(sys.argv[1], "w"), indent=1)
+
