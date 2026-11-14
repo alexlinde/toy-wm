@@ -512,3 +512,81 @@ Program ≈ $215 of $500 at the start of R7c.
   - **Launch plan:** one A100, 6 fine-tunes + 48 evals, ≈ 1.3–1.5 h ≈
     $3 (three boxes ≈ 50 min ≈ $5 if speed matters more). Jobs:
     `artifacts/r7c_p2b_jobs.py`. R7c ≈ $35 of $60 after it.
+- **#7 (2026-11-14): Phase 2b read — TAKE adoptable; the PERT-M arm is
+  VOID (the mask never reached the loss); Phase 2c pre-registered.**
+  - **Run:** one A100, 15:58Z–17:20Z ≈ $2.8 (user's go 2026-11-14).
+    6 fine-tunes + 48 evals, no job failures, 0 exploits. Box
+    terminated, outputs pulled (12,984 files, count matched).
+  - **PERT-M is void, my error.** Commit 87c4bec cleared `valid` after
+    a disturbance, but `DPHead.loss` never read `valid` ("DP-faithful
+    … no mask"), so the fix changed nothing in training. PERT-M's
+    train loss equals Phase 2's PERT to 16 digits at every logged step
+    and all 8 censuses match scene for scene (x2: +0/−0). The tests
+    checked the mask array, not the loss. The #6 "flaw as cause"
+    verdict is therefore NOT READ: the hypothesis is still untested.
+    Side result: the clean-up commits left training and evaluation
+    numerics unchanged across boxes.
+  - **TAKE (base corpora + TKO_s + RTK_s; no masked data, valid):**
+    trained rows pooled over 3 seeds, vs CTL (and base):
+
+    | census | base | CTL | PERT | TAKE | TAKE vs CTL |
+    |---|---|---|---|---|---|
+    | F4 unperturbed /540 | 527 | 525 | 523 | 531 | +11/−5, p = 0.21 |
+    | recovery /516 | 470 | 469 | 460 | 484 | +30/−15, p = 0.036 |
+    | two-instruction /864 | 822 | 801 | 621 | 802 | +30/−29, p = 1 |
+    | F4 shk /540 | 465 | 472 | 462 | 482 | p = 0.23 |
+    | F4 bst /540 | 427 | 437 | 434 | 456 | p = 0.073 |
+    | F4 both /540 | 396 | 404 | 420 | 427 | +72/−49, p = 0.045 |
+    | F4 strong /540 | 320 | 327 | 337 | 331 | p = 0.82 |
+    | two-instr. both /864 | 306 | 310 | 378 | 335 | p = 0.105 |
+
+    Never-trained rows: F4 76/108, recovery 76/108, two-instruction
+    142/432 (CTL 79, 73, 141). **P-i PARTIAL** (427 vs 404, p = 0.045;
+    gain 23 of the 121 lost). **P-ii CLOSED** (484 vs MARK 495,
+    +17/−28, p = 0.135: no REGRESS). **P-iii MET** (two-instruction
+    92.8%). TAKE is adoptable under #6.
+  - **Eyes (seed 0 sheets, `runs/r7/eyes/r7c_p2b`):** TAKE's remaining
+    recovery failures are the same wedge / stall pictures as the
+    base's; its successes under bursts and shakes are real deliveries.
+  - **Wedge test (`artifacts/r7c_wedge.{py,json}`; user's question
+    2026-11-14).** Every failed tile episode of the base on trained
+    cells (47 = F4 + recovery, 3 seeds) replayed to its last frame and
+    handed to a teacher: the carry teacher (top-down pick, carry,
+    place) solves 45, the push teacher 46 (by train-pushing both
+    objects, up to ~80 steps). 24 of 47 end touching the other object
+    (9 also at a wall); 12 of the 24 overshot the tile into it; 8 of
+    47 had rested inside tolerance 4–9 steps before the policy pushed
+    again. The policy lifted the commanded object in 1 of the 45
+    push-method failures. Cause in the data: the single-instruction
+    teacher fixes push / carry from the start geometry and never
+    switches (the 180 near-miss tile demonstrations: 0 carries); the
+    carry teacher releases anywhere inside tolerance while the push
+    teacher corrects down to 0.33 × tolerance. Same test on TAKE: 33
+    tile failures (11 touching), carry solves 33. Proposed, NOT
+    pre-registered here (teacher change, needs the user's go): a
+    runtime carry when the push approach is obstructed, as
+    `Seq4x2Teacher` already does, and one finish rule for both
+    methods. Never-trained-pairing failures (77 of 216) are a
+    different class: 34 carry out a different, trained instruction
+    and 7 move only the other object; 6 are wedges. Deferred to R8 by
+    the user.
+  - **Fix (commit ba96167):** the dataset's `valid` becomes `sup`
+    (False only after a disturbance cut; tail padding stays
+    supervised, as before), labels after the cut are overwritten by
+    repeat-last so they cannot enter the network as noised input, and
+    `DPHead.loss` averages over supervised positions (all-True batches
+    take the old expression). Tests now assert on the loss and its
+    gradient, not only on the mask. Checked on the real SHK corpus
+    with base seed 0: 26.5% of positions unsupervised; loss 0.135 with
+    the mask, 0.347 with it ignored.
+  - **Phase 2c, PRE-REGISTERED before data:** PERT-M alone, exactly
+    #6's arm (3 seeds, same corpora, 20k steps, lr 5e-5 cosine, from
+    base seed s), on the fixed code; 3 fine-tunes + 24 evals on one
+    A100, ≈ 45 min ≈ $1.5, inside the $3–5 the user approved for this
+    test. Launch guard: the chain fails (`mask_inert`) if a seed's
+    step-500 train loss equals Phase 2's PERT value. Bars, the
+    flaw-as-cause rule and the PERT-M / TAKE selection rule are #6's,
+    unchanged, with TAKE read from Phase 2b. Jobs:
+    `artifacts/r7c_p2c_jobs.py`.
+  - **Budget:** R7c ≈ $35 of $60 after Phase 2b; program ≈ $250 of
+    $500.
