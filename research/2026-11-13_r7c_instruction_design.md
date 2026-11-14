@@ -770,3 +770,48 @@ Program ≈ $215 of $500 at the start of R7c.
     proposes smaller shapes or a bigger scene. That is a
     world-constants change (amendment, world_version bump, web twin)
     and belongs with R8's from-scratch retrain.
+- **#11 (2026-11-14): Phase 3 read — no sampler arm qualifies; the
+  deploy setting is unchanged (one sample, execute 8).**
+  - **Run:** one A100, 37 evals, 21:05–22:00Z, 0 failed jobs, 0
+    exploits. The default-flag re-run of seed 0's F4 census matches
+    TAKE's stored census on 216 of 216 scenes. Read:
+    `artifacts/r7c_p3_read.py` → `artifacts/r7c_p3.json`.
+  - **Table (trained rows, 3 seeds; never-trained after the bar):**
+
+    | census | TAKE | COH (K 8, E 8) | SHORT (K 1, E 4) | COH+SHORT (K 8, E 4) |
+    |---|---|---|---|---|
+    | F4 /540 | 531 \| 76 | 528 \| 74 | 517 \| 68 | 524 \| 73 |
+    | recovery /516 | 484 \| 76 | 481 \| 68 | 482 \| 65 | 476 \| 73 |
+    | two-instruction /864 | 802 \| 142 | 807 \| 143 | 784 \| 115 | 807 \| 132 |
+    | pooled unperturbed /1,920 | 1,817 | 1,816 | 1,783 | 1,807 |
+    | F4 `both` /540 | 427 \| 67 | 403 \| 57 | 402 \| 54 | 419 \| 54 |
+
+  - **Bars:** COH — **C-i NULL** (1,816 vs 1,817, +58/−59, p = 1.0);
+    **C-ii REGRESS** on F4 `both` (403 vs 427, +53/−77, p = 0.043).
+    SHORT — **C-i REGRESS** (1,783 vs 1,817, p = 0.008); C-ii REGRESS
+    on F4 (517 vs 531, p = 0.009) and F4 `both` (402 vs 427,
+    p = 0.044). COH+SHORT — **C-i NULL** (1,807 vs 1,817, p = 0.44);
+    C-ii held. **Selected: none.**
+  - **Descriptive (`artifacts/r7c_p3_disturbed.py`):** failed trained
+    episodes where a commanded delivery met the tracker's per-step
+    test (inside tolerance and settled) at some step and not at the
+    last one, pooled unperturbed: TAKE 17 of 103, COH 21 of 104, SHORT
+    28 of 137, COH+SHORT 26 of 113; on F4 `both`: 16 of 113, 30 of
+    137, 21 of 138, 23 of 121. The class the arms were aimed at did
+    not shrink under any of them.
+  - **Reading:** about 60 scenes flip each way between TAKE and COH,
+    so the per-scene outcome is sensitive to the draw, but choosing
+    the draw closest to the previous plan does not move the total; it
+    makes the policy slower to react to a disturbance (eyes,
+    `runs/r7/eyes/r7c_p3`: a disturbed episode in which the effector
+    holds the block in the air to the time limit). Re-planning every
+    4 steps is worse outright: the model was trained to commit to 8
+    of 16. The re-push of a delivered object is therefore not a
+    plan-switching artefact that inference-time selection removes;
+    the wrong mode is in the model's distribution at that
+    observation. That leaves it with R8 (definition of done, and the
+    1 px stop cue), as the user directed.
+  - **Code:** `--coherent-k` and `--exec-horizon` stay as evaluation
+    flags with their defaults (1, 8); nothing changes in the web twin.
+  - **Budget:** Phase 3 ≈ $1.4 (box up 21:00–22:05Z, terminated).
+    R7c ≈ $41 of $60; program ≈ $257 of $500.

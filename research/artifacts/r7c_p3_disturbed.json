@@ -1,0 +1,106 @@
+{
+ "take": {
+  "f4": {
+   "failed": 9,
+   "delivered_then_disturbed": 2,
+   "at_goal_at_end_hold_incomplete": 1,
+   "never_delivered": 6
+  },
+  "rec": {
+   "failed": 32,
+   "delivered_then_disturbed": 3,
+   "at_goal_at_end_hold_incomplete": 2,
+   "never_delivered": 27
+  },
+  "x2": {
+   "failed": 62,
+   "delivered_then_disturbed": 12,
+   "at_goal_at_end_hold_incomplete": 0,
+   "never_delivered": 50
+  },
+  "f4_both": {
+   "failed": 113,
+   "delivered_then_disturbed": 16,
+   "at_goal_at_end_hold_incomplete": 9,
+   "never_delivered": 88
+  }
+ },
+ "coh": {
+  "f4": {
+   "failed": 12,
+   "delivered_then_disturbed": 5,
+   "at_goal_at_end_hold_incomplete": 0,
+   "never_delivered": 7
+  },
+  "rec": {
+   "failed": 35,
+   "delivered_then_disturbed": 3,
+   "at_goal_at_end_hold_incomplete": 1,
+   "never_delivered": 31
+  },
+  "x2": {
+   "failed": 57,
+   "delivered_then_disturbed": 13,
+   "at_goal_at_end_hold_incomplete": 1,
+   "never_delivered": 43
+  },
+  "f4_both": {
+   "failed": 137,
+   "delivered_then_disturbed": 30,
+   "at_goal_at_end_hold_incomplete": 5,
+   "never_delivered": 102
+  }
+ },
+ "short": {
+  "f4": {
+   "failed": 23,
+   "delivered_then_disturbed": 6,
+   "at_goal_at_end_hold_incomplete": 2,
+   "never_delivered": 15
+  },
+  "rec": {
+   "failed": 34,
+   "delivered_then_disturbed": 3,
+   "at_goal_at_end_hold_incomplete": 3,
+   "never_delivered": 28
+  },
+  "x2": {
+   "failed": 80,
+   "delivered_then_disturbed": 19,
+   "at_goal_at_end_hold_incomplete": 1,
+   "never_delivered": 60
+  },
+  "f4_both": {
+   "failed": 138,
+   "delivered_then_disturbed": 21,
+   "at_goal_at_end_hold_incomplete": 7,
+   "never_delivered": 110
+  }
+ },
+ "cohshort": {
+  "f4": {
+   "failed": 16,
+   "delivered_then_disturbed": 9,
+   "at_goal_at_end_hold_incomplete": 0,
+   "never_delivered": 7
+  },
+  "rec": {
+   "failed": 40,
+   "delivered_then_disturbed": 7,
+   "at_goal_at_end_hold_incomplete": 1,
+   "never_delivered": 32
+  },
+  "x2": {
+   "failed": 57,
+   "delivered_then_disturbed": 10,
+   "at_goal_at_end_hold_incomplete": 0,
+   "never_delivered": 47
+  },
+  "f4_both": {
+   "failed": 121,
+   "delivered_then_disturbed": 23,
+   "at_goal_at_end_hold_incomplete": 3,
+   "never_delivered": 95
+  }
+ }
+}
