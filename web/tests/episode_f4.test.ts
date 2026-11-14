@@ -2,9 +2,12 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { Episode } from "../lib/episode";
 import { C, restZ } from "../lib/scenes";
-import { bindInstruction, generateScene4, recoveryScene4 } from "../lib/scenes4";
+import {
+  bindInstruction, bindInstructions2, generateScene4, recoveryScene4,
+} from "../lib/scenes4";
+import { sceneOf } from "./helpers";
 
-const ped = JSON.parse(readFileSync("fixtures/engine_ped_start.json", "utf8"));
+const fx = JSON.parse(readFileSync("fixtures/engine_goldens.json", "utf8"));
 
 function state(ep: Episode): number[] {
   const out = [ep.engine.effX, ep.engine.effZ];
@@ -12,50 +15,91 @@ function state(ep: Episode): number[] {
   return out;
 }
 
-describe("pedestal start-height rule (engine golden, bit-exact)", () => {
-  for (const g of ped) {
-    it(`${g.seed_path} ${g.goal_slot} (${g.ped_mode}): ${g.n_steps} zero steps`,
-       async () => {
-      const base = await recoveryScene4(g.seed_path, g.obj_slot, g.goal_slot);
-      const ep = new Episode(bindInstruction(base, g.obj_slot, g.goal_slot, true));
-      const check = (t: string) => {
-        const got = state(ep);
-        const want = g.checks[t] as number[];
-        expect(got.length).toBe(want.length);
-        for (let i = 0; i < want.length; i++) {
-          if (got[i] !== want[i]) {
-            throw new Error(`t=${t} idx=${i}: got ${got[i]} want ${want[i]}`);
+function sameExact(got: number[], want: number[], where: string) {
+  expect(got.length).toBe(want.length);
+  for (let i = 0; i < want.length; i++) {
+    if (got[i] !== want[i]) {
+      throw new Error(`${where} idx=${i}: got ${got[i]} want ${want[i]}`);
+    }
+  }
+}
+
+/** Teacher episodes replayed through the TS Episode: its constructor
+ * (scene twins + the pedestal spawn rule) must give the lab's initial
+ * engine state, the engine must stay bit-exact, and the TS tracker must
+ * fire on the same step as eval/truth.py make_tracker (incl. the
+ * per-instruction completion steps of Commanded2Tracker). */
+describe("episodes vs the lab (engine bit-exact + truth tracker)", () => {
+  for (const name of Object.keys(fx)) {
+    it(name, async () => {
+      const g = fx[name];
+      const ep = new Episode(await sceneOf(g.scene));
+      expect(ep.maxSteps).toBe(g.truth.t_max);
+      sameExact(state(ep), g.checks["0"], `${name} t=0`);
+      let tSuccess = -1;
+      for (let t = 0; t < g.inputs.length; t++) {
+        const [dxU, dzU, grip] = g.inputs[t];
+        ep.engine.controlStep(dxU, dzU, grip === 1);
+        const done = ep.tracker.update(ep.engine);
+        const key = String(t + 1);
+        if (g.checks[key]) sameExact(state(ep), g.checks[key], `${name} t=${key}`);
+        if (g.truth.dists[key]) {
+          const d = ep.tracker.dists(ep.engine);
+          for (let k = 0; k < d.length; k++) {
+            expect(Math.abs(d[k] - g.truth.dists[key][k])).toBeLessThan(1e-12);
           }
         }
-      };
-      check("0");
-      for (let t = 0; t < g.n_steps; t++) {
-        ep.engine.controlStep(0, 0, false);
-        if (g.checks[String(t + 1)]) check(String(t + 1));
+        if (done) { tSuccess = t; break; }
+      }
+      expect(tSuccess).toBe(g.truth.t_success);
+      if (g.truth.stage_done_t) {
+        expect(ep.tracker.stageDoneT).toEqual(g.truth.stage_done_t);
       }
     });
   }
 
-  it("a ped-on start rests on the pedestal top, a ground start at rest height",
-     async () => {
-    const on = ped.find((g: { ped_mode: string; goal_slot: string }) =>
-      g.goal_slot === "ped" && g.ped_mode === "on");
-    const base = await recoveryScene4(on.seed_path, on.obj_slot, on.goal_slot);
-    const ep = new Episode(bindInstruction(base, on.obj_slot, on.goal_slot, true));
-    const b = ep.engine.bodies[on.obj_slot];
+  it("covers placing, carrying, near-miss starts and two instructions", () => {
+    const names = Object.keys(fx);
+    expect(names.filter((n) => fx[n].scene.pairs.length === 2).length)
+      .toBeGreaterThanOrEqual(2);
+    expect(names.some((n) => fx[n].scene.near_miss
+      && fx[n].scene.pairs[0][1] === "ped")).toBe(true);
+    expect(names.some((n) => fx[n].inputs.some((a: number[]) => a[2] === 1)))
+      .toBe(true);
+  });
+
+  it("a near-miss start on the pedestal rests on its top", async () => {
+    const n = Object.keys(fx).find((k) => fx[k].scene.near_miss
+      && fx[k].scene.pairs[0][1] === "ped") as string;
+    const ep = new Episode(await sceneOf(fx[n].scene));
+    const b = ep.engine.bodies[fx[n].scene.pairs[0][0]];
     expect(b.z).toBe(restZ(b.shape) + C.pedHeight);
-    const tile = ped.find((g: { goal_slot: string }) => g.goal_slot === "tile_a");
-    const bt = await recoveryScene4(tile.seed_path, tile.obj_slot, "tile_a");
-    const et = new Episode(bindInstruction(bt, tile.obj_slot, "tile_a", true));
-    const t = et.engine.bodies[tile.obj_slot];
-    expect(t.z).toBe(restZ(t.shape));
+  });
+});
+
+describe("two instructions: tracker semantics", () => {
+  it("needs both at once; the first done alone is not success", async () => {
+    const s = bindInstructions2(await generateScene4("webfix4x2/0"),
+                                [[0, "tile_a"], [1, "tile_b"]]);
+    const ep = new Episode(s);
+    expect(ep.maxSteps).toBe(C.tMaxTwoStage);
+    expect(ep.instr).toEqual([0, 0, 1, 1]);
+    ep.engine.bodies[0].x = s.tileXa;
+    let done = false;
+    for (let k = 0; k < C.holdSteps + 5; k++) done = ep.tracker.update(ep.engine);
+    expect(done).toBe(false);
+    expect(ep.tracker.stageDoneT[0]).toBe(C.holdSteps - 1);
+    expect(ep.tracker.stageDoneT[1]).toBe(-1);
+    ep.engine.bodies[1].x = s.tileXb;
+    for (let k = 0; k < C.holdSteps; k++) done = ep.tracker.update(ep.engine);
+    expect(done).toBe(true);
   });
 });
 
 describe("F4 success scoring (truth.py make_tracker contract)", () => {
   it("tile goal: on the ground within tolerance, held and settled", async () => {
     const base = await generateScene4("webfix4/0");
-    const s = bindInstruction(base, 0, "tile_a", true);
+    const s = bindInstruction(base, 0, "tile_a");
     const ep = new Episode(s);
     expect(ep.tracker.update(ep.engine)).toBe(false);
     const b = ep.engine.bodies[0];
@@ -68,7 +112,7 @@ describe("F4 success scoring (truth.py make_tracker contract)", () => {
   it("pedestal goal: x at the pedestal is not enough, it must be on top",
      async () => {
     const base = await generateScene4("webfix4/0");
-    const s = bindInstruction(base, 0, "ped", true);
+    const s = bindInstruction(base, 0, "ped");
     const ep = new Episode(s);
     const b = ep.engine.bodies[0];
     b.x = s.pedX; b.z = restZ(b.shape);       // on the ground (inside) -> no
@@ -83,10 +127,10 @@ describe("F4 success scoring (truth.py make_tracker contract)", () => {
   it("a tile goal does not demand elevation although the scene has a pedestal",
      async () => {
     const base = await generateScene4("webfix4/1");
-    const ep = new Episode(bindInstruction(base, 1, "tile_b", true));
+    const ep = new Episode(bindInstruction(base, 1, "tile_b"));
     const x = ep.engine.pedX;
     expect(x).not.toBeNull();
-    ep.engine.bodies[1].x = bindInstruction(base, 1, "tile_b", true).tileXb;
+    ep.engine.bodies[1].x = bindInstruction(base, 1, "tile_b").tileXb;
     let done = false;
     for (let k = 0; k < C.holdSteps; k++) done = ep.tracker.update(ep.engine);
     expect(done).toBe(true);
@@ -97,7 +141,7 @@ describe("Episode.nudge invariants (interactive, no Python twin)", () => {
   const wallLo = C.wallXLo, wallHi = C.wallXHi;
 
   async function f4(seed: string, o: number, g: "tile_a" | "tile_b" | "ped") {
-    return new Episode(bindInstruction(await generateScene4(seed), o, g, true));
+    return new Episode(bindInstruction(await generateScene4(seed), o, g));
   }
 
   it("puts the target `offset` from its goal, zeroes velocity, resets the "
@@ -146,7 +190,7 @@ describe("Episode.nudge invariants (interactive, no Python twin)", () => {
   it("an object on the pedestal stays on top while over it, else drops "
      + "to ground rest height", async () => {
     const base = await recoveryScene4("webfix4r/1", 0, "ped");
-    const s = bindInstruction(base, 0, "ped", true);
+    const s = bindInstruction(base, 0, "ped");
     const small = new Episode(s);
     const b = small.engine.bodies[0];
     const topZ = restZ(b.shape) + C.pedHeight;
@@ -166,7 +210,7 @@ describe("Episode.nudge invariants (interactive, no Python twin)", () => {
 
   it("never drops a ground object into the pedestal body", async () => {
     const base = await generateScene4("webfix4/0");
-    const s = bindInstruction(base, 0, "tile_a", true);
+    const s = bindInstruction(base, 0, "tile_a");
     // approach the pedestal from its open side, nudging toward it
     const open = s.pedX < 32 ? 1 : -1;
     for (const mag of [5, 7]) {

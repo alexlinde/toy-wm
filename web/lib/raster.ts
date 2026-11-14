@@ -2,10 +2,11 @@
  * Rasterizer: TS half of the contract with toy_wm/world/raster.py.
  * Same 256x256 supersampled grid, same painter order, same colors; the
  * 64x64 obs downsample uses round-half-to-even to match numpy exactly.
- * Golden fixtures: web/fixtures/frames.json (byte-exact t=0 obs).
+ * No goal marker is drawn (retired with the marker-based tasks).
+ * Golden fixtures: web/fixtures/frames4.json (byte-exact obs).
  */
 
-import { C, Shape, objectHalfWidth, restZ } from "./scenes";
+import { C, Shape } from "./scenes";
 
 export const SCALE = 4;
 export const HI = 64 * SCALE;
@@ -26,13 +27,6 @@ export interface DrawObject {
   x: number;
   z: number;
   angle: number;
-}
-
-export interface Marker {
-  shape: Shape;
-  colorIdx: number;
-  x: number;
-  z: number;
 }
 
 // world coords of supersampled pixel centers (row 0 = top)
@@ -56,28 +50,6 @@ function paintCircle(
     for (let col = colLo; col <= colHi; col++) {
       const dx = worldX(col) - cx;
       if (dx * dx + dz * dz <= r2) {
-        const o = (row * HI + col) * 3;
-        img[o] = color[0]; img[o + 1] = color[1]; img[o + 2] = color[2];
-      }
-    }
-  }
-}
-
-function paintRing(
-  img: Uint8Array, cx: number, cz: number, rOut: number, rIn: number,
-  color: readonly number[],
-): void {
-  const ro2 = rOut * rOut, ri2 = rIn * rIn;
-  const rowLo = Math.max(0, Math.floor((64 - cz - rOut) * SCALE) - 1);
-  const rowHi = Math.min(HI - 1, Math.ceil((64 - cz + rOut) * SCALE) + 1);
-  const colLo = Math.max(0, Math.floor((cx - rOut) * SCALE) - 1);
-  const colHi = Math.min(HI - 1, Math.ceil((cx + rOut) * SCALE) + 1);
-  for (let row = rowLo; row <= rowHi; row++) {
-    const dz = worldZ(row) - cz;
-    for (let col = colLo; col <= colHi; col++) {
-      const dx = worldX(col) - cx;
-      const d2 = dx * dx + dz * dz;
-      if (d2 <= ro2 && d2 > ri2) {
         const o = (row * HI + col) * 3;
         img[o] = color[0]; img[o + 1] = color[1]; img[o + 2] = color[2];
       }
@@ -115,30 +87,10 @@ function paintBox(
   }
 }
 
-function paintBoxOutline(
-  img: Uint8Array, cx: number, cz: number, halfOut: number, halfIn: number,
-  color: readonly number[],
-): void {
-  const rowLo = Math.max(0, Math.floor((64 - cz - halfOut) * SCALE) - 1);
-  const rowHi = Math.min(HI - 1, Math.ceil((64 - cz + halfOut) * SCALE) + 1);
-  const colLo = Math.max(0, Math.floor((cx - halfOut) * SCALE) - 1);
-  const colHi = Math.min(HI - 1, Math.ceil((cx + halfOut) * SCALE) + 1);
-  for (let row = rowLo; row <= rowHi; row++) {
-    const dz = worldZ(row) - cz;
-    for (let col = colLo; col <= colHi; col++) {
-      const dx = worldX(col) - cx;
-      if (boxMask(dx, dz, halfOut, 1, 0) && !boxMask(dx, dz, halfIn, 1, 0)) {
-        const o = (row * HI + col) * 3;
-        img[o] = color[0]; img[o + 1] = color[1]; img[o + 2] = color[2];
-      }
-    }
-  }
-}
-
 /** Render one frame at 256x256 RGB (Uint8Array length HI*HI*3). */
 export function drawScene256(
   effectorX: number, effectorZ: number, gripClosed: boolean,
-  objects: DrawObject[], markers: Marker[], pedX: number | null,
+  objects: DrawObject[], pedX: number | null,
   tiles: [number, readonly number[]][] | null,
 ): Uint8Array {
   const img = new Uint8Array(HI * HI * 3);
@@ -168,15 +120,6 @@ export function drawScene256(
           }
         }
       }
-    }
-  }
-  // goal markers (hollow, under bodies), in list order (multi-goal, R2)
-  for (const marker of markers) {
-    const mcol = OBJECT_COLORS[marker.colorIdx];
-    if (marker.shape === "ball") {
-      paintRing(img, marker.x, marker.z, 5.7, 4.5, mcol);
-    } else {
-      paintBoxOutline(img, marker.x, marker.z, 5.5, 4.3, mcol);
     }
   }
   // objects in index order
@@ -217,24 +160,4 @@ export function downsampleToObs(img256: Uint8Array): Uint8Array {
     }
   }
   return out;
-}
-
-export function markersFor(scene: {
-  objects: { shape: Shape; colorIdx: number }[];
-  goals?: [number, number][];
-  targetIdx?: number;
-  goalX?: number;
-  pedX?: number;
-}): Marker[] {
-  const goals: [number, number][] = scene.goals ??
-    [[scene.targetIdx as number, scene.goalX as number]];
-  return goals.map(([ti, gx]) => {
-    const t = scene.objects[ti];
-    // pedestal goal: marker floats at the placed object's rest height
-    // (world.py render256 contract)
-    const z = scene.pedX !== undefined && gx === scene.pedX
-      ? C.groundZ + C.pedHeight + objectHalfWidth(t.shape)
-      : restZ(t.shape);
-    return { shape: t.shape, colorIdx: t.colorIdx, x: gx, z };
-  });
 }

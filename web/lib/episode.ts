@@ -1,98 +1,99 @@
 /**
- * Closed-loop episode driver on the BIT-EXACT engine (world v2):
+ * Closed-loop episode driver on the BIT-EXACT engine (world v3):
  * TS engine twin + TS raster + ONNX policy, mirroring the Python
- * rollout loop (obs BEFORE step; success-hold terminator; T <= tMax).
- * Physics is bit-identical to the lab; policy rollouts can diverge at
- * NN-inference float level (ORT-wasm vs torch, ~1e-6/call).
+ * rollout loop (obs BEFORE step; success-hold terminator; T <= tMax,
+ * the two-stage budget for two instructions). Physics is bit-identical to
+ * the lab; policy rollouts can diverge at NN-inference float level
+ * (ORT-wasm vs torch, ~1e-6/call).
  */
 
 import { Engine } from "./engine";
 import { PolicyRunner } from "./policy";
 import { C, TILE_COLOR_A, TILE_COLOR_B, objectHalfWidth, restZ } from "./scenes";
-import { AnyScene, goalsOf, pedXOf } from "./scenes2";
-import { DrawObject, downsampleToObs, drawScene256, markersFor } from "./raster";
-import { TF1Tracker, TF2Tracker, Tracker } from "./truth6";
+import { DrawObject, downsampleToObs, drawScene256 } from "./raster";
+import { Task4, instrIds } from "./scenes4";
 
 export interface EpisodeStatus {
   t: number;
+  /** worst instruction's distance (the lab's dist) */
   dist: number;
+  /** per-instruction distance, in instruction order */
+  dists: number[];
   done: boolean;
   success: boolean;
 }
 
-/** The one success predicate (eval/truth.py mirror): every goal at
- * tolerance AND settled — plus, for the pedestal goal, resting ON the
- * pedestal (min-z) — held holdSteps consecutive control steps. */
-export class SuccessTracker implements Tracker {
-  private hold = 0;
-  private goals: [number, number][];
-  private minZ: number | null;
+const f32 = Math.fround;
 
-  constructor(scene: AnyScene) {
-    this.goals = goalsOf(scene);
-    const pedX = pedXOf(scene);
-    // world-v3 bound instructions carry goalKind: F4 scenes always
-    // have a pedestal, so min-z applies only to PED goals (truth.py
-    // make_tracker contract)
-    const kind = (scene as { goalKind?: string }).goalKind;
-    const pedGoal = kind !== undefined ? kind === "ped" : pedX !== null;
-    if (pedGoal && pedX !== null) {
-      const t = scene.objects[this.goals[0][0]];
-      this.minZ = C.groundZ + C.pedHeight + objectHalfWidth(t.shape) - 0.5;
-    } else {
-      this.minZ = null;
-    }
+/** The success predicate (eval/truth.py make_tracker twin): every
+ * instruction's object within tolerance of its destination AND settled,
+ * plus, for a pedestal destination, resting ON the pedestal (min-z), all
+ * at once for holdSteps consecutive control steps. With one instruction
+ * this is SuccessTracker (tile) / PlaceTracker (pedestal); with two it is
+ * Commanded2Tracker (completion order not enforced; stageDoneT[k] = first
+ * step pair k's own condition had held holdSteps). The lab feeds the
+ * float32 priv_state, so positions and speeds are rounded to float32
+ * here too. */
+export class CommandTracker {
+  private hold = 0;
+  private goalHold: number[];
+  readonly stageDoneT: number[];
+  private t = 0;
+  private goals: [number, number][];
+  private minZs: (number | null)[];
+
+  constructor(scene: Task4) {
+    this.goals = scene.goals;
+    this.minZs = scene.pairs.map(([o, g]) => g === "ped"
+      ? C.groundZ + C.pedHeight + objectHalfWidth(scene.objects[o].shape) - 0.5
+      : null);
+    this.goalHold = this.goals.map(() => 0);
+    this.stageDoneT = this.goals.map(() => -1);
+  }
+
+  dists(eng: Engine): number[] {
+    return this.goals.map(([ti, gx]) => Math.abs(f32(eng.bodies[ti].x) - gx));
+  }
+
+  dist(eng: Engine): number {
+    return Math.max(...this.dists(eng));
   }
 
   update(eng: Engine): boolean {
     let allOk = true;
-    for (const [ti, gx] of this.goals) {
+    this.goals.forEach(([ti, gx], k) => {
       const b = eng.bodies[ti];
-      const speed = Math.hypot(b.vx, b.vz);
-      let ok = Math.abs(b.x - gx) <= C.tolSuccess && speed <= C.vSettle;
-      if (this.minZ !== null) ok = ok && b.z >= this.minZ;
+      const speed = f32(Math.hypot(f32(b.vx), f32(b.vz)));
+      let ok = Math.abs(f32(b.x) - gx) <= C.tolSuccess && speed <= C.vSettle;
+      const mz = this.minZs[k];
+      if (mz !== null) ok = ok && f32(b.z) >= mz;
+      this.goalHold[k] = ok ? this.goalHold[k] + 1 : 0;
+      if (this.goalHold[k] >= C.holdSteps && this.stageDoneT[k] < 0) {
+        this.stageDoneT[k] = this.t;
+      }
       allOk = allOk && ok;
-    }
-    if (allOk) this.hold += 1; else this.hold = 0;
+    });
+    this.hold = allOk ? this.hold + 1 : 0;
+    this.t += 1;
     return this.hold >= C.holdSteps;
   }
-
-  dist(eng: Engine): number {
-    let d = 0;
-    for (const [ti, gx] of this.goals) {
-      d = Math.max(d, Math.abs(eng.bodies[ti].x - gx));
-    }
-    return d;
-  }
-}
-
-/** The truth factory (truth.py make_tracker mirror): the R6
- * teacher-free families dispatch on their explicit kind; everything else
- * keeps the goal/pedestal SuccessTracker. */
-export function makeTracker(scene: AnyScene): Tracker {
-  if ("tfKind" in scene) {
-    if (scene.tfKind === "tf1") {
-      return new TF1Tracker(scene.objects.map((o) => o.shape), scene.pedX,
-                            scene.markerX);
-    }
-    if (scene.tfKind === "tf2") return new TF2Tracker();
-    throw new Error(`unknown scene kind ${(scene as { tfKind: string }).tfKind}`);
-  }
-  return new SuccessTracker(scene);
 }
 
 export class Episode {
   engine: Engine;
-  tracker: Tracker;
+  tracker: CommandTracker;
   status: EpisodeStatus;
-  private scene: AnyScene;
+  readonly scene: Task4;
+  /** the policy's instruction ids [obj1, goal1, obj2, goal2] */
+  readonly instr: number[];
   private tMax: number;
   private gripPrev = false;
   private t = 0;
 
-  constructor(scene: AnyScene) {
+  constructor(scene: Task4) {
     this.scene = scene;
-    const pedX = pedXOf(scene);
+    this.instr = instrIds(scene);
+    const pedX = scene.pedX;
     this.engine = new Engine(
       scene.objects.map((o) => {
         const half = objectHalfWidth(o.shape);
@@ -105,10 +106,15 @@ export class Episode {
         ] as [string, number, number, number, number];
       }),
       scene.effX0, scene.effZ0, pedX);
-    this.tracker = makeTracker(scene);
-    this.tMax = goalsOf(scene).length > 1 ? C.tMaxTwoStage : C.tMax;
-    this.status = { t: 0, dist: this.tracker.dist(this.engine), done: false,
-                    success: false };
+    this.tracker = new CommandTracker(scene);
+    this.tMax = scene.pairs.length > 1 ? C.tMaxTwoStage : C.tMax;
+    this.status = this.freshStatus();
+  }
+
+  private freshStatus(): EpisodeStatus {
+    return { t: 0, dist: this.tracker.dist(this.engine),
+             dists: this.tracker.dists(this.engine), done: false,
+             success: false };
   }
 
   /** Episode horizon in control steps (the timeout). */
@@ -124,15 +130,9 @@ export class Episode {
   }
 
   render256(): Uint8Array {
-    const sc = this.scene as { tileXa?: number; tileXb?: number;
-                               marker?: boolean };
-    const tiles: [number, readonly number[]][] = [];
-    if (sc.tileXa !== undefined) tiles.push([sc.tileXa, TILE_COLOR_A]);
-    if (sc.tileXb !== undefined) tiles.push([sc.tileXb, TILE_COLOR_B]);
-    const markers = sc.marker === false ? [] : markersFor(this.scene);
     return drawScene256(this.engine.effX, this.engine.effZ, this.gripPrev,
-      this.drawObjects(), markers, pedXOf(this.scene),
-      tiles.length ? tiles : null);
+      this.drawObjects(), this.scene.pedX,
+      [[this.scene.tileXa, TILE_COLOR_A], [this.scene.tileXb, TILE_COLOR_B]]);
   }
 
   /**
@@ -149,7 +149,7 @@ export class Episode {
    * displacement actually applied.
    */
   nudge(offset: number): number {
-    const goals = goalsOf(this.scene);
+    const goals = this.scene.goals;
     let ti = goals[0][0];
     let tgx = goals[0][1];
     let best = Infinity;
@@ -195,9 +195,8 @@ export class Episode {
     b.vz = 0.0;
     eng.latchedIdx = null;
     this.t = 0;
-    this.tracker = makeTracker(this.scene);
-    this.status = { t: 0, dist: this.tracker.dist(eng), done: false,
-                    success: false };
+    this.tracker = new CommandTracker(this.scene);
+    this.status = this.freshStatus();
     return x - x0;
   }
 
@@ -211,7 +210,7 @@ export class Episode {
   async tick(policy: PolicyRunner): Promise<EpisodeStatus> {
     if (this.status.done) return this.status;
     const obs = downsampleToObs(this.render256());
-    const action = await policy.act(obs, this.proprio());
+    const action = await policy.act(obs, this.proprio(), this.instr);
     const clip = (v: number) => Math.max(-1, Math.min(1, v));
     const grip = action[2] > 0.5;
     this.engine.controlStep(clip(action[0]) * C.maxStep,
@@ -222,6 +221,7 @@ export class Episode {
     this.status = {
       t: this.t,
       dist: this.tracker.dist(this.engine),
+      dists: this.tracker.dists(this.engine),
       done: success || this.t >= this.tMax,
       success,
     };

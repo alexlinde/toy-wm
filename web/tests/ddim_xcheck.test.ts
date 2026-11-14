@@ -1,4 +1,4 @@
-// Cross-check of the DDIM (eta=0) branch of PolicyRunner.ddpmSample against
+// Cross-check of PolicyRunner.sampleChunk (DDIM, eta=0) against
 // the Python twin DPHead.sample_ddim (tests/test_ddim_twin.py). The denoiser
 // is replaced by an analytic eps(x,k) so only the sampler arithmetic is
 // compared. Fixture: ../tests/fixtures/ddim_ts.json (inputs written by
@@ -13,12 +13,10 @@ describe("ddim twin", () => {
   it("TS ddim output matches fixture", async () => {
     const fx = JSON.parse(readFileSync(FX, "utf8"));
     const runner: any = new PolicyRunner();
-    runner.arm = "dp";
-    runner.manifest = { models: { dp: { schedule: {
-      n_steps: fx.n_steps, abar: fx.abar } } } };
-    runner.ddimSteps = fx.n_ddim;
+    runner.manifest = { schedule: { n_steps: fx.n_steps, abar: fx.abar },
+                        sampler: { kind: "ddim", steps: fx.n_ddim, eta: 0 } };
     const trace: number[] = [];
-    runner.sessions["dp_eps"] = { run: async (f: any) => {
+    runner.eps = { run: async (f: any) => {
       const x = f.x.data as Float32Array;
       const k = Number(f.t.data[0]);
       trace.push(k);
@@ -29,15 +27,8 @@ describe("ddim twin", () => {
       }
       return { eps: { data: eps } };
     } };
-    // inject x_T by overwriting the runner's own initial draw on the
-    // first denoiser call.
-    const realRun = runner.sessions["dp_eps"].run;
-    let first = true;
-    runner.sessions["dp_eps"].run = async (f: any) => {
-      if (first) { f.x.data.set(Float32Array.from(fx.xT)); first = false; }
-      return realRun(f);
-    };
-    const out: Float32Array = await runner.ddpmSample({});
+    const out: Float32Array = await runner.sampleChunk(
+      {}, Float32Array.from(fx.xT));
     if (process.env.DDIM_WRITE) {
       fx.taus = trace; fx.out_ts = Array.from(out);
       writeFileSync(FX, JSON.stringify(fx));

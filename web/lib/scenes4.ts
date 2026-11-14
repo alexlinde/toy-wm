@@ -2,10 +2,12 @@
  * F4 commanded scenes: TS half of the contract with
  * toy_wm/world/scenes4.py (constructive flank layout). Contract draw
  * order: shapes(2), side, ped_x, tile_lo, tile_hi, swap, obj_x0,
- * obj_x1 (50-try rejection each), eff_x, eff_z. Golden fixtures:
- * fixtures/scenes4.json. The web runs the MARKER variant (the goal is
- * conveyed only in pixels). recoveryScene4 twins the R7 amendment #12
- * near-miss starts (fixtures/scenes4_rec.json).
+ * obj_x1 (50-try rejection each), eff_x, eff_z. Nothing in the image says
+ * which object goes where: the task is a bound instruction of one or two
+ * (object, destination) pairs, given to the policy as token ids
+ * (instrIds). bindInstruction / bindInstructions2 twin the Python
+ * binders; recoveryScene4 twins the near-miss starts. Golden fixtures:
+ * fixtures/scenes4.json, fixtures/scenes4_rec.json.
  */
 
 import { SceneRandom, gridUniform, rngFor } from "./rng";
@@ -13,6 +15,26 @@ import { C, ObjectSpec, SHAPES, Shape, objectHalfWidth } from "./scenes";
 
 export const GOALS4 = ["tile_a", "tile_b", "ped"] as const;
 export type Goal4 = (typeof GOALS4)[number];
+/** One instruction: object slot (0 red, 1 green) -> destination. */
+export type Pair = [number, Goal4];
+
+/** The pairing training never demonstrated: green object -> magenta tile
+ * (scenes4.py HELDOUT_COMBO). */
+export const HELDOUT_COMBO: Pair = [1, "tile_b"];
+
+export function isHeldoutPair(p: Pair): boolean {
+  return p[0] === HELDOUT_COMBO[0] && p[1] === HELDOUT_COMBO[1];
+}
+
+/** Every single instruction, in the lab's order (scenes4.INSTRUCTIONS4). */
+export const INSTRUCTIONS4: Pair[] = [0, 1].flatMap(
+  (o) => GOALS4.map((g) => [o, g] as Pair));
+
+/** The legal ordered two-instruction cells (scenes4.INSTRUCTIONS4X2):
+ * object o -> ga, then the OTHER object -> gb != ga. 12 cells. */
+export const INSTRUCTIONS4X2: [Pair, Pair][] = [0, 1].flatMap(
+  (o) => GOALS4.flatMap((ga) => GOALS4.filter((gb) => gb !== ga)
+    .map((gb) => [[o, ga], [1 - o, gb]] as [Pair, Pair])));
 
 const TILE_MIN_SEP = 13.0;
 const TILE_PED_SEP = 14.0;
@@ -34,26 +56,68 @@ export interface Scene4Spec {
   effZ0: number;
 }
 
-export interface Task4Spec extends Scene4Spec {
-  objSlot: number;
-  goalSlot: Goal4;
-  marker: boolean;
+/** A Scene4 with one or two bound instructions, executed in order
+ * (scenes4.Task4Spec / Task4x2Spec). goals[k] = [object slot, goal x]. */
+export interface Task4 extends Scene4Spec {
+  pairs: Pair[];
   goals: [number, number][];
-  goalKind: "tile" | "ped";
 }
 
-export function bindInstruction(s: Scene4Spec, objSlot: number,
-                                goalSlot: Goal4,
-                                marker: boolean): Task4Spec {
-  const goalX = goalSlot === "tile_a" ? s.tileXa
-    : goalSlot === "tile_b" ? s.tileXb : s.pedX;
+export function goalX(s: Scene4Spec, g: Goal4): number {
+  return g === "tile_a" ? s.tileXa : g === "tile_b" ? s.tileXb : s.pedX;
+}
+
+function checkPair(p: Pair): void {
+  if ((p[0] !== 0 && p[0] !== 1) || !GOALS4.includes(p[1])) {
+    throw new Error(`bad instruction (${p[0]}, ${p[1]})`);
+  }
+}
+
+function bound(s: Scene4Spec, pairs: Pair[]): Task4 {
   return {
     ...s,
-    sceneId: `${s.sceneId}__${objSlot}_${goalSlot}`,
-    objSlot, goalSlot, marker,
-    goals: [[objSlot, goalX]],
-    goalKind: goalSlot === "ped" ? "ped" : "tile",
+    sceneId: s.sceneId + pairs.map(([o, g]) => `__${o}_${g}`).join(""),
+    pairs: pairs.map(([o, g]) => [o, g] as Pair),
+    goals: pairs.map(([o, g]) => [o, goalX(s, g)] as [number, number]),
   };
+}
+
+/** scenes4.bind_instruction twin. */
+export function bindInstruction(s: Scene4Spec, objSlot: number,
+                                goalSlot: Goal4): Task4 {
+  checkPair([objSlot, goalSlot]);
+  return bound(s, [[objSlot, goalSlot]]);
+}
+
+/** scenes4.bind_instructions2 twin: two pairs, different objects AND
+ * different destinations (exactly the INSTRUCTIONS4X2 cells). */
+export function bindInstructions2(s: Scene4Spec, pairs: Pair[]): Task4 {
+  if (pairs.length !== 2) {
+    throw new Error(`two instructions need exactly two pairs, got ${pairs.length}`);
+  }
+  pairs.forEach(checkPair);
+  if (pairs[0][0] === pairs[1][0]) {
+    throw new Error("the two instructions must name different objects");
+  }
+  if (pairs[0][1] === pairs[1][1]) {
+    throw new Error("the two instructions must name different destinations");
+  }
+  return bound(s, pairs);
+}
+
+export const OBJ_NULL = 2;
+export const GOAL_NULL = 3;
+
+/** The policy's instruction input (train/dataset.py instr_ids):
+ * [obj1, goal1, obj2, goal2], object ids 0/1 (NULL 2), goal ids in GOALS4
+ * order (NULL 3); a single instruction leaves the second pair NULL. */
+export function instrIds(t: Task4): number[] {
+  const out = [OBJ_NULL, GOAL_NULL, OBJ_NULL, GOAL_NULL];
+  t.pairs.forEach(([o, g], k) => {
+    out[2 * k] = o;
+    out[2 * k + 1] = GOALS4.indexOf(g);
+  });
+  return out;
 }
 
 export async function generateScene4(seedPath: string):
