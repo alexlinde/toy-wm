@@ -17,6 +17,7 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 
+from toy_wm.data.rollout import _burst_at
 from toy_wm.data.schema import read_episode
 from toy_wm.world.scenes4 import GOALS4
 
@@ -167,21 +168,72 @@ class ChunkDataset:
         }
 
 
-def _episode_samples(arrays: dict, horizon: int) -> tuple:
+def _schedule_of(meta: dict, key: str):
+    """The schedule of meta[key] if it applied to the saved segment, else
+    None. Driver-phase schedules (takeover) applied before the segment."""
+    if key not in meta:
+        return None
+    blk = meta[key]
+    if not isinstance(blk, dict) or "schedule" not in blk:
+        raise ValueError(f"meta[{key!r}] has no 'schedule': {blk!r}")
+    phase = blk.get("phase")
+    if phase == "driver":
+        return None
+    if phase is not None:
+        raise ValueError(f"meta[{key!r}] unknown phase {phase!r}")
+    sched = blk["schedule"]
+    if not isinstance(sched, list):
+        raise ValueError(f"meta[{key!r}]['schedule'] is not a list")
+    return sched
+
+
+def disturbed_steps(meta: dict, T: int) -> np.ndarray:
+    """bool [T]: step t's transition is disturbed (a burst is active per
+    rollout._burst_at, or a shake event has t == step) by a schedule that
+    applied to the saved segment. Driver-phase schedules mask nothing."""
+    out = np.zeros(T, dtype=bool)
+    bursts = _schedule_of(meta, "perturb")
+    if bursts is not None:
+        for b in bursts:
+            if not all(k in b for k in ("start", "length")):
+                raise ValueError(f"unrecognised burst entry: {b!r}")
+        for t in range(T):
+            if _burst_at(bursts, t) is not None:
+                out[t] = True
+    shakes = _schedule_of(meta, "shake")
+    if shakes is not None:
+        for ev in shakes:
+            if "t" not in ev:
+                raise ValueError(f"unrecognised shake entry: {ev!r}")
+            if 0 <= ev["t"] < T:
+                out[ev["t"]] = True
+    return out
+
+
+def _episode_samples(arrays: dict, horizon: int, meta: dict) -> tuple:
     T = arrays["actions"].shape[0]
     obs = arrays["obs"]                      # [T+1, 64, 64, 3]
     chunks = np.zeros((T, horizon, 3), dtype=np.float32)
     valid = np.zeros((T, horizon), dtype=bool)
+    dist = disturbed_steps(meta, T)
+    n_masked = 0
     for t in range(T):
         end = min(t + horizon, T)
         n = end - t
         chunks[t, :n] = arrays["actions"][t:end]
         chunks[t, n:] = arrays["actions"][end - 1]   # repeat-last padding
         valid[t, :n] = True
+        # label k (step t+k) is legitimate iff no step in [t, t+k-1] was
+        # disturbed: clear k > d - t for the first disturbed d >= t.
+        hit = np.flatnonzero(dist[t:end])
+        if hit.size:
+            cut = int(hit[0]) + 1
+            n_masked += int(valid[t, cut:].sum())
+            valid[t, cut:] = False
     frame_t = np.arange(T)
     frame_tm1 = np.maximum(frame_t - 1, 0)           # t=0 duplicates frame 0
     return (obs[: T + 1], frame_t, frame_tm1, arrays["proprio"][:T], chunks,
-            valid)
+            valid, n_masked)
 
 
 def load_corpus(demo_specs, horizon: int, val_episodes: int,
@@ -235,6 +287,8 @@ def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
         train_only_report[d] = {"family": str(fam_id), "total": len(rows),
                                 "kept": len(kept), "excluded": len(excluded)}
 
+    masked = {}
+
     def build(split_rows):
         frames_l, ft_l, ftm1_l, prop_l, ch_l, va_l = \
             [], [], [], [], [], []
@@ -243,7 +297,9 @@ def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
         for r in split_rows:
             arrays, meta = read_episode(
                 os.path.join(r["_dir"], f"{r['episode_id']}.npz"))
-            obs, ft, ftm1, prop, ch, va = _episode_samples(arrays, horizon)
+            obs, ft, ftm1, prop, ch, va, nm = _episode_samples(
+                arrays, horizon, meta)
+            masked[r["_dir"]] = masked.get(r["_dir"], 0) + nm
             auxi_l.append(np.tile(aux_targets_instr(meta["scene"]),
                                   (len(ft), 1)))
             auxg_l.append(np.tile(aux_targets_ground(meta["scene"]),
@@ -290,4 +346,8 @@ def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
     }
     if train_only_specs:
         report["train_only"] = train_only_report
-    return build(split["train"]), build(split["val"]), report
+    train_ds, val_ds = build(split["train"]), build(split["val"])
+    # chunk positions un-supervised because a disturbance (burst/shake)
+    # precedes them inside the chunk; per corpus dir, train + val.
+    report["chunk_disturbance_masked"] = dict(sorted(masked.items()))
+    return train_ds, val_ds, report
