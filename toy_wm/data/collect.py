@@ -83,6 +83,16 @@ def _auto4_policy(stop_frac: float):
         else PushTeacher(CONSTANTS, stop_frac)
 
 
+def _auto4_v3_policy():
+    # F4 auto4_v3: auto4's start-geometry method plus per-step runtime
+    # switching (toy_wm/teachers/auto4.py)
+    from toy_wm.teachers.auto4 import Auto4V3Teacher, auto4_method
+    scene = _POLICY_SCENE.get("scene")
+    if scene is None or not hasattr(scene, "goal_kind"):
+        raise ValueError("teacher:auto4_v3 requires a bound F4 scene")
+    return Auto4V3Teacher(CONSTANTS, auto4_method(scene))
+
+
 def _auto4x2_policy():
     # F4x2: sequential composition, per-pair method fixed from the bound
     # scene's geometry (toy_wm/teachers/seq4x2.py)
@@ -107,6 +117,8 @@ def make_policy(name: str, seed_path: str, device: str):
         return _auto4_policy(STOP_FRAC_V1)
     if name == "teacher:auto4_v2":
         return _auto4_policy(STOP_FRAC_V2)
+    if name == "teacher:auto4_v3":
+        return _auto4_v3_policy()
     if name == "teacher:auto4x2_v2":
         return _auto4x2_policy()
     if name.startswith("ckpt:"):
