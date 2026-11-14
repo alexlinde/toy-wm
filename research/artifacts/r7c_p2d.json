@@ -1,0 +1,763 @@
+{
+ "seeds": [
+  0,
+  1,
+  2
+ ],
+ "table": {
+  "base": {
+   "f4": {
+    "trained": [
+     527,
+     540
+    ],
+    "never_trained": [
+     68,
+     108
+    ]
+   },
+   "rec": {
+    "trained": [
+     470,
+     516
+    ],
+    "never_trained": [
+     71,
+     108
+    ]
+   },
+   "x2": {
+    "trained": [
+     822,
+     864
+    ],
+    "never_trained": [
+     140,
+     432
+    ]
+   },
+   "f4_shk": {
+    "trained": [
+     465,
+     540
+    ],
+    "never_trained": [
+     68,
+     108
+    ]
+   },
+   "f4_bst": {
+    "trained": [
+     427,
+     540
+    ],
+    "never_trained": [
+     56,
+     108
+    ]
+   },
+   "f4_both": {
+    "trained": [
+     396,
+     540
+    ],
+    "never_trained": [
+     59,
+     108
+    ]
+   },
+   "f4_strong": {
+    "trained": [
+     320,
+     540
+    ],
+    "never_trained": [
+     46,
+     108
+    ]
+   },
+   "x2_both": {
+    "trained": [
+     306,
+     864
+    ],
+    "never_trained": [
+     58,
+     432
+    ]
+   },
+   "singles": {
+    "trained": [
+     997,
+     1056
+    ],
+    "never_trained": [
+     139,
+     216
+    ]
+   }
+  },
+  "ctl": {
+   "f4": {
+    "trained": [
+     525,
+     540
+    ],
+    "never_trained": [
+     79,
+     108
+    ]
+   },
+   "rec": {
+    "trained": [
+     469,
+     516
+    ],
+    "never_trained": [
+     73,
+     108
+    ]
+   },
+   "x2": {
+    "trained": [
+     801,
+     864
+    ],
+    "never_trained": [
+     141,
+     432
+    ]
+   },
+   "f4_shk": {
+    "trained": [
+     472,
+     540
+    ],
+    "never_trained": [
+     73,
+     108
+    ]
+   },
+   "f4_bst": {
+    "trained": [
+     437,
+     540
+    ],
+    "never_trained": [
+     60,
+     108
+    ]
+   },
+   "f4_both": {
+    "trained": [
+     404,
+     540
+    ],
+    "never_trained": [
+     62,
+     108
+    ]
+   },
+   "f4_strong": {
+    "trained": [
+     327,
+     540
+    ],
+    "never_trained": [
+     48,
+     108
+    ]
+   },
+   "x2_both": {
+    "trained": [
+     310,
+     864
+    ],
+    "never_trained": [
+     66,
+     432
+    ]
+   },
+   "singles": {
+    "trained": [
+     994,
+     1056
+    ],
+    "never_trained": [
+     152,
+     216
+    ]
+   }
+  },
+  "take": {
+   "f4": {
+    "trained": [
+     531,
+     540
+    ],
+    "never_trained": [
+     76,
+     108
+    ]
+   },
+   "rec": {
+    "trained": [
+     484,
+     516
+    ],
+    "never_trained": [
+     76,
+     108
+    ]
+   },
+   "x2": {
+    "trained": [
+     802,
+     864
+    ],
+    "never_trained": [
+     142,
+     432
+    ]
+   },
+   "f4_shk": {
+    "trained": [
+     482,
+     540
+    ],
+    "never_trained": [
+     69,
+     108
+    ]
+   },
+   "f4_bst": {
+    "trained": [
+     456,
+     540
+    ],
+    "never_trained": [
+     63,
+     108
+    ]
+   },
+   "f4_both": {
+    "trained": [
+     427,
+     540
+    ],
+    "never_trained": [
+     67,
+     108
+    ]
+   },
+   "f4_strong": {
+    "trained": [
+     331,
+     540
+    ],
+    "never_trained": [
+     48,
+     108
+    ]
+   },
+   "x2_both": {
+    "trained": [
+     335,
+     864
+    ],
+    "never_trained": [
+     65,
+     432
+    ]
+   },
+   "singles": {
+    "trained": [
+     1015,
+     1056
+    ],
+    "never_trained": [
+     152,
+     216
+    ]
+   }
+  },
+  "take3": {
+   "f4": {
+    "trained": [
+     524,
+     540
+    ],
+    "never_trained": [
+     69,
+     108
+    ]
+   },
+   "rec": {
+    "trained": [
+     484,
+     516
+    ],
+    "never_trained": [
+     82,
+     108
+    ]
+   },
+   "x2": {
+    "trained": [
+     803,
+     864
+    ],
+    "never_trained": [
+     139,
+     432
+    ]
+   },
+   "f4_shk": {
+    "trained": [
+     494,
+     540
+    ],
+    "never_trained": [
+     68,
+     108
+    ]
+   },
+   "f4_bst": {
+    "trained": [
+     452,
+     540
+    ],
+    "never_trained": [
+     55,
+     108
+    ]
+   },
+   "f4_both": {
+    "trained": [
+     426,
+     540
+    ],
+    "never_trained": [
+     57,
+     108
+    ]
+   },
+   "f4_strong": {
+    "trained": [
+     341,
+     540
+    ],
+    "never_trained": [
+     46,
+     108
+    ]
+   },
+   "x2_both": {
+    "trained": [
+     337,
+     864
+    ],
+    "never_trained": [
+     62,
+     432
+    ]
+   },
+   "singles": {
+    "trained": [
+     1008,
+     1056
+    ],
+    "never_trained": [
+     151,
+     216
+    ]
+   }
+  }
+ },
+ "take3_vs_take": {
+  "f4": {
+   "trained": {
+    "n": 540,
+    "s_arm": 524,
+    "s_ref": 531,
+    "arm_only": 5,
+    "ref_only": 12,
+    "p": 0.143463134765625,
+    "delta": -7
+   },
+   "never_trained": {
+    "n": 108,
+    "s_arm": 69,
+    "s_ref": 76,
+    "arm_only": 4,
+    "ref_only": 11,
+    "p": 0.11846923828125,
+    "delta": -7
+   }
+  },
+  "rec": {
+   "trained": {
+    "n": 516,
+    "s_arm": 484,
+    "s_ref": 484,
+    "arm_only": 22,
+    "ref_only": 22,
+    "p": 1.0,
+    "delta": 0
+   },
+   "never_trained": {
+    "n": 108,
+    "s_arm": 82,
+    "s_ref": 76,
+    "arm_only": 11,
+    "ref_only": 5,
+    "p": 0.210113525390625,
+    "delta": 6
+   }
+  },
+  "x2": {
+   "trained": {
+    "n": 864,
+    "s_arm": 803,
+    "s_ref": 802,
+    "arm_only": 37,
+    "ref_only": 36,
+    "p": 1.0,
+    "delta": 1
+   },
+   "never_trained": {
+    "n": 432,
+    "s_arm": 139,
+    "s_ref": 142,
+    "arm_only": 29,
+    "ref_only": 32,
+    "p": 0.798152627305718,
+    "delta": -3
+   }
+  },
+  "f4_shk": {
+   "trained": {
+    "n": 540,
+    "s_arm": 494,
+    "s_ref": 482,
+    "arm_only": 33,
+    "ref_only": 21,
+    "p": 0.13367423536410528,
+    "delta": 12
+   },
+   "never_trained": {
+    "n": 108,
+    "s_arm": 68,
+    "s_ref": 69,
+    "arm_only": 8,
+    "ref_only": 9,
+    "p": 1.0,
+    "delta": -1
+   }
+  },
+  "f4_bst": {
+   "trained": {
+    "n": 540,
+    "s_arm": 452,
+    "s_ref": 456,
+    "arm_only": 44,
+    "ref_only": 48,
+    "p": 0.7546517496104993,
+    "delta": -4
+   },
+   "never_trained": {
+    "n": 108,
+    "s_arm": 55,
+    "s_ref": 63,
+    "arm_only": 7,
+    "ref_only": 15,
+    "p": 0.13380050659179688,
+    "delta": -8
+   }
+  },
+  "f4_both": {
+   "trained": {
+    "n": 540,
+    "s_arm": 426,
+    "s_ref": 427,
+    "arm_only": 53,
+    "ref_only": 54,
+    "p": 1.0,
+    "delta": -1
+   },
+   "never_trained": {
+    "n": 108,
+    "s_arm": 57,
+    "s_ref": 67,
+    "arm_only": 8,
+    "ref_only": 18,
+    "p": 0.07551869750022888,
+    "delta": -10
+   }
+  },
+  "f4_strong": {
+   "trained": {
+    "n": 540,
+    "s_arm": 341,
+    "s_ref": 331,
+    "arm_only": 87,
+    "ref_only": 77,
+    "p": 0.4823062881447227,
+    "delta": 10
+   },
+   "never_trained": {
+    "n": 108,
+    "s_arm": 46,
+    "s_ref": 48,
+    "arm_only": 10,
+    "ref_only": 12,
+    "p": 0.8318119049072266,
+    "delta": -2
+   }
+  },
+  "x2_both": {
+   "trained": {
+    "n": 864,
+    "s_arm": 337,
+    "s_ref": 335,
+    "arm_only": 116,
+    "ref_only": 114,
+    "p": 0.9474462046254563,
+    "delta": 2
+   },
+   "never_trained": {
+    "n": 432,
+    "s_arm": 62,
+    "s_ref": 65,
+    "arm_only": 25,
+    "ref_only": 28,
+    "p": 0.7838463022094988,
+    "delta": -3
+   }
+  },
+  "singles": {
+   "trained": {
+    "n": 1056,
+    "s_arm": 1008,
+    "s_ref": 1015,
+    "arm_only": 27,
+    "ref_only": 34,
+    "p": 0.4426260049464714,
+    "delta": -7
+   },
+   "never_trained": {
+    "n": 216,
+    "s_arm": 151,
+    "s_ref": 152,
+    "arm_only": 15,
+    "ref_only": 16,
+    "p": 1.0,
+    "delta": -1
+   }
+  }
+ },
+ "W_i": {
+  "verdict": "NULL",
+  "singles": {
+   "n": 1056,
+   "s_arm": 1008,
+   "s_ref": 1015,
+   "arm_only": 27,
+   "ref_only": 34,
+   "p": 0.4426260049464714,
+   "delta": -7
+  }
+ },
+ "W_ii": {
+  "regress": {
+   "f4": false,
+   "rec": false,
+   "x2": false,
+   "f4_both": false
+  },
+  "held": true
+ },
+ "vs_mark_rec": {
+  "n": 516,
+  "s_arm": 484,
+  "s_ref": 495,
+  "arm_only": 15,
+  "ref_only": 26,
+  "p": 0.11727520595741225,
+  "delta": -11
+ },
+ "vs_ctl": {
+  "f4": {
+   "n": 540,
+   "s_arm": 524,
+   "s_ref": 525,
+   "arm_only": 8,
+   "ref_only": 9,
+   "p": 1.0,
+   "delta": -1
+  },
+  "rec": {
+   "n": 516,
+   "s_arm": 484,
+   "s_ref": 469,
+   "arm_only": 33,
+   "ref_only": 18,
+   "p": 0.04887389231827033,
+   "delta": 15
+  },
+  "x2": {
+   "n": 864,
+   "s_arm": 803,
+   "s_ref": 801,
+   "arm_only": 37,
+   "ref_only": 35,
+   "p": 0.9062943247030809,
+   "delta": 2
+  },
+  "f4_shk": {
+   "n": 540,
+   "s_arm": 494,
+   "s_ref": 472,
+   "arm_only": 44,
+   "ref_only": 22,
+   "p": 0.00921048969455458,
+   "delta": 22
+  },
+  "f4_bst": {
+   "n": 540,
+   "s_arm": 452,
+   "s_ref": 437,
+   "arm_only": 55,
+   "ref_only": 40,
+   "p": 0.1505180638902296,
+   "delta": 15
+  },
+  "f4_both": {
+   "n": 540,
+   "s_arm": 426,
+   "s_ref": 404,
+   "arm_only": 78,
+   "ref_only": 56,
+   "p": 0.06925958718203125,
+   "delta": 22
+  },
+  "f4_strong": {
+   "n": 540,
+   "s_arm": 341,
+   "s_ref": 327,
+   "arm_only": 94,
+   "ref_only": 80,
+   "p": 0.3243734659085553,
+   "delta": 14
+  },
+  "x2_both": {
+   "n": 864,
+   "s_arm": 337,
+   "s_ref": 310,
+   "arm_only": 130,
+   "ref_only": 103,
+   "p": 0.08829195728867745,
+   "delta": 27
+  }
+ },
+ "adopt_v3": false,
+ "exploits": 0,
+ "per_seed": {
+  "f4": {
+   "0": [
+    172,
+    11
+   ],
+   "1": [
+    176,
+    27
+   ],
+   "2": [
+    176,
+    31
+   ]
+  },
+  "rec": {
+   "0": [
+    162,
+    23
+   ],
+   "1": [
+    162,
+    29
+   ],
+   "2": [
+    160,
+    30
+   ]
+  },
+  "x2": {
+   "0": [
+    266,
+    54
+   ],
+   "1": [
+    265,
+    39
+   ],
+   "2": [
+    272,
+    46
+   ]
+  }
+ },
+ "rec_by_cell": {
+  "take": {
+   "o0_ped": [
+    96,
+    99
+   ],
+   "o0_tile_a": [
+    98,
+    108
+   ],
+   "o0_tile_b": [
+    98,
+    108
+   ],
+   "o1_ped": [
+    89,
+    93
+   ],
+   "o1_tile_a": [
+    103,
+    108
+   ],
+   "o1_tile_b": [
+    76,
+    108
+   ]
+  },
+  "take3": {
+   "o0_ped": [
+    97,
+    99
+   ],
+   "o0_tile_a": [
+    101,
+    108
+   ],
+   "o0_tile_b": [
+    98,
+    108
+   ],
+   "o1_ped": [
+    90,
+    93
+   ],
+   "o1_tile_a": [
+    98,
+    108
+   ],
+   "o1_tile_b": [
+    82,
+    108
+   ]
+  }
+ }
+}

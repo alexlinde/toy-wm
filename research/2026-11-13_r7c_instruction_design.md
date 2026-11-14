@@ -656,3 +656,70 @@ Program ≈ $215 of $500 at the start of R7c.
     a box may stay up to an hour after a run for a fast restart):
     8 collections, 3 fine-tunes, 24 evals ≈ 55 min ≈ $1.8. Jobs:
     `artifacts/r7c_p2d_jobs.py`. R7c ≈ $39 of $60 after 2c and 2d.
+- **#9 (2026-11-14): Phase 2c and 2d reads — TAKE is the adopted
+  recipe; the chunk flaw is a large part of PERT's damage but not all
+  of it; the v3 teacher is NULL and not adopted.**
+  - **Runs:** one A100, 17:34Z–19:02Z ≈ $2.9 for both (2c: 3
+    fine-tunes + 24 evals; 2d: 8 collections, 3 fine-tunes, 24 evals,
+    overlapped with 2c's tail from a second clone at 51c298b sharing
+    `runs/`). No job failures, 0 exploits. 2c's guard passed (step-500
+    loss 0.039–0.042 vs 0.078–0.083 unmasked).
+  - **2c, PERT-M with the mask in the loss (trained rows, 3 seeds):**
+
+    | census | CTL | PERT | PERT-M | TAKE |
+    |---|---|---|---|---|
+    | F4 /540 | 525 | 523 | 525 | 531 |
+    | recovery /516 | 469 | 460 | 474 | 484 |
+    | two-instruction /864 | 801 | 621 | 746 | 802 |
+    | F4 both /540 | 404 | 420 | 412 | 427 |
+    | two-instr. both /864 | 310 | 378 | 423 | 335 |
+
+    **Flaw as cause: NOT THE WHOLE CAUSE** by #6's rule (746 vs CTL
+    801, +35/−90, p = 9e-7: REGRESS), though the fix recovers 125 of
+    the 180 rows PERT lost (746 vs 621, p = 3e-16). P-i NULL (412 vs
+    404, p = 0.54), P-ii NOT CLOSED (474 vs MARK 495, p = 0.002),
+    P-iii NOT MET. **Selection (#6): TAKE**, the only adoptable arm.
+    Noted for R8: PERT-M is the best arm on two instructions under
+    shakes and bursts (423 vs TAKE 335, p = 2e-7).
+  - **2d, TAKE3 (v3 teacher) vs TAKE:** corpora: v3_f4 1,500/1,500,
+    v3_f4rec 300/300, v3_rtk 299/300 each, v3_tko 291, 286, 288 of
+    300 (v2: 292 for seed 0). Near-miss tile demonstrations with a
+    lift 0 → 35 of 180; seed 0 takeover sets 1 → 27 of 186 and 40 →
+    66 of 168. Sheets of the lifting demonstrations looked at before
+    training (`runs/r7/eyes/r7c_p2d`).
+
+    | census (trained) | TAKE | TAKE3 | paired |
+    |---|---|---|---|
+    | singles pooled /1,056 | 1,015 | 1,008 | +27/−34, p = 0.44 |
+    | F4 /540 | 531 | 524 | p = 0.14 |
+    | recovery /516 | 484 | 484 | +22/−22 |
+    | two-instruction /864 | 802 | 803 | p = 1 |
+    | F4 shk / bst / both / strong | 482 / 456 / 427 / 331 | 494 / 452 / 426 / 341 | all n.s. |
+    | two-instr. both /864 | 335 | 337 | p = 0.95 |
+
+    **W-i NULL; W-ii held. v3 is not adopted; v2 stays.** Why, from
+    the episodes: the policy did learn to lift in push-method scenes
+    (62 episodes vs TAKE's 6) and failures ending against the other
+    object fell 11 → 5, but 18 of TAKE3's 41 tile failures had lifted
+    (TAKE: 5 of 33). Of the 19 lifted failures (one carry-method), 15
+    had the object resting on its tile inside tolerance at some point
+    and 11 lifted it two or more times: the policy picks a delivered
+    object up again. The finish rule in the teacher did not transfer;
+    lifting gave the policy another way to disturb a finished
+    delivery. Both wedge-test teachers still rescue all 41 last
+    frames.
+  - **Standing after R7c Phase 2:** recipe = FILMG-J + TKO_s + RTK_s
+    fine-tune (TAKE): F4 531/540, recovery 484/516 (no REGRESS vs
+    MARK 495), two-instruction 802/864, never-trained 76 + 76 of 108
+    and 142 of 432. Open: the "does not know it is finished" class
+    (re-push / re-lift of a delivered object), the wedge class
+    (TAKE: 11 of 33 tile failures), robustness under disturbance
+    (427/540), never-trained pairings (R8). Median TAKE seed by
+    trained rows: seed 2 (602 / 608 / 607).
+  - **Code:** `toy_wm/teachers/auto4.py` and its tests are slated for
+    deletion under #8's consequence; held until the user has reviewed
+    the failing seeds, since a from-scratch test of v3 is the one
+    variant not covered here.
+  - **Budget:** Phase 2b–2d ≈ $5.7 (2b $2.8, 2c + 2d $2.9) plus the
+    post-run hour on the 2c box (≤ $2). R7c ≈ $40 of $60; program ≈
+    $255 of $500.
