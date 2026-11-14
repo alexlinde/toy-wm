@@ -188,23 +188,23 @@ export const DETAILS = {
   resultsTitle: "How often it succeeds.",
   results: "The lab’s held-out scenes, three training seeds pooled, "
     + "10-step sampler. One instruction, on pairings seen in training: "
-    + "527 of 540; from a near-miss start: 470 of 516. Two instructions "
-    + "in order, on pairings seen in training: 822 of 864.",
+    + "531 of 540; from a near-miss start: 484 of 516. Two instructions "
+    + "in order, on pairings seen in training: 802 of 864.",
   heldoutTitle: "The never-demonstrated pairing",
-  heldoutResults: "(green object to the magenta tile): 68 of 108 as a "
-    + "single instruction, 71 of 108 from a near miss. Inside a "
-    + "two-instruction task: 140 of 432 — 135 of 216 when it is the "
-    + "second instruction, 5 of 216 when it is the first.",
+  heldoutResults: "(green object to the magenta tile): 76 of 108 as a "
+    + "single instruction, 76 of 108 from a near miss. Inside a "
+    + "two-instruction task: 142 of 432 — 136 of 216 when it is the "
+    + "second instruction, 6 of 216 when it is the first.",
   robustTitle: "Not yet robust.",
   robust: "Under deliberate disturbance (objects shaken and the "
     + "gripper’s actions briefly overridden) the single-instruction score "
-    + "falls from 527 to 396 of 540: the model is not yet robust to being "
+    + "falls from 531 to 427 of 540: the model is not yet robust to being "
     + "knocked about. That is why “Nudge it” can defeat it.",
   seedTitle: "This page’s model.",
-  seed: "The page shows one training seed (seed 0, the median of the "
-    + "three). Its own totals: one instruction 171 of 180 on trained "
-    + "pairings and 11 of 36 on the never-demonstrated one; from a near "
-    + "miss 158 of 172 and 19 of 36; two instructions 277 of 288 and 54 "
+  seed: "The page shows one training seed (seed 2, the median of the "
+    + "three). Its own totals: one instruction 177 of 180 on trained "
+    + "pairings and 32 of 36 on the never-demonstrated one; from a near "
+    + "miss 160 of 172 and 28 of 36; two instructions 270 of 288 and 50 "
     + "of 144.",
   tokens: "The instruction reaches the policy only as four token ids "
     + "(first object, first destination, second object, second "
