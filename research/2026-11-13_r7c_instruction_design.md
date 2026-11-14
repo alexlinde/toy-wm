@@ -723,3 +723,50 @@ Program ≈ $215 of $500 at the start of R7c.
   - **Budget:** Phase 2b–2d ≈ $5.7 (2b $2.8, 2c + 2d $2.9) plus the
     post-run hour on the 2c box (≤ $2). R7c ≈ $40 of $60; program ≈
     $255 of $500.
+- **#10 (2026-11-14, PRE-REGISTERED before data; user's go 2026-11-14
+  "Yes, try the coherent sampling then"): Phase 3 — coherent chunk
+  sampling and a shorter execution length, evaluation only.**
+  - **Why:** the browser scan of TAKE seed 2 (web seeds 0–79 single /
+    near-miss, 0–39 two-instruction: 392/400, 364/388, 278/320; lab
+    runner on the same two-instruction scenes 284/320) sorts 28 of 74
+    failures as delivered-then-disturbed or still-holding. Traced
+    case (seed 6, red → yellow tile): delivered at step 20 at 0.6 u,
+    re-pushed from step 27 — two or three steps before the hold
+    completed — 10 u past the tile into a wedge. The same model
+    solves that scene under six other noise draws (28–30 steps): one
+    re-plan sampled the wrong mode and 8 actions ran open-loop. Only
+    10 of 42 two-instruction failures persist across three noise
+    seeds.
+  - **Change (commit 1196c54; both off by default, defaults bit-exact):**
+    `--coherent-k K`: at each re-plan sample K chunks in one batch
+    and keep the one with the smallest mean squared difference to the
+    unexecuted tail of the previously chosen plan (first plan:
+    candidate 0); backward coherence only, no forward contrast.
+    `--exec-horizon E`: actions executed per plan (design value 8,
+    fidelity diff D3).
+  - **Arms (TAKE checkpoints, 3 seeds, DDIM-10):** COH (K = 8, E = 8),
+    SHORT (K = 1, E = 4), COH+SHORT (K = 8, E = 4). Reference: TAKE as
+    evaluated in Phase 2b (K = 1, E = 8); one default-flag re-run of
+    seed 0's F4 census must match it scene for scene. Censuses:
+    unperturbed F4, recovery, two-instruction, and F4 `both` (to see
+    whether sticking to the previous plan costs reactivity).
+  - **Bars (trained rows, paired exact McNemar vs TAKE):** **C-i**, on
+    the pooled unperturbed rows (1,920; TAKE 1,817): LEVER iff the
+    arm > TAKE at p < 0.05; REGRESS iff the REGRESS flag; else NULL.
+    **C-ii**: no REGRESS on F4, recovery, two-instruction or F4 `both`
+    individually. Descriptive: delivered-then-disturbed failures per
+    arm.
+  - **Consequence:** the arm that is LEVER with C-ii held and the
+    highest pooled score (ties: COH, then SHORT, then COH+SHORT)
+    becomes the deploy setting in the lab and the web twin; none →
+    the deploy setting is unchanged. No retraining either way.
+  - **Launch plan:** one fresh A100, 37 evals, ≈ 50–60 min ≈ $2.
+    Jobs: `artifacts/r7c_p3_jobs.py`. R7c ≈ $42 of $60 after it.
+  - **For R8 (user, 2026-11-14):** R8 owns the definition of done —
+    no done-detection is added to the low-level policy or teacher
+    here. Also for the R8 design: the push teacher's stop radius
+    (1 u) is one pixel at this scale (64 u across 64 px), so its
+    done-versus-nudge cue is about one pixel column; the user
+    proposes smaller shapes or a bigger scene. That is a
+    world-constants change (amendment, world_version bump, web twin)
+    and belongs with R8's from-scratch retrain.
