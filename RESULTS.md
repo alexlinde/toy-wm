@@ -1,6 +1,214 @@
 # RESULTS — headline numbers per rung
 (created at R0 close, 2026-08-20, per SPEC §6)
 
+## R7c — instruction tokens instead of the visual marker — **CLOSED: MARKER DROPPED FOR INSTRUCTION TOKENS (FILMG-J base); ADOPTED RECIPE = FILMG-J + TAKEOVER FINE-TUNE (TAKE); PERT, PERT-M, v3 TEACHER, COHERENT SAMPLING, 4-STEP EXECUTION NOT ADOPTED** (2026-11-14)
+
+**Records:**
+- Design: research/2026-11-13_r7c_instruction_design.md
+  (amendments #1–#11; #9 "Standing after R7c Phase 2" and #11 give
+  the final state).
+- Reads in `research/artifacts/`: `r7c_{p0,p0b,p2,p2b,p2c,p2d,p3}.json`
+  (each with its `*_read.py`, `*_jobs.py`), `r7c_wedge.json`,
+  `r7c_mark_census.json` (MARK's frozen per-scene census).
+
+**Phase 0 (user decision 2026-11-13: marker out, instruction tokens
+in; singles, F4-only, 3 seeds; MARK = marker control).**
+K-i fired: neither arm VIABLE (trained cells, F4 /540, recovery /516).
+- LATE 438 / 392 (REGRESS on both); FILM 520 / 476 (REGRESS on
+  recovery, p = 0.008); MARK 529 / 495.
+- Never-trained pairing /216: MARK 52, LATE 74, FILM 92. Early fusion
+  is the lever R4 missed (FILM vs LATE p < 1e-15). MARK (F4-only) 52
+  vs R3's joint marker model 143 (p = 2e-18): diversity made it compose.
+
+**Phase 0b (grounding G = FiLM + aux on the commanded object's and
+destination's x; joint J = singles + 1,200 two-instruction demos).**
+- FILMG 530 / 482 (p = 0.06) is VIABLE and does the never-trained
+  pairing **176 / 216** (81%; p = 2e-31 vs MARK). Grounding is the
+  composition lever.
+- FILM-J 525 / 473 and FILMG-J 527 / 470 (REGRESS on recovery,
+  p = 0.003, 0.0003); two-instruction rows /864: 823, 822 (95.1%).
+  Joint data did not help composition (FILMG-J 139 vs 176, p = 7e-5).
+- No joint arm met the bars. **User took option A: FILMG-J is the
+  base**, the recovery-suite VIABLE bar set aside.
+
+**Phase 2 (fine-tune from base, 20k steps; trained rows; CTL = base
+corpora alone).**
+
+| census | base | CTL | PERT | PERT-M | TAKE |
+|---|---|---|---|---|---|
+| F4 | 527 | 525 | 523 | 525 | 531 |
+| recovery (MARK 495) | 470 | 469 | 460 | 474 | 484 |
+| two-instruction | 822 | 801 | **621** | 746 | 802 |
+| F4 both (shake + bursts) | 396 | 404 | 420 | 412 | 427 |
+
+- **PERT (shake + bursts + takeover): not adopted.** P-i NULL (420 vs
+  404, p = 0.20); P-iii NOT MET (two-instruction 621 = 72% < 85%).
+- **PERT-M (loss masked at disturbed chunks):** first run VOID
+  (`DPHead.loss` never read the mask); fixed (ba96167), rerun: 746 vs
+  CTL 801 (p = 9e-7, REGRESS); not adopted. The flaw explains 125 of
+  PERT's 180 lost rows, not all.
+- **TAKE (base corpora + takeover sets TKO_s + RTK_s, no shaken or
+  burst demos): ADOPTED.** P-i PARTIAL (427 vs 404, p = 0.045);
+  P-ii CLOSED (484 vs MARK 495, p = 0.135); P-iii MET (802, 92.8%).
+  Never-trained: 76/108, 76/108, 142/432. Median seed: seed 2.
+- **v3 teacher (2d): NULL, not adopted.** Singles 1,008 vs TAKE
+  1,015 (p = 0.44); the policy lifts delivered objects again.
+
+**Phase 3 (eval only; pooled unperturbed /1,920, TAKE 1,817).**
+COH 1,816, NULL (p = 1.0), REGRESS on F4 both (403 vs 427, p = 0.043).
+SHORT 1,783, REGRESS (p = 0.008). COH+SHORT 1,807, NULL. **None
+selected; deploy setting unchanged** (one sample, execute 8).
+
+**Handed to R8 (open):**
+- The policy does not know it is finished (re-push / re-lift of a
+  delivered object); R8 owns the definition of done.
+- The wedge class (TAKE: 11 of 33 tile failures).
+- Robustness under disturbance (TAKE 427/540 on F4 both).
+- Never-trained pairings (R8 widens the instruction and object space).
+- The 1 px/unit scale (push stop radius 1 u = one pixel): a
+  world-constants amendment, with R8's retrain.
+
+**Cost:** R7c ≈ $41 of its $60 line; program ≈ $257 of the $500 cap
+(Phase 3 ≈ $1.4; box terminated).
+
+## R7b — from-scratch retrain with recovery starts — **CLOSED: R3 (THE BUNDLE) IS THE DEMO CANDIDATE, IMITATION ONLY; RL DOES NOT EARN ITS PLACE; PHASE 3 NOT RUN** (2026-11-13)
+
+**Records:**
+- Design: research/2026-11-13_r7b_retrain_design.md (+ amendments
+  #1–#5; #5 closes the rung).
+- Reads in `research/artifacts/`: `r7b_p1.json`, `r7b_p2.json`
+  (`r7b_p2_read.py`), `r7b_p2_stall.json`; `r7b_pert_jobs.py` (not run).
+
+**Setup:** rebuild the R7 stack from scratch with recovery starts in
+the corpus (R7 #12–#14) and a reduced deploy edit strength (R7 #9).
+Reference B\*4b (heldout pooled): 104 / 72 / 96 / 597, recovery 330.
+
+**Phase 1 (9 trainings, 3 seeds each; 0 exploits; G1 and G2 pass for
+all arms).** R1 = + F4 recovery (172k steps); R2 = R1 + F2 recovery
+(177k); R3 = the bundle (user directive, amendment #1): v2 teachers
+(push stop radius 0.33 tol, v1 0.8), F4 pedestal recovery demos
+(pedestal-on 59 + 142 = 201) and F2 recovery (207k steps).
+
+| arm | F1 /108 | F2 /108 | F3 /108 | F4 /648 | recovery /624 |
+|---|---|---|---|---|---|
+| B\*4b | 104 | 72 | 96 | 597 | 330 |
+| R1 | 106 | 70 | 105 | 601 | 539 |
+| R2 | 107 | 86 | 100 | 604 | 519 |
+| **R3** | 106 | **105** | 101 | 605 | **570** |
+
+- R3 vs B\*4b: F2 +33 (p ≈ 1e-8); recovery p ≈ 3e-56. R3 is the
+  Phase-2 base by amendment #1 (the sequenced fallback would have
+  selected R2: R2 > R1 on F2, +27/−11, p = 0.014).
+- F2 endgame class gone: C1/C2/C3 = 2/1/**0** (B\*4b 7/4/25); median
+  final offset on F2 1.40 u vs 2.39 (B\*4b).
+- Recovery suite: pedestal-on 106/108 (B\*4b 7), pedestal-beside
+  82/84 (50), tile 382/432 (273); never-touched 18 of 624 (218).
+- Not improved: the held-out combination, 68/108 vs 75 (p = 0.39).
+
+**Phase 2 (joint RL over frozen R3; 3 runs of 2.5M env steps; 0
+exploits; footholds went to the demo buffer, no BC).** Heldout vs R3
+(F1 106, F2 105, F3 101, F4 605, recovery 570, TF1 3, TF2 0):
+
+| deploy rule | F2 | F3 | F4 /648 | recovery /624 | TF1 |
+|---|---|---|---|---|---|
+| edit 0.5 (primary) | 107 | 106 | **589** (p = 0.014) | **547** (p = 0.011) | 8 |
+| edit 1.0 | 105 | 104 | **563** (p < 0.001) | **535** (p < 0.001) | 8 |
+| select-only | 106 | 107 (p = 0.031) | 609 (p = 0.59) | 563 (p = 0.39) | 8 |
+
+- Q-g′(a) no cost: FAIL at the primary rule and at edit 1.0 (REGRESS
+  on F4 and recovery); PASS at select-only.
+- Q-g′(b): TF1 and TF2 NOT_ACQUIRED at every rule (TF1 per seed
+  2 / 4 / 2 of 36 at the primary rule).
+- **Verdict: RL does not earn its place.** K2′ did not fire (select-
+  only passes (a)); Phase 3 was not run (judgment at the gate:
+  Q-d′ retention is defined on ACQUIRED families and there are none).
+- Halving the edit scale halves the F4 damage (losses 57 → 27), not
+  removes it; `--timeout-terminal`, `--recovery-frac` did not help.
+- Stall diagnostic (exploratory): not freezes; the gripper keeps
+  moving and nets nothing; about a third end closed on nothing.
+
+**Correction (#4):** 73 of R3's 97 F4 + recovery failures are the
+never-trained pairing (o1 -> tile_b); on trained pairings R3 fails
+3/540 and 21/516. The hover is mostly an untrained instruction, so
+the perturbation lever has little headroom on unperturbed suites.
+
+**Closure (#5):** #4's shake / burst / takeover test was not run on
+R3 (user: settle the interface first); it moved to R7c Phase 2.
+
+**Handed to R7c:** instruction tokens for the marker; the
+perturbation test on that base.
+
+**Cost:** R7b ≈ $19 of its $35 line; program ≈ $215 of the $500 cap
+(both boxes terminated, outputs pulled).
+
+## R7 — the recipe-complete generalist, end to end — **CLOSED: ENDGAME CLASS REMOVED BY JOINT RL (Q-e PASS, 32 of 34); Q-d (DISTIL) FAIL; RL COSTS F4 AT FULL EDIT STRENGTH; SELF-BOOTSTRAP BC DROPPED** (2026-11-13)
+
+**Records:**
+- Design: research/2026-11-10_r7_design.md (+ amendments #1–#15);
+  plan: research/2026-11-10_r7_plan.md.
+- Reads in `research/artifacts/`: `r7_idec.json`, `r7_p1.json`,
+  `r7_p1b.json`, `r7_p2a_gate.json`, `r7_p2b_qg.json`,
+  `r7_p3a_qd.json`, `r7_f4_timeout_ablation.json`
+  (+ `r7_f4_ablate.py`), `r7_rec13.json`.
+
+**Phase 0, I-dec (CPU):** H1_DEAD. Endgame error decodes from the
+trained cond vectors no better than from a fresh trunk (band MAE
+0.675 / 0.821 vs control 0.527 u; ratios 1.28 and 1.56, both < 2).
+The per-frame position aux (B\*pos, SPEC A8) was not run.
+
+**Phase 1, bases from scratch (3 seeds, heldout /108, F4 /648; A0 =
+united_nt: F1 98, F2 66, F3 100).**
+- B\* (aux trunk, F1–F3): 102 / 72 / 95; P1-PASS. C1/C2/C3 = 8/1/27.
+- B\*4 (+ F4 marker corpus, 60k steps): F4 554 (non-inferior to the
+  specialist's 568) but F2 56, REGRESS (p = 0.044 vs B\*). The
+  confound was exposure: F4 took 61.5% of steps.
+- **B\*4b (156k steps, equal F1–F3 exposure): base.** 104 / 72 / 96,
+  F4 597 vs specialist 568 (p = 0.002); F2 72 vs B\*4 56 (p = 0.033).
+  One network holds F1–F4. F4 marker corpus KEEP.
+
+**Phase 2a:** self-bootstrap gave a foothold on every seed (TF1
+43 / 45 / 19, TF2 31 / 37 / 36 clean successes per 3,000 rollouts).
+The dev gate passed on 72 scenes.
+- **Correction (#15):** heldout, base⁺ vs B\*4b: F2 63 vs 72, F4 574
+  vs 597 (p = 0.002), both REGRESS. The gate was under-powered and
+  the step bought no measurable TF rate. **Bootstrap BC: DROP as
+  built**; footholds go to the RL buffer instead (R7b).
+
+**Phase 2b, joint RL (3 x 2.5M env steps, paired vs base⁺ unless
+noted; 0 exploits).**
+- **Q-g(a) = CLOSE + REGRESS(F4).** F2 **96 vs 63** (closure 0.73,
+  p = 5.6e-6; +11 on every seed). F1 103 vs 101, F3 99 vs 94. F4
+  **509 vs 574** (p = 1.0e-7).
+- **Q-e = PASS: 32 of base⁺'s 34 C3 (endgame) scenes solved, closure
+  0.94** (bar 0.50; R6 A2 0.12). C1 8 -> 1, C2 3 -> 4, C3 34 -> 7.
+- **Q-g(b) = PARTIAL on both TF families:** TF1 7 vs 0 (p = 0.016;
+  per seed 4 / 2 / 1); TF2 28 vs 2 (p = 2e-7; per seed 26 / 0 / 2).
+  Acquisition is a per-seed take-off, not a slope.
+- F4 diagnosis (#9, corrects #8): the loss is the edit actor's steady
+  motion bias ("hurry"), not selection, grip or the head pair.
+  Select-only F4 568, F2 85; edit scale 0.5 F4 567, F2 94 (post-hoc,
+  EXPLORATORY; R7b confirmed it).
+- Near-miss census (#11): pedestal near-misses were corrected 1 of 50
+  times across arms; the correction was outside the base's support.
+
+**Phase 3a, distil (Q-d).** D¹ (critic-free) F1 102, F2 81, F3 88,
+F4 573. **Q-d = FAIL on both clauses:** F2 retention 18/33 = 0.55 <
+0.75; F3 Δ −6 REGRESS by the 5% rule. The critic and edit actor stay
+at deploy. 3b (RL over D¹) was NOT launched.
+
+**Recovery-demo lever (#12–#14).** `recovery_scene4` near-miss
+starts; teacher recovers 600/600, base⁺ 862/1,800. REC (base⁺ + 300
+teacher recovery demos, BC) vs CTL on near-miss starts 1,308 vs 858
+(p ≈ 3e-86); pedestal-on recovery 0.53; heldout 103 / 87 / 105 / 598.
+**LEVER**; F4 recovery starts KEEP. Against B\*4b (#15) the gains
+are F2 87 vs 72 and F3 105 vs 96; F4 is flat.
+
+**Handed to R7b:** from-scratch retrain with recovery corpora; edit
+scale 0.5 as the primary deploy rule; footholds to the RL buffer.
+
+**Cost:** R7 ≈ $105 of its $100 line (the 39.5 h idle incident is
+about $79 of it); program ≈ $195 of the $500 cap.
+
 ## R6 — outcome-reward RL on the R5 base — **CLOSED: (a) CLOSE (A2, on the bar; beats SFT-on-own-successes, p = 0.009); (b) TF1 NOT ACQUIRED, TF2 PARTIAL (one seed); carry FORGETS F2** (2026-11-07)
 
 **Records:**

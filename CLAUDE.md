@@ -4,12 +4,18 @@ Orientation order (every session): SPEC.md → THESIS.md → LEARNINGS.md
 (section B before writing code) → RUNBOOK.md → research/README.md.
 **REOPENED 2026-11-07 (user gate, SPEC §7):** toy-wm is the ACTIVE lab
 until frontier parity at this scale (the parent toy-jepa is paused as
-the step-up target). **R6 CLOSED 2026-11-07** (outcome-reward RL on the
-R5 base): RESULTS.md R6 + `research/2026-11-07_r6_design.md`
-(amendments #1–#6) + THESIS B11 annotation. Open residual for R7: the
-F2 endgame stop class (no R6 arm removed it); teacher-free acquisition
-needs a foothold; continual carry forgets. Closed ladder R0–R5:
-RESULTS.md + `research/2026-08-22_r5_stepup_memo.md`.
+the step-up target). **R7, R7b, R7c CLOSED 2026-11-13/14** (RESULTS.md
+entries, newest first; `research/2026-11-10_r7_design.md`,
+`2026-11-13_r7b_retrain_design.md`, `2026-11-13_r7c_instruction_design.md`):
+R7 joint RL cleared the F2 endgame class but cost F4 and failed
+distillation; R7b's recovery bundle (R3) stands, RL not adopted; R7c
+swapped the marker for instruction tokens (FILMG-J + TAKE). **R6
+CLOSED 2026-11-07:** RESULTS.md R6 + `research/2026-11-07_r6_design.md`
+(amendments #1–#6) + THESIS B11 annotation. **R8 ACTIVE**
+(`research/2026-11-14_r8_design.md`: 128 px world, wider instruction
+space, language layer that owns "done"); it inherits done-detection,
+wedges, disturbance robustness, never-trained pairings. Closed ladder
+R0–R5: RESULTS.md + `research/2026-08-22_r5_stepup_memo.md`.
 Grep research/ before designing anything (LEARNINGS B11).
 
 ## Commands
