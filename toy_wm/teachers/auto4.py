@@ -18,12 +18,18 @@ it never assumes the start state, so it can take over mid-episode):
                    geometry) -> park it: ground-carry it to _park_x.
   2. finish        commanded object unheld, resting on the ground,
                    settled (|d pos| from s.prev <= SETTLE_EST), within
-                   tol_success, and the effector NOT in pushing contact
-                   (PushTeacher's in_contact predicate) -> leave it: the
+                   tol_success, and the effector NOT push-engaged with it
+                   (at pushing height, |z_e - (ground_z + w)| < ENGAGE_Z,
+                   AND within w + effector_radius + ENGAGE_RANGE of it
+                   horizontally, either side) -> leave it: the
                    ground-carry teacher's retreat (rise straight up, then
                    away; its own on_goal branch, which this state always
-                   satisfies) under BOTH methods. A push in contact still
-                   runs to PushTeacher's own stop radius.
+                   satisfies) under BOTH methods. Push-engaged -> normal
+                   dispatch, so a push in progress (in contact, trailing
+                   a coasting object, or just past a small overshoot) is
+                   centred to PushTeacher's own STOP_FRAC_V2 stop as in
+                   v2. After a carry set-down the effector sits on the
+                   object's top (w + r above pushing height): not engaged.
   2b. stacked      the other object rests on top of the commanded one ->
                    park it (both methods; nothing grabs or pushes the
                    commanded object out from under it).
@@ -64,7 +70,7 @@ import numpy as np
 from toy_wm.teachers.base import PHASE_RETREAT, Policy
 from toy_wm.teachers.pick_place import PickPlaceTeacher
 from toy_wm.teachers.push import STOP_FRAC_V2, PushTeacher
-from toy_wm.teachers.seq4x2 import (APPROACH_MARGIN, SETTLE_EST,
+from toy_wm.teachers.seq4x2 import (APPROACH_MARGIN, ENGAGE_RANGE, SETTLE_EST,
                                     auto4_corridor_blocked,
                                     push_approach_blocked)
 from toy_wm.world.constants import PhysicsConstants
@@ -73,7 +79,9 @@ from toy_wm.world.world import ObservableState, ObsGoal
 METHODS4 = ("push", "carry", "place")
 SETDOWN_CLEAR = 1.0   # u: free gap the carried object needs at the goal
 REST_TOL = 0.5        # u: |z - (ground_z + size)| for "resting on ground"
-CONTACT_TOL = 1.5     # u: PushTeacher's in_contact window
+ENGAGE_Z = 2.0        # u: pushing-height band around ground_z + w
+# (PushTeacher switches DESCEND->PUSH within 1.2 u of ground_z + w and
+# servos to it while pushing; its hover is ~10 u higher)
 PIN_INSET = 1.0       # u: clamp point this far inside the object = pinned
 PARK_STEP = 0.25      # u: candidate grid for parking the other object
 
@@ -130,14 +138,13 @@ class Auto4V3Teacher(Policy):
         inside = min(max(ax, az), 0.0)
         return (outside if outside > 0.0 else inside) - r
 
-    def _in_contact(self, s: ObservableState, o, gx: float) -> bool:
-        """PushTeacher's in_contact: effector at the push contact point
-        behind the object (toward the goal), at contact height."""
+    def push_engaged(self, s: ObservableState, o) -> bool:
+        """Effector at pushing height next to the object, either side
+        (in contact, trailing a coasting object, or just overshot)."""
         c = self.c
-        sgn = 1.0 if gx - o.x > 0 else -1.0
-        return abs(s.effector_x - (o.x - sgn * (o.size + c.effector_radius))) \
-            < CONTACT_TOL and abs(s.effector_z - (c.ground_z + o.size)) \
-            < CONTACT_TOL
+        return abs(s.effector_z - (c.ground_z + o.size)) < ENGAGE_Z \
+            and abs(s.effector_x - o.x) \
+            < o.size + c.effector_radius + ENGAGE_RANGE
 
     def _stacked(self, o, other) -> bool:
         """The other object rests on top of the commanded one (its bottom
@@ -192,7 +199,7 @@ class Auto4V3Teacher(Policy):
         return s.latched < 0.5 and self._on_ground(o) \
             and abs(o.x - gx) <= self.c.tol_success \
             and self._speed(s, o) <= SETTLE_EST \
-            and not self._in_contact(s, o, gx)
+            and not self.push_engaged(s, o)
 
     def hemmed(self, s: ObservableState, o, other, gx: float) -> bool:
         c = self.c

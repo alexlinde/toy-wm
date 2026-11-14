@@ -99,6 +99,31 @@ def test_resting_inside_tol_is_left_alone_under_both_methods():
         out = v3.act(s)
         assert out[1] == PHASE_RETREAT and out[2] == ST_RETREAT
         assert np.hypot(out[0][0], out[0][1]) > 0.0     # never idle
+    # effector right above the object (a carry's set-down pose): still
+    # not push-engaged, still left alone
+    o0 = objs[0]
+    s_up = _state(objs, gx, (o0.x, o0.z + o0.size + C.effector_radius),
+                  20.0)
+    for method in ("push", "carry"):
+        v3 = Auto4V3Teacher(C, method)
+        assert not v3.push_engaged(s_up, o0)
+        assert v3.act(s_up)[1] == PHASE_RETREAT
+
+
+def test_push_engaged_inside_tol_is_centred_by_the_push_teacher():
+    gx = 30.0
+    # 0.6 tol short of the goal (pushing right), effector at pushing
+    # height 2 u behind the contact point (trailing): push-engaged
+    o0 = _obj(0, "block", gx - 0.6 * C.tol_success,
+              C.ground_z + C.block_half)
+    objs = (o0, _obj(1, "ball", 50.0, C.ground_z + C.ball_radius))
+    eff = (o0.x - (o0.size + C.effector_radius + 2.0), C.ground_z + o0.size)
+    s = _state(objs, gx, eff, 10.0)
+    v3 = Auto4V3Teacher(C, "push")
+    assert v3.push_engaged(s, o0) and not v3.finished(s, o0, gx)
+    out = v3.act(s)
+    _same(out, PushTeacher(C, STOP_FRAC_V2).act(s))
+    assert out[1] != PHASE_RETREAT
 
 
 def test_pure_function_of_observable_state():
