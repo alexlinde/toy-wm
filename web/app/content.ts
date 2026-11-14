@@ -1,37 +1,42 @@
 /**
- * ALL user-facing copy for the viewer, keyed by the manifest's task and
- * arm ids. To show a different model later, edit this data (and the
- * manifest), not the components. Unknown ids fall back to the raw id.
+ * ALL user-facing copy for the viewer. To show a different model later,
+ * edit this data (and re-export the manifest), not the components.
+ * Every number on the page comes from the lab's held-out census and lives
+ * here.
  */
+
+import { Goal4, Pair } from "../lib/scenes4";
 
 export const SITE = {
   title: "toy-wm — policy viewer",
   heading: "toy-wm policy viewer",
   description:
-    "Watch a learned policy push, place and follow instructions in a tiny "
-    + "2D robot world, running live in your browser, and compare a "
-    + "reference imitation model with a retrained one on the identical "
-    + "scene.",
+    "Watch a learned robot policy follow instructions in a tiny 2D world, "
+    + "running live in your browser: put an object on a destination, or "
+    + "two objects on two destinations in order.",
   intro:
-    "A small learned robot controller moves a gripper to push, place and "
-    + "follow instructions in a tiny 2D world, running live in your "
-    + "browser. Both policies here were trained by imitation. The "
-    + "retrained one learned from a more precise demonstrator and from "
-    + "demonstrations that start at a near miss. Compare them on exactly "
-    + "the same scene, and nudge the object to see how each recovers.",
+    "A small learned controller moves a gripper in a tiny 2D world, "
+    + "running live in your browser. You pick which object goes where; it "
+    + "pushes, carries and places objects to carry that out, one "
+    + "instruction or two in a row. It learned by imitating "
+    + "demonstrations. Nudge an object to see how it copes.",
 };
 
-/** The scene the page opens on: a hand-picked EXAMPLE (found by running
- * seeds 1-20 of this task in the browser build), labelled as such. The
- * note states the lab's held-out totals so one scene is not mistaken
- * for the result. */
+/** The scene the page opens on: a hand-picked EXAMPLE, labelled as such.
+ * Seed 35 with red -> pedestal, then green -> yellow tile (both trained
+ * pairings): of seeds 1-40 run headless with web/tests/episodes.test.ts
+ * (browser build, onnxruntime-node), it succeeds under the page's noise
+ * seed in 87 steps, under four other noise seeds in 87-88, and in the
+ * Python lab (collect, ddim10, CPU) in 87. The note states the
+ * lab's held-out total so one scene is not mistaken for the result. */
 export const EXAMPLE = {
-  task: "push_push", seed: "5", band: "B",
-  note: "Example scene, picked because the two models differ here: the "
-    + "reference model times out and the retrained model succeeds. Press "
-    + "New scene for a random one. Outcomes vary scene to scene; over the "
-    + "lab's 108 held-out two-object scenes the totals are 72 (reference) "
-    + "and 105 (retrained).",
+  task: "commanded2",
+  seed: "35",
+  pairs: [[0, "ped"], [1, "tile_a"]] as [Pair, Pair],
+  note: "Example scene, picked because the model solves it here. Press New "
+    + "scene for a random one. Outcomes vary from scene to scene: over the "
+    + "lab’s held-out scenes, two instructions on pairings seen in "
+    + "training succeed 822 times out of 864.",
 };
 
 export interface TaskCopy {
@@ -39,106 +44,44 @@ export interface TaskCopy {
   name: string;
   /** lab code, shown as a small secondary label */
   code: string;
-  /** one prominent goal sentence */
-  goal: string;
-  /** the lab's original wording of the goal (kept in Details) */
+  /** the lab's wording of the task (kept in Details) */
   goalLab: string;
-  /** the lab's distance-readout label (kept in Details) */
-  distLabel: string;
-  /** plain name for the distance readout */
-  distPlain: string;
-  /** what a band means for this task (from the scene generators) */
-  bandHint: string;
-  /** legend: is a goal marker drawn / is there a pedestal / are there tiles */
-  hasMarker: boolean;
-  hasPedestal: boolean;
-  hasTiles: boolean;
 }
 
-export const TASK_ORDER = ["push", "push_push", "pick_place", "commanded"];
+export const TASK_ORDER = ["commanded", "commanded2"];
 
 export const TASKS: Record<string, TaskCopy> = {
-  push: {
-    name: "Push one object", code: "F1",
-    goal: "Push the object into its hollow marker.",
-    goalLab: "push the object into its hollow marker",
-    distLabel: "|target−goal|", distPlain: "Object to goal",
-    bandHint: "How far the object starts from its goal marker: A is "
-      + "8–16 units, B is 16–28, C is 28–38 (the scene is "
-      + "64 units wide).",
-    hasMarker: true, hasPedestal: false, hasTiles: false,
-  },
-  push_push: {
-    name: "Push two objects", code: "F2",
-    goal: "Push BOTH objects into their markers, in either order.",
-    goalLab: "push BOTH objects into their markers (either order)",
-    distLabel: "max |target−goal|", distPlain: "Farthest object to goal",
-    bandHint: "How far the two objects have to travel in total: A is "
-      + "16–19 units, B is 19–22, C is 22–24 (the scene is "
-      + "64 units wide).",
-    hasMarker: true, hasPedestal: false, hasTiles: false,
-  },
-  pick_place: {
-    name: "Pick and place", code: "F3",
-    goal: "Grip the object, carry it and set it down ON the pedestal.",
-    goalLab: "grip, carry and place the object ON the pedestal",
-    distLabel: "|target−ped|", distPlain: "Object to pedestal",
-    bandHint: "How far the object starts from the pedestal: A is "
-      + "8–16 units, B is 16–28, C is 28–38 (the scene is "
-      + "64 units wide).",
-    hasMarker: true, hasPedestal: true, hasTiles: false,
-  },
   commanded: {
     name: "Follow an instruction", code: "F4",
-    // the live sentence comes from instructionSentence()
-    goal: "Carry out the instruction.",
-    goalLab: "carry out the bound instruction (object × destination); it "
-      + "reaches the policy only as the goal marker drawn in the scene",
-    distLabel: "|target−goal|", distPlain: "Object to destination",
-    bandHint: "",
-    hasMarker: true, hasPedestal: true, hasTiles: true,
+    goalLab: "carry out one bound instruction (object × destination), "
+      + "given to the policy as instruction tokens [obj, goal, NULL, "
+      + "NULL]; success = the object within 3 u of the destination, "
+      + "settled (and resting on top, for the pedestal), held for 10 "
+      + "steps; budget 150 steps",
+  },
+  commanded2: {
+    name: "Two instructions, in order", code: "F4x2",
+    goalLab: "carry out two bound instructions in order (different "
+      + "objects, different destinations), given as instruction tokens "
+      + "[obj1, goal1, obj2, goal2]; success = both conditions at once, "
+      + "held for 10 steps (completion order is not scored); budget 300 "
+      + "steps",
   },
 };
 
 export function taskCopy(id: string): TaskCopy {
-  return TASKS[id] ?? {
-    name: id, code: id, goal: "", goalLab: "", distLabel: "distance",
-    distPlain: "Distance", bandHint: "", hasMarker: true, hasPedestal: false,
-    hasTiles: false,
-  };
+  return TASKS[id] ?? { name: id, code: id, goalLab: "" };
 }
 
-export interface ArmCopy {
-  label: string;
-  /** the lab's one-line description of the arm (kept in Details) */
-  blurb: string;
-}
-
-export const ARMS: Record<string, ArmCopy> = {
-  r7b_before: {
-    label: "Before: reference model",
-    blurb: "the reference imitation model (a diffusion policy trained on "
-      + "teacher demonstrations; one 10-step DDIM draw per replan)",
-  },
-  r7b_after: {
-    label: "After: retrained model",
-    blurb: "the retrained imitation model: the same architecture, trained "
-      + "on demonstrations from a more precise demonstrator (it parks "
-      + "objects near the goal centre instead of at the tolerance edge) "
-      + "plus demonstrations that start at a near miss",
-  },
-};
-
-/** Label for an arm id; unknown ids render as the raw id. */
-export function armCopy(id: string): ArmCopy {
-  return ARMS[id] ?? { label: id, blurb: "" };
-}
-
-/** F4 instruction vocabulary (slot order = the lab's: object slot IS the
+/** Instruction vocabulary (slot order = the lab's: object slot IS the
  * object colour; tile A is yellow, tile B magenta, as drawn in raster.ts). */
-export const F4 = {
+export const INSTR = {
   objLegend: "Object",
   goalLegend: "Destination",
+  rowLegends: [
+    { obj: "First: object", goal: "First: destination" },
+    { obj: "Then: object", goal: "Then: destination" },
+  ],
   objects: [
     { value: "0", label: "red object", noun: "red object" },
     { value: "1", label: "green object", noun: "green object" },
@@ -148,11 +91,16 @@ export const F4 = {
     { value: "tile_b", label: "magenta tile", where: "on the magenta tile" },
     { value: "ped", label: "pedestal", where: "on the pedestal" },
   ],
+  twoRule: "The two instructions use different objects and different "
+    + "destinations; picking one the other row already uses swaps them.",
   heldout: "Never demonstrated in training",
-  heldoutHint: "Training never included this object-and-destination "
-    + "combination; the lab held it out to test generalisation.",
-  markerLine: "The policy is never given the instruction as text: it "
-    + "learns it only from the goal marker drawn in the scene.",
+  heldoutHint: "Training never included the green object going to the "
+    + "magenta tile; the lab held this pairing out to test whether the "
+    + "model can combine what it learned. See Details for how often it "
+    + "manages.",
+  tokensLine: "The policy is given the instruction as tokens (which "
+    + "object, which destination), not as a picture: no goal marker is "
+    + "drawn, so it has to find the destination in the scene itself.",
   nearMiss: "Start from a near miss",
   nearMissHint: "The object starts a few units from its destination "
     + "instead of far away.",
@@ -160,17 +108,21 @@ export const F4 = {
     + "instruction, so the normal scene is shown.",
 };
 
-/** The F4 instruction as a sentence (the Goal box). */
-export function instructionSentence(obj: string, goal: string): string {
-  const o = F4.objects.find((x) => x.value === obj)?.noun ?? "object";
-  const g = F4.goals.find((x) => x.value === goal)?.where ?? "on the target";
-  return `Put the ${o} ${g}.`;
+function objNoun(o: number): string {
+  return INSTR.objects.find((x) => x.value === String(o))?.noun ?? "object";
 }
 
-/** The one instruction the lab never demonstrated: green -> magenta tile
- * (toy_wm/world/scenes4.py HELDOUT_COMBO = (1, "tile_b")). */
-export function isHeldoutInstruction(obj: string, goal: string): boolean {
-  return obj === "1" && goal === "tile_b";
+function goalWhere(g: Goal4): string {
+  return INSTR.goals.find((x) => x.value === g)?.where ?? "on the target";
+}
+
+/** The instruction(s) as a sentence (the Goal box). */
+export function instructionSentence(pairs: Pair[]): string {
+  if (pairs.length === 1) {
+    return `Put the ${objNoun(pairs[0][0])} ${goalWhere(pairs[0][1])}.`;
+  }
+  return `Put the ${objNoun(pairs[0][0])} ${goalWhere(pairs[0][1])}, `
+    + `then the ${objNoun(pairs[1][0])} ${goalWhere(pairs[1][1])}.`;
 }
 
 export const UI = {
@@ -189,36 +141,22 @@ export const UI = {
   pause: "Pause",
   resume: "Resume",
   nudge: "Nudge it",
-  nudgeHint: "Moves the object 4 to 7 units off its goal (success needs "
-    + "it within 3), then both models carry on from there with a fresh "
-    + "time budget.",
+  nudgeHint: "Moves an object 4 to 7 units off its destination (success "
+    + "needs it within 3), then the model carries on from there with a "
+    + "fresh time budget. The model is not yet robust to being knocked "
+    + "about, so a nudge can defeat it.",
   timeBar: "Time used",
   timeText: (t: number, max: number) => `step ${t} of ${max}`,
-  show: "Show",
-  showCompare: "Compare both",
   advanced: "Advanced",
-  details: "Details",
   taskPicker: "Task",
   seed: "Seed",
   load: "Load",
-  band: "Band",
-  policy: "Policy (single view)",
-  fast: "Fast sampling (DDIM-10)",
-  ddpmWarn: "DDPM-100 selected: the lab’s numbers are for DDIM-10.",
-  seedHint: "The same seed, band and task always give the same scene.",
-  criticLabel: "Critic’s estimate of success",
-  criticHint: "Value the critic assigns to the chosen action window "
-    + "(clamped to 0–1 for display).",
-  criticWaiting: "Waiting for the first decision (the critic reads out "
-    + "every 8 steps).",
-  edited: "Latest choice: an edited draw (the edit actor’s nudged "
-    + "version of a base proposal).",
-  unedited: "Latest choice: an unedited draw straight from the base "
-    + "policy.",
+  seedHint: "The same seed always gives the same scene layout, for both "
+    + "tasks.",
   distance: "Distance",
+  distances: (d: number[]) =>
+    `1st ${d[0].toFixed(1)} u · 2nd ${d[1].toFixed(1)} u`,
   loadError: "Could not load or run the model",
-  canvasPlaying: "playing",
-  sceneWord: "Scene",
 };
 
 export const LEGEND = {
@@ -228,17 +166,13 @@ export const LEGEND = {
   items: {
     gripper: "Gripper: a white circle when open, an orange circle when "
       + "closed (gripping).",
-    objects: "Objects: balls (circles) and blocks (squares) in red, "
-      + "green or blue.",
-    marker: "Goal marker: a hollow ring (for a ball) or hollow square (for "
-      + "a block), drawn in the colour of the object that belongs there.",
-    markerNone: "No goal marker is drawn in this task: the policy has to "
-      + "work out what counts as success.",
-    pedestal: "Pedestal: a raised grey platform; the object must rest on "
-      + "top of it.",
-    tiles: "Tiles: a yellow and a magenta strip painted on the ground, "
-      + "candidate destinations. Only the instruction’s destination gets "
-      + "a goal marker.",
+    objects: "Objects: one red and one green, each a ball (circle) or a "
+      + "block (square).",
+    pedestal: "Pedestal: a raised grey platform; an object sent there "
+      + "must rest on top of it.",
+    tiles: "Tiles: a yellow and a magenta strip painted on the ground. "
+      + "With the pedestal they are the possible destinations; nothing in "
+      + "the scene marks which one the instruction means.",
     ground: "Ground and side walls: grey. The background is near-black.",
   },
 };
@@ -246,39 +180,46 @@ export const LEGEND = {
 export const DETAILS = {
   heading: "Details for the curious",
   contract: "Scenes, rendering and physics are bit-exact with the Python "
-    + "lab (owned engine v2, PCG32 seed contract). Policy rollouts can "
-    + "diverge from the lab at NN-inference float level (~1e-6/call) at "
-    + "contact bifurcations — physics replay of identical actions "
+    + "lab (owned engine, PCG32 seed contract, world version 3), and the "
+    + "success check is a tested twin of the lab’s. Policy rollouts can "
+    + "diverge from the lab at NN-inference float level (~1e-6 per call) "
+    + "at contact bifurcations — physics replay of identical actions "
     + "cannot.",
-  resultsTitle: "Reference model vs retrained model",
-  results: "Totals are the lab’s held-out scenes with the three training "
-    + "seeds pooled. Reference vs retrained: one object (F1) 104 vs 106 of "
-    + "108; two objects (F2) 72 vs 105 of 108; pick and place (F3) 96 vs "
-    + "101 of 108; follow an instruction (F4) 597 vs 605 of 648. Starting "
-    + "from a near miss: 330 vs 570 of 624 (starting off-centre on the pedestal: "
-    + "7 vs 106 of 108). The retrained model’s pushes finish a median 1.4 "
-    + "units from the goal centre on F2 (reference 2.4) and 0.6 on F1 "
-    + "(reference 2.0); success means within 3 units. The held-out "
-    + "instruction (green object, magenta tile) did not improve: 75 vs 68 "
-    + "of 108, not a significant difference. This page shows one training "
-    + "seed of each model (seed 2, the median of three); that seed’s own "
-    + "totals are listed under each policy below.",
-  compute: "Browser compute: each policy replans every 8 steps with 10 "
+  resultsTitle: "How often it succeeds.",
+  results: "The lab’s held-out scenes, three training seeds pooled, "
+    + "10-step sampler. One instruction, on pairings seen in training: "
+    + "527 of 540; from a near-miss start: 470 of 516. Two instructions "
+    + "in order, on pairings seen in training: 822 of 864.",
+  heldoutTitle: "The never-demonstrated pairing",
+  heldoutResults: "(green object to the magenta tile): 68 of 108 as a "
+    + "single instruction, 71 of 108 from a near miss. Inside a "
+    + "two-instruction task: 140 of 432 — 135 of 216 when it is the "
+    + "second instruction, 5 of 216 when it is the first.",
+  robustTitle: "Not yet robust.",
+  robust: "Under deliberate disturbance (objects shaken and the "
+    + "gripper’s actions briefly overridden) the single-instruction score "
+    + "falls from 527 to 396 of 540: the model is not yet robust to being "
+    + "knocked about. That is why “Nudge it” can defeat it.",
+  seedTitle: "This page’s model.",
+  seed: "The page shows one training seed (seed 0, the median of the "
+    + "three). Its own totals: one instruction 171 of 180 on trained "
+    + "pairings and 11 of 36 on the never-demonstrated one; from a near "
+    + "miss 158 of 172 and 19 of 36; two instructions 277 of 288 and 54 "
+    + "of 144.",
+  tokens: "The instruction reaches the policy only as four token ids "
+    + "(first object, first destination, second object, second "
+    + "destination; the second pair is empty for a single instruction). "
+    + "They steer the image encoder and the action decoder; nothing about "
+    + "the goal is drawn in the image.",
+  compute: "Browser compute: the policy replans every 8 steps with 10 "
     + "denoising passes (expect a short pause on phones). The sampling "
-    + "noise uses the browser’s own RNG, so per-scene outcomes differ from "
-    + "the lab census; the held-out numbers are the lab’s.",
+    + "noise uses the browser’s own random stream, so per-scene outcomes "
+    + "differ from the lab census; the numbers above are the lab’s.",
   interactive: "“Nudge it” and the near-miss start are interactive "
-    + "features of this page. The near-miss scenes use the lab’s "
+    + "features of this page. Near-miss scenes use the lab’s "
     + "recovery-start construction (twinned and tested), but nudges and "
-    + "this page’s random draws are not part of any lab census.",
-  goalLab: "Lab wording of the goal",
-  armsHeading: "Policies for this task",
-  heldout: "held-out",
-  provenance: "Checkpoint provenance",
+    + "this page’s random seeds are not part of any lab census.",
+  goalLab: "Lab wording of the task",
+  provenance: "Checkpoint",
   liveReadout: "Live readout",
-  readoutWaiting: "Critic readout appears after the first replan (Q = "
-    + "min-2 target-ensemble value of the chosen 8-step window; the "
-    + "success reward is 1, γ = 0.99).",
-  sameScene: "Same seed + same arm replays the same scene; switch arms to "
-    + "compare on an identical scene.",
 };

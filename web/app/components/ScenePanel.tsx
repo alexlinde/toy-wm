@@ -1,28 +1,25 @@
 "use client";
 
 import { RefObject } from "react";
-import { ManifestModel, RLDecision } from "../../lib/policy";
 import { HI } from "../../lib/raster";
-import { UI, armCopy, taskCopy } from "../content";
+import { UI } from "../content";
 import styles from "./viewer.module.css";
 
 export type Phase =
   | "loading" | "ready" | "running" | "success" | "timeout" | "error";
 
 export interface PanelState {
-  arm: string;
   phase: Phase;
   t: number;
   tMax: number;
-  dist: number | null;
+  /** per-instruction distance (null before the scene exists) */
+  dists: number[] | null;
   ms: number;
-  decision: RLDecision | null;
   error?: string;
 }
 
-export function emptyPanel(arm: string): PanelState {
-  return { arm, phase: "loading", t: 0, tMax: 0, dist: null, ms: 0,
-           decision: null };
+export function emptyPanel(): PanelState {
+  return { phase: "loading", t: 0, tMax: 0, dists: null, ms: 0 };
 }
 
 export function badgeText(p: PanelState, paused: boolean): string {
@@ -36,46 +33,34 @@ export function badgeText(p: PanelState, paused: boolean): string {
   }
 }
 
-const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
-
 export default function ScenePanel({
-  task, panel, info, paused, canvasRef, progress, onRetry, showArmTitle,
+  label, panel, paused, canvasRef, progress, onRetry,
 }: {
-  task: string;
+  /** accessible name of the scene (task + instruction) */
+  label: string;
   panel: PanelState;
-  info: ManifestModel | undefined;
   paused: boolean;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   /** model-loading progress 0..1 with file counts (null when idle) */
   progress: { frac: number; done: number; total: number } | null;
   onRetry: () => void;
-  showArmTitle: boolean;
 }) {
-  const tc = taskCopy(task);
-  const ac = armCopy(panel.arm);
   const badge = badgeText(panel, paused);
-  const isRL = info?.kind === "rl";
-  const d = panel.decision;
-  const q = d ? clamp01(d.q) : 0;
   const tfrac = panel.tMax > 0 ? Math.min(1, panel.t / panel.tMax) : 0;
   const tone = panel.phase === "success" ? styles.toneOk
     : panel.phase === "timeout" ? styles.toneWarn
     : panel.phase === "error" ? styles.toneErr : styles.toneInfo;
+  const d = panel.dists;
   return (
     <figure className={styles.panel}>
-      {showArmTitle && (
-        <figcaption className={styles.panelTitle}>{ac.label}</figcaption>
-      )}
       <canvas ref={canvasRef} width={HI} height={HI} className={styles.canvas}
-        role="img"
-        aria-label={`${tc.name}, ${ac.label}: ${badge}`} />
+        role="img" aria-label={`${label}: ${badge}`} />
       <div className={styles.status}>
         <span className={`${styles.badge} ${tone}`} role="status"
           aria-live="polite">{badge}</span>
         <span className={styles.mono}>
-          {panel.dist !== null && (
-            <>{UI.distance}: {panel.dist.toFixed(1)} u</>
-          )}
+          {d !== null && (<>{UI.distance}: {d.length > 1 ? UI.distances(d)
+            : `${d[0].toFixed(1)} u`}</>)}
         </span>
       </div>
       {panel.phase === "loading" && progress && (
@@ -101,29 +86,9 @@ export default function ScenePanel({
             style={{ width: `${tfrac * 100}%` }} />
         </div>
         <span className={`${styles.small} ${styles.mono}`}>
-          {panel.tMax > 0 ? UI.timeText(panel.t, panel.tMax) : " "}
+          {panel.tMax > 0 ? UI.timeText(panel.t, panel.tMax) : " "}
         </span>
       </div>
-      {isRL && (
-        <div className={styles.critic}>
-          <div className={styles.criticHead}>
-            <span id={`critic-${panel.arm}`}>{UI.criticLabel}</span>
-            <span className={styles.mono}>
-              {d ? q.toFixed(2) : "–"}
-            </span>
-          </div>
-          <div className={`${styles.bar} ${styles.barCritic}`}
-            role="meter" aria-labelledby={`critic-${panel.arm}`}
-            aria-valuemin={0} aria-valuemax={1} aria-valuenow={q}
-            title={UI.criticHint}>
-            <div className={styles.barFill}
-              style={{ width: `${q * 100}%` }} />
-          </div>
-          <p className={styles.small}>
-            {d ? (d.fromEdit ? UI.edited : UI.unedited) : UI.criticWaiting}
-          </p>
-        </div>
-      )}
       {panel.phase === "error" && (
         <div className={styles.errorBox} role="alert">
           <p>{UI.loadError}: {panel.error}</p>
