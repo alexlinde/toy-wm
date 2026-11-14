@@ -469,3 +469,46 @@ Program ≈ $215 of $500 at the start of R7c.
     marker and the F1–F3 families, the `none` and `late` model modes.
     `scripts/export_web.py` and `scripts/export_engine_goldens.py` do
     not import until the viewer update rewrites them.
+- **#6 (2026-11-14, PRE-REGISTERED; launch awaits the user's go):
+  Phase 2b — the perturbation test with chunk supervision cut at
+  disturbances, and a takeover-only arm.**
+  - **Fix (commit 87c4bec):** when a demonstration records bursts or
+    shakes that applied to the saved segment, a chunk starting at t is
+    supervised only up to and including the first disturbed step ≥ t
+    (`dataset.disturbed_steps`). Undisturbed corpora, including the
+    takeover sets, are unchanged (0 positions masked); SHK, BST and
+    X2P lose 25–28% of their supervised chunk positions. The training
+    report prints the per-corpus count.
+  - **Arms (3 seeds; fine-tune from base seed s exactly as #4: 20k
+    steps, lr 5e-5 cosine):** PERT-M = #4's PERT recipe, same corpora
+    (Phase 2's, reused from the pulled copies; shared corpora are
+    identical across the three boxes), trained with the fix. TAKE =
+    the base's corpora + TKO_s + RTK_s only (no shaken or burst
+    demonstrations, so no chunk is affected by the fix).
+  - **References, not re-run:** base, CTL and Phase 2's PERT, from the
+    Phase 2 census (the base reproduced scene for scene across boxes).
+    The code differs from Phase 2's by the clean-up commits and the
+    fix; the clean-up was checked to leave training numerics and
+    rendering unchanged.
+  - **Reads:** as #4 for each arm (unperturbed F4, recovery,
+    two-instruction; F4 under shk / bst / both / strong;
+    two-instruction under both).
+  - **Bars, per arm, against CTL and MARK exactly as #4:** P-i
+    (LEVER / PARTIAL / NULL on F4 `both`), P-ii (CLOSED iff no REGRESS
+    vs MARK's 495 on the recovery suite), P-iii (no REGRESS vs CTL on
+    unperturbed F4 and two-instruction trained rows; two-instruction
+    ≥ 85%).
+  - **The flaw as cause:** CONFIRMED iff PERT-M shows no REGRESS vs
+    CTL on unperturbed two-instruction trained rows (CTL 801; Phase
+    2's PERT 621). Otherwise the damage has another source in the
+    shaken / burst data, and TAKE says whether takeover demonstrations
+    alone are harmless.
+  - **Consequence:** an arm is adoptable iff its P-iii is met. If both
+    are: PERT-M if it beats TAKE on F4 `both` at p < 0.05, else TAKE
+    (fewer corpora). The adopted arm's recipe replaces FILMG-J's as
+    the base recipe; P-ii and P-i are reported with it and any gap
+    left goes back to the user. Neither adoptable → FILMG-J stands and
+    robustness moves to R8.
+  - **Launch plan:** one A100, 6 fine-tunes + 48 evals, ≈ 1.3–1.5 h ≈
+    $3 (three boxes ≈ 50 min ≈ $5 if speed matters more). Jobs:
+    `artifacts/r7c_p2b_jobs.py`. R7c ≈ $35 of $60 after it.
