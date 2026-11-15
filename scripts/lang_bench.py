@@ -14,7 +14,7 @@ import torch
 
 from toy_wm.world.constants import CONSTANTS
 from toy_wm.lang import tasks
-from toy_wm.lang.data import AUX_NAMES, Corpus, LangDataset, collate
+from toy_wm.lang.data import AUX_NAMES, Corpus, LangDataset, SampleCfg, collate
 from toy_wm.lang.model import (ToyVLM, compute_weighted_loss, norm_frames,
                                standard_config)
 from toy_wm.lang.vocab import Tokenizer
@@ -44,8 +44,8 @@ def main():
     out["done_candidates"] = int(len(corpus.done_label))
     out["done_delivered"] = int(corpus.done_label.sum())
     mix = {"grounding": 0.4, "done": 0.3, "question": 0.3}
-    ds = LangDataset(corpus, tok, mix, "train", "bench/0", a.n_samples, 0.5,
-                     4.0, 2.0)
+    ds = LangDataset(corpus, tok, mix, "train", "bench/0", a.n_samples,
+                     SampleCfg(0.5, 4.0, 2.0, 1.0, 0, None))
     t0 = time.time()
     items = [ds[i] for i in range(a.n_samples)]
     out["dataset_samples_per_s_1proc"] = round(

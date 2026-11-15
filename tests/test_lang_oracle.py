@@ -148,8 +148,9 @@ def oracle_enum(e, t):
     return out + ["pedestal", "at", str(_ux(sc["ped_x"])), "."]
 
 
-def oracle_done(e, t, slot, dest):
-    """Label from raw positions and the engine-recorded latched body."""
+def oracle_delivered(e, t, slot, dest):
+    """Geometric delivery from raw positions and the engine-recorded
+    latched body."""
     sc, row = e["scene"], e["priv"][t]
     x, z = float(row[2 + 5 * slot]), float(row[3 + 5 * slot])
     half = 4.0 if sc["objects"][slot]["shape"] == "block" else C.ball_radius
@@ -161,6 +162,29 @@ def oracle_done(e, t, slot, dest):
     tx = sc["tile_xa"] if TILE_COLOR_NAMES[sc["tile_colors"][0]] == dest \
         else sc["tile_xb"]
     return abs(x - tx) <= 5.0 and z <= C.ground_z + half + 0.5
+
+
+def oracle_gap(e, t, slot):
+    """Effector <-> object surface gap from the raw state row (circle /
+    box distance, written out here independently of facts.py)."""
+    sc, row = e["scene"], e["priv"][t]
+    ex, ez = float(row[0]), float(row[1])
+    x, z = float(row[2 + 5 * slot]), float(row[3 + 5 * slot])
+    if sc["objects"][slot]["shape"] == "ball":
+        return math.hypot(ex - x, ez - z) - C.effector_radius - C.ball_radius
+    dx = abs(ex - x) - C.block_half
+    dz = abs(ez - z) - C.block_half
+    if dx > 0 or dz > 0:
+        d = math.hypot(max(dx, 0.0), max(dz, 0.0))
+    else:
+        d = max(dx, dz)
+    return d - C.effector_radius
+
+
+def oracle_done(e, t, slot, dest):
+    """The DONE label: delivered and the effector >= 1 u clear."""
+    return oracle_delivered(e, t, slot, dest) and oracle_gap(e, t,
+                                                             slot) >= 1.0
 
 
 def _split_prompt(p):
@@ -201,45 +225,79 @@ def test_success_frames_are_delivered(corpus):
     assert n >= 60
 
 
+def _split_clauses(prompt):
+    parts, cur = [], []
+    for w in prompt:
+        if w == "then":
+            parts.append(tuple(cur))
+            cur = []
+        else:
+            cur.append(w)
+    return parts + [tuple(cur)]
+
+
+def oracle_grounding(e, t, f, prompt):
+    trace, pairs, ok = oracle_enum(e, t), [], True
+    for words in _split_clauses(prompt):
+        op, dp = _split_prompt(words)
+        oc, dw = oracle_object(f, op), oracle_dest(f, dp)
+        trace += list(op) + ["is", oc or "none", "."]
+        if dp != ("the", "pedestal"):
+            trace += list(dp) + ["is", dw or "none", "."]
+        ok = ok and oc is not None and dw is not None
+        pairs.append((oc, dw))
+    if not ok:
+        return trace, ["none"], pairs
+    ans = list(pairs[0]) + (["then"] + list(pairs[1]) if len(pairs) > 1
+                            else [])
+    return trace, ans, pairs
+
+
 def test_grounding_matches_oracle(frames):
-    n_invalid = n = 0
+    n_invalid = n = n_two = 0
     for k, (e, t, f) in enumerate(frames):
         for split in T.SPLITS:
-            s = T.gen_grounding(f, rng_for(f"lt/g/{split}/{k}"), split)
-            op, dp = _split_prompt(s.prompt)
-            oc, dw = oracle_object(f, op), oracle_dest(f, dp)
-            want = (oc, dw) if oc and dw else ("none",)
-            assert s.answer == want, (s, f)
-            tr = oracle_enum(e, t) + list(op) + ["is", oc or "none", "."]
-            if dp != ("the", "pedestal"):
-                tr += list(dp) + ["is", dw or "none", "."]
+            s = T.gen_grounding(f, rng_for(f"lt/g/{split}/{k}"), split, 300)
+            tr, ans, pairs = oracle_grounding(e, t, f, s.prompt)
+            assert list(s.answer) == ans, (s, f)
             assert list(s.trace) == tr, (s.trace, tr)
-            combo = (s.meta["obj_kind"], s.meta["dest_kind"])
-            assert (combo in T.HELDOUT_COMBOS) == (split == "heldout_refs")
-            if want != ("none",):
-                ids = (OBJ_COLOR_NAMES.index(oc),
-                       4 if dw == "pedestal" else TILE_COLOR_NAMES.index(dw))
-                assert s.meta["pair_heldout"] == (ids in NEVER_TRAINED)
-            n_invalid += want == ("none",)
+            assert len(s.answer) <= T.MAX_ANSWER_WORDS
+            combos = [tuple(x.split("+")) for x in s.meta["combos"]]
+            assert len(combos) == s.meta["n_clauses"] == len(pairs)
+            assert all((cb in T.HELDOUT_COMBOS) == (split == "heldout_refs")
+                       for cb in combos)
+            if ans != ["none"]:
+                ids = [(OBJ_COLOR_NAMES.index(oc),
+                        4 if dw == "pedestal" else TILE_COLOR_NAMES.index(dw))
+                       for oc, dw in pairs]
+                assert s.meta["pair_heldout"] == any(i in NEVER_TRAINED
+                                                     for i in ids)
+                if len(pairs) == 2:      # distinct objects and destinations
+                    assert pairs[0][0] != pairs[1][0]
+                    assert pairs[0][1] != pairs[1][1]
+            n_invalid += ans == ["none"]
+            n_two += len(pairs) == 2
             n += 1
     assert 0.10 <= n_invalid / n <= 0.20, n_invalid / n
+    assert 0.22 <= n_two / n <= 0.38, n_two / n
 
 
 def test_language_holdout_never_in_train_split(frames):
     seen = set()
     for k, (_e, _t, f) in enumerate(frames):
         for j in range(5):
-            s = T.gen_grounding(f, rng_for(f"lt/h/{k}/{j}"), "train")
-            seen.add((s.meta["obj_kind"], s.meta["dest_kind"]))
+            s = T.gen_grounding(f, rng_for(f"lt/h/{k}/{j}"), "train", 300)
+            seen |= {tuple(x.split("+")) for x in s.meta["combos"]}
     assert not seen & set(T.HELDOUT_COMBOS)
     assert seen == set(T.TRAIN_COMBOS)
 
 
 def test_done_matches_oracle(frames):
-    n_yes = 0
+    n_yes = n_contact = 0
     for e, t, f in frames:
-        for slot, dest, dist, label in T.done_candidates(C, f):
+        for slot, dest, dist, label, deliv in T.done_candidates(C, f):
             assert label == oracle_done(e, t, slot, dest)
+            assert deliv == oracle_delivered(e, t, slot, dest)
             s = T.done_sample(C, f, slot, dest)
             assert s.trace is None
             assert s.prompt == ("is", f.objects[slot].colour, "on", dest)
@@ -249,12 +307,16 @@ def test_done_matches_oracle(frames):
             want = ("le3_rest" if label else "le3_other") if dist <= 3.0 \
                 else next((b for hi, b in edges if dist <= hi), "gt7")
             assert s.meta["band"] == want
+            want_c = ("not_delivered" if not deliv else
+                      "clear" if label else "contact")
+            assert s.meta["contact"] == want_c
+            n_contact += want_c == "contact"
             assert dist == pytest.approx(abs(
                 f.objects[slot].x - (f.ped_x if dest == "pedestal" else
                                      next(u.x for u in f.tiles
                                           if u.colour == dest))))
             n_yes += label
-    assert n_yes > 20
+    assert n_yes > 20 and n_contact > 5
 
 
 def _oracle_question(e, t, f, p):
@@ -286,7 +348,7 @@ def _oracle_question(e, t, f, p):
                 st, a = ["held"], "held"
             else:
                 on = [d for d in [u.colour for u in tiles] + ["pedestal"]
-                      if oracle_done(e, t, slot, d)]
+                      if oracle_delivered(e, t, slot, d)]
                 half = 4.0
                 if on and on[0] != "pedestal":
                     st, a = ["on", on[0], "tile"], on[0]
@@ -343,8 +405,8 @@ def test_vocabulary_closure_and_lengths(frames):
     longest = 0
     for k, (_e, _t, f) in enumerate(frames):
         rng = rng_for(f"lt/v/{k}")
-        for s in (T.gen_grounding(f, rng, "train"),
-                  T.gen_grounding(f, rng, "heldout_refs"),
+        for s in (T.gen_grounding(f, rng, "train", 500),
+                  T.gen_grounding(f, rng, "heldout_refs", 500),
                   T.gen_done(C, f, rng), T.gen_question(f, rng)):
             used = set(s.prompt) | set(s.answer) | set(s.trace or ())
             assert used <= words, used - words
@@ -353,12 +415,133 @@ def test_vocabulary_closure_and_lengths(frames):
             assert tok.unk_token_id not in ids
             longest = max(longest, len(ids))
     assert tok.n_unk == 0
-    assert longest <= 160
+    assert longest <= 200
 
 
 def test_generators_are_deterministic(frames):
     _e, _t, f = frames[0]
-    for mk in (lambda r: T.gen_grounding(f, r, "train"),
+    for mk in (lambda r: T.gen_grounding(f, r, "train", 300),
                lambda r: T.gen_done(C, f, r),
                lambda r: T.gen_question(f, r)):
         assert mk(rng_for("lt/det")) == mk(rng_for("lt/det"))
+
+
+# ---------------------------------------------------------------- what now
+
+def _own_pairs(e):
+    """The episode's instruction(s) as (colour, destination word)."""
+    task = e["task"]
+    slots = task.pairs if hasattr(task, "pairs") else (
+        (task.obj_slot, task.goal_slot),)
+    sc = e["scene"]
+    out = []
+    for o, g in slots:
+        col = OBJ_COLOR_NAMES[sc["objects"][o]["color_idx"]]
+        dest = "pedestal" if g == "ped" else TILE_COLOR_NAMES[
+            sc["tile_colors"][0 if g == "tile_a" else 1]]
+        out.append((col, dest))
+    return out
+
+
+def oracle_whatnow(e, t, f, prompt):
+    """Brute force on a canonical prompt from the raw scene dict and state:
+    absent colour -> none; else the first clause oracle_delivered rejects."""
+    sc = e["scene"]
+    objs = [OBJ_COLOR_NAMES[o["color_idx"]] for o in sc["objects"]]
+    tiles = [TILE_COLOR_NAMES[i] for i in sc["tile_colors"]]
+    trace = oracle_enum(e, t)
+    clauses = _split_clauses(prompt)
+    for cl in clauses:
+        assert len(cl) == 3 and cl[1] == "on"
+    for cl in clauses:
+        for w in (cl[0], cl[2]):
+            if w != "pedestal" and w not in objs and w not in tiles:
+                return trace + [w, "is", "none", "."], ["none"]
+    for oc, _on, dw in clauses:
+        ok = oracle_delivered(e, t, objs.index(oc), dw)
+        trace += [oc, "on", dw, "is"] + ([] if ok else ["not"]) + [
+            "done", "."]
+        if not ok:
+            return trace, [oc, dw]
+    return trace, ["done"]
+
+
+def _all_pairs(f):
+    return [(o.colour, d) for o in f.objects
+            for d in [u.colour for u in f.tiles] + ["pedestal"]]
+
+
+def test_whatnow_matches_oracle(frames):
+    """>= 300 frames (two-instruction teacher frames included): the
+    episode's own instruction(s), random valid clause pairs, single
+    clauses and clauses naming an absent colour."""
+    seen, n_x2 = {}, 0
+    for k, (e, t, f) in enumerate(frames):
+        own = _own_pairs(e)
+        n_x2 += len(own) == 2
+        r = np.random.default_rng(k)
+        allp = _all_pairs(f)
+        cells = T.frame_cells(f)
+        asks = [(tuple(own), -1), ((own[0],), -1),
+                (cells[r.integers(len(cells))], -1),
+                (cells[r.integers(len(cells))], int(r.integers(2))),
+                ((allp[r.integers(len(allp))],), 0)]
+        for j, (targets, bad) in enumerate(asks):
+            s = T.gen_whatnow(C, f, rng_for(f"lt/w/{k}/{j}"), targets, bad)
+            tr, ans = oracle_whatnow(e, t, f, s.prompt)
+            assert list(s.answer) == ans, (s, ans)
+            assert list(s.trace) == tr, (s.trace, tr)
+            n_cl = len(_split_clauses(s.prompt))
+            assert n_cl == len(targets) == s.meta["n_clauses"]
+            pairs = [tuple(p) for p in s.meta["pairs"]]
+            if bad < 0:
+                assert pairs == list(targets) and ans != ["none"]
+                assert s.prompt == T.canonical_prompt(targets)
+            else:
+                assert ans == ["none"]
+            want = ("none" if ans == ["none"] else "done" if ans == ["done"]
+                    else "clause1" if tuple(ans) == pairs[0] else "clause2")
+            assert s.meta["outcome"] == want
+            seen[(n_cl, want)] = seen.get((n_cl, want), 0) + 1
+    assert len(frames) >= 300 and n_x2 >= 60, n_x2
+    for key in [(1, "clause1"), (1, "done"), (1, "none"), (2, "clause1"),
+                (2, "clause2"), (2, "done"), (2, "none")]:
+        assert seen.get(key, 0) >= 10, (key, seen)
+
+
+def test_oracle_answerers_parse_back(frames):
+    """tasks.oracle_grounding / oracle_whatnow / oracle_done (the
+    --lang-ckpt oracle) answer generated prompts as the generators
+    labelled them."""
+    for k, (e, _t, f) in enumerate(frames[:120]):
+        g = T.gen_grounding(f, rng_for(f"lt/gp/{k}"), "train", 500)
+        assert T.oracle_grounding(f, g.prompt) == g
+        s = T.gen_whatnow(C, f, rng_for(f"lt/wp/{k}"), tuple(_own_pairs(e)),
+                          -1)
+        assert T.oracle_whatnow(C, f, s.prompt) == s
+        assert T.oracle_whatnow(C, f, ("put", "the", "blob")).answer == (
+            "none",)
+        assert T.oracle_grounding(f, ("put", "the", "blob")).answer == (
+            "none",)
+        for slot, dest, _d, label, _dv in T.done_candidates(C, f):
+            got = T.oracle_done(C, f, ("is", f.objects[slot].colour, "on",
+                                       dest))
+            assert got.answer == (("yes",) if label else ("no",))
+
+
+def test_whatnow_vocabulary_closure(frames):
+    tok = Tokenizer.from_words(T.declared_words())
+    words = set(T.declared_words())
+    assert {"then", "done", "not"} <= words
+    longest = 0
+    for k, (e, _t, f) in enumerate(frames):
+        cell = T.frame_cells(f)[k % 12]
+        for targets, bad in ((cell, -1), (cell, 1), (tuple(_own_pairs(e)),
+                                                     -1)):
+            s = T.gen_whatnow(C, f, rng_for(f"lt/wv/{k}"), targets, bad)
+            used = set(s.prompt) | set(s.answer) | set(s.trace)
+            assert used <= words, used - words
+            ids = prepare_input_sequence(tok, s.prompt, s.trace, s.answer)[0]
+            assert tok.unk_token_id not in ids
+            longest = max(longest, len(ids))
+    assert longest <= 200

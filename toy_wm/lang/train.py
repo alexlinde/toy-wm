@@ -12,7 +12,11 @@ grounding draws only the trained reference combinations).
 
   python -m toy_wm.lang.train --corpus D1,D2 --eval-corpus E1 \\
       --steps N --batch 64 --lr 5e-4 --seed 0 --device cpu --out OUT \\
-      --mix grounding:0.4,done:0.3,question:0.3 --eval-every 500 \\
+      --mix grounding:0.3,done:0.3,question:0.2,whatnow:0.2 \\
+      --done-contact-weight 4 --grounding-two-permille 300 \\
+      --whatnow-none-permille 30 --whatnow-x2-permille 500 \\
+      --whatnow-x2-own-permille 750 --whatnow-s1-two-permille 500 \\
+      --eval-every 500 \\
       --eval-samples 512 --done-pos-frac 0.5 --done-near-weight 4 \\
       --done-near-band 2 --perception-warmup-steps 0 --num-workers 4 \\
       --load-workers 4 --amp off
@@ -34,7 +38,9 @@ import torch
 
 from toy_wm.world.constants import CONSTANTS
 from toy_wm.lang import tasks
-from toy_wm.lang.data import AUX_NAMES, Corpus, LangDataset, collate, parse_mixture
+from toy_wm.lang.data import (AUX_NAMES, Corpus, LangDataset, WhatnowSampler,
+                              collate, parse_mixture)
+from toy_wm.lang.evaluate import add_sampling_args, sample_cfg
 from toy_wm.lang.model import (ToyVLM, compute_weighted_loss, norm_frames,
                                save_checkpoint, standard_config)
 from toy_wm.lang.vocab import Tokenizer
@@ -45,7 +51,8 @@ PERCEPTION_WARMUP_WEIGHTS = {'rationale': 0.0, 'answer': 0.0, 'aux': 1.0}
 VAL_SETS = (("grounding_train", {"grounding": 1.0}, "train"),
             ("grounding_heldout_refs", {"grounding": 1.0}, "heldout_refs"),
             ("done", {"done": 1.0}, "train"),
-            ("question", {"question": 1.0}, "train"))
+            ("question", {"question": 1.0}, "train"),
+            ("whatnow", {"whatnow": 1.0}, "train"))
 
 
 def build_param_groups(model: ToyVLM, wd: float) -> list:
@@ -126,7 +133,10 @@ def composition(corpus: Corpus) -> dict:
             "takeover_episodes": sum(e.takeover for e in eps),
             "policies": sorted({e.policy_id for e in eps}),
             "done_candidates": int(len(corpus.done_label)),
-            "done_delivered": int(corpus.done_label.sum()),
+            "done_finished": int(corpus.done_label.sum()),
+            "done_delivered": int(corpus.done_deliv.sum()),
+            "done_delivered_in_contact": int(
+                (corpus.done_deliv & ~corpus.done_label).sum()),
             "memory_bytes": corpus.memory_bytes()}
 
 
@@ -145,15 +155,12 @@ def main(argv: list) -> dict:
     p.add_argument("--out", required=True)
     p.add_argument("--mix", required=True,
                    help="task mixture, e.g. grounding:0.4,done:0.3,question:0.3")
+    add_sampling_args(p)
     p.add_argument("--eval-every", type=int, required=True)
     p.add_argument("--eval-samples", type=int, required=True,
-                   help="teacher-forced validation samples per set (4 sets)")
-    p.add_argument("--done-pos-frac", type=float, required=True,
-                   help="share of done samples whose label is yes")
-    p.add_argument("--done-near-weight", type=float, required=True,
-                   help="relative weight of done candidates near the line")
-    p.add_argument("--done-near-band", type=float, required=True,
-                   help="'near' = |distance - tol_success| <= this, u")
+                   help="teacher-forced validation samples per set (one "
+                        "set per task kind in the mixture; grounding has "
+                        "two: trained / held-out refs)")
     p.add_argument("--perception-warmup-steps", type=int, required=True,
                    help="aux-only steps at the start (0 = none)")
     p.add_argument("--num-workers", type=int, required=True)
@@ -172,6 +179,8 @@ def main(argv: list) -> dict:
     torch.manual_seed(a.seed)
     os.makedirs(a.out, exist_ok=True)
     mix = parse_mixture(a.mix)
+    cfg = sample_cfg(a, mix.get("whatnow", 0) > 0)
+    wcfg = cfg.whatnow
     tok = Tokenizer.from_words(tasks.declared_words())
     t0 = time.time()
     corpus = Corpus(a.corpus.split(","), CONSTANTS, a.load_workers)
@@ -179,7 +188,12 @@ def main(argv: list) -> dict:
     comp = {"train": composition(corpus), "eval": composition(ecorpus),
             "load_seconds": round(time.time() - t0, 1),
             "vocab_size": tok.get_vocab_size(), "mix": mix,
-            "aux_heads": list(AUX_NAMES)}
+            "aux_heads": list(AUX_NAMES),
+            "whatnow_cfg": vars(wcfg) if wcfg else None,
+            "whatnow_train": (WhatnowSampler(corpus, wcfg).composition()
+                              if wcfg else None),
+            "whatnow_eval": (WhatnowSampler(ecorpus, wcfg).composition()
+                             if wcfg else None)}
     with open(os.path.join(a.out, "composition.json"), "w") as f:
         json.dump(comp, f, indent=1)
     print(f"[lang.train] train {comp['train']['episodes']} eps "
@@ -193,8 +207,7 @@ def main(argv: list) -> dict:
         if not any(mix.get(k, 0) > 0 for k in m):
             continue
         ds = LangDataset(ecorpus, tok, m, split, f"val/{name}",
-                         a.eval_samples, a.done_pos_frac, a.done_near_weight,
-                         a.done_near_band)
+                         a.eval_samples, cfg)
         items = [ds[i] for i in range(len(ds))]
         val[name] = [col(items[k:k + a.batch])
                      for k in range(0, len(items), a.batch)]
@@ -209,8 +222,7 @@ def main(argv: list) -> dict:
     sched = torch.optim.lr_scheduler.LambdaLR(
         opt, lambda s: lr_factor(s, warm, a.steps))
     ds = LangDataset(corpus, tok, mix, "train", f"train/{a.seed}",
-                     a.steps * a.batch, a.done_pos_frac, a.done_near_weight,
-                     a.done_near_band)
+                     a.steps * a.batch, cfg)
     dl = torch.utils.data.DataLoader(
         ds, batch_size=a.batch, shuffle=False, collate_fn=col,
         num_workers=a.num_workers, persistent_workers=a.num_workers > 0,

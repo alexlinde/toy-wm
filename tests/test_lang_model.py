@@ -13,7 +13,8 @@ from toy_wm.data.collect import run_collection
 from toy_wm.lang import evaluate as lang_eval
 from toy_wm.lang import tasks as T
 from toy_wm.lang import train as lang_train
-from toy_wm.lang.data import AUX_NAMES, Corpus, LangDataset, collate
+from toy_wm.lang.data import (AUX_NAMES, Corpus, LangDataset, SampleCfg,
+                              WhatnowCfg, collate)
 from toy_wm.lang.model import (ToyVLM, compute_weighted_loss, greedy_decode,
                                load_checkpoint, norm_frames, predict,
                                standard_config)
@@ -22,6 +23,7 @@ from toy_wm.lang.vocab import (PREFIX_LEN, SPECIAL_TOKENS, Tokenizer,
 from toy_wm.world.constants import CONSTANTS as C
 
 MIX = {"grounding": 0.4, "done": 0.3, "question": 0.3}
+CFG = SampleCfg(0.5, 4.0, 2.0, 4.0, 300, None)
 
 
 @pytest.fixture(scope="module")
@@ -76,15 +78,14 @@ def test_sequence_layout_and_masks(tok):
 
 
 def test_dataset_deterministic_and_balanced(corpus, tok):
-    ds = LangDataset(corpus, tok, MIX, "train", "t/0", 600, 0.5, 4.0, 2.0)
+    ds = LangDataset(corpus, tok, MIX, "train", "t/0", 600, CFG)
     a, b = ds[17], ds[17]
     assert a["input_ids"] == b["input_ids"] and (a["frame"] == b["frame"]).all()
     assert a["frame"].shape == (128, 128, 3) and a["frame"].dtype == np.uint8
     kinds = [ds[i]["meta"]["kind"] for i in range(300)]
     for k in MIX:
         assert kinds.count(k) > 40
-    dd = LangDataset(corpus, tok, {"done": 1.0}, "train", "t/1", 400, 0.5,
-                     4.0, 2.0)
+    dd = LangDataset(corpus, tok, {"done": 1.0}, "train", "t/1", 400, CFG)
     labels = [dd[i]["meta"]["label"] for i in range(400)]
     assert 0.4 < np.mean(labels) < 0.6
     # the frame is the episode's stored observation at that step
@@ -94,10 +95,46 @@ def test_dataset_deterministic_and_balanced(corpus, tok):
     assert (arr["obs"][it["t"]] == ds[3]["frame"]).all()
 
 
+def test_whatnow_dataset_balance(corpus, tok):
+    """Canonical what-now draws over the corpus (3 single + 1 two-
+    instruction episodes): every outcome class of one- and two-clause
+    prompts, ~3% `none`, all four modes; two-clause grounding at its
+    share; the contact stratum of done is reachable."""
+    cfg = SampleCfg(0.5, 4.0, 2.0, 4.0, 300, WhatnowCfg(30, 500, 750, 500))
+    n = 1200
+    ds = LangDataset(corpus, tok, {"whatnow": 1.0}, "train", "t/w", n, cfg)
+    metas = [ds.draw(i)[1].meta for i in range(n)]
+    out = [m["outcome"] for m in metas]
+    assert 0.01 < out.count("none") / n < 0.06
+    assert {m["mode"] for m in metas} == {"own2", "other2", "own1", "mix2"}
+    two = [m["outcome"] for m in metas if m["n_clauses"] == 2
+           and m["outcome"] != "none"]
+    one = [m["outcome"] for m in metas if m["n_clauses"] == 1
+           and m["outcome"] != "none"]
+    # (a class absent from a mode in this 4-episode corpus is not drawn
+    # there, so the pooled two-clause shares are only roughly thirds)
+    for k in ("clause1", "clause2", "done"):
+        assert 0.15 < two.count(k) / len(two) < 0.5, (k, two)
+    assert 0.35 < one.count("done") / len(one) < 0.65
+    item = ds[5]
+    assert item["meta"]["kind"] == "whatnow" and item["trace"]
+    assert item["prompt"][1] == "on"                  # canonical
+    with pytest.raises(ValueError, match="WhatnowCfg"):
+        LangDataset(corpus, tok, {"whatnow": 1.0}, "train", "t/w", 2, CFG)
+    gd = LangDataset(corpus, tok, {"grounding": 1.0}, "train", "t/g", 400,
+                     cfg)
+    gm = [gd.draw(i)[1].meta for i in range(400)]
+    assert 0.2 < sum(m["n_clauses"] == 2 for m in gm) / 400 < 0.4
+    dd = LangDataset(corpus, tok, {"done": 1.0}, "train", "t/dc", 400, cfg)
+    contact = [dd.draw(i)[1].meta["contact"] for i in range(400)]
+    assert contact.count("contact") > 20
+    assert ds.whatnow is not None and dd.done.n_contact > 0
+
+
 def test_model_forward_backward_shapes(corpus, tok):
     torch.manual_seed(0)
     m = ToyVLM(standard_config(tok, len(AUX_NAMES)))
-    ds = LangDataset(corpus, tok, MIX, "train", "t/2", 8, 0.5, 4.0, 2.0)
+    ds = LangDataset(corpus, tok, MIX, "train", "t/2", 8, CFG)
     b = collate([ds[i] for i in range(4)], tok.pad_token_id)
     logits, aux = m(norm_frames(b["frames"]), b["input_ids"], True)
     B, L = b["input_ids"].shape
@@ -116,8 +153,7 @@ def test_model_forward_backward_shapes(corpus, tok):
 def test_prefix_lm_mask_and_padding_invariance(corpus, tok):
     torch.manual_seed(0)
     m = ToyVLM(standard_config(tok, len(AUX_NAMES))).eval()
-    ds = LangDataset(corpus, tok, {"question": 1.0}, "train", "t/3", 2, 0.5,
-                     4.0, 2.0)
+    ds = LangDataset(corpus, tok, {"question": 1.0}, "train", "t/3", 2, CFG)
     it = ds[0]
     fr = norm_frames(torch.from_numpy(it["frame"].copy()).unsqueeze(0))
     ids = torch.tensor([it["input_ids"]])
@@ -137,7 +173,7 @@ def test_prefix_lm_mask_and_padding_invariance(corpus, tok):
 def test_batched_greedy_equals_single(corpus, tok):
     torch.manual_seed(1)
     m = ToyVLM(standard_config(tok, len(AUX_NAMES))).eval()
-    ds = LangDataset(corpus, tok, MIX, "train", "t/4", 3, 0.5, 4.0, 2.0)
+    ds = LangDataset(corpus, tok, MIX, "train", "t/4", 3, CFG)
     items = [ds[i] for i in range(3)]
     frames = torch.stack([torch.from_numpy(i["frame"].copy()) for i in items])
     prompts = [tok.tokenize_words(i["prompt"], False) for i in items]
@@ -155,7 +191,12 @@ def test_end_to_end_train_and_evaluate(corpus_dirs, tmp_path):
     res = lang_train.main([
         "--corpus", dirs, "--eval-corpus", corpus_dirs[0], "--steps", "30",
         "--batch", "4", "--lr", "5e-4", "--seed", "0", "--device", "cpu",
-        "--out", out, "--mix", "grounding:0.4,done:0.3,question:0.3",
+        "--out", out, "--mix",
+        "grounding:0.3,done:0.3,question:0.2,whatnow:0.2",
+        "--whatnow-none-permille", "30", "--whatnow-x2-permille", "500",
+        "--done-contact-weight", "4", "--grounding-two-permille", "300",
+        "--whatnow-x2-own-permille", "750", "--whatnow-s1-two-permille",
+        "500",
         "--eval-every", "15", "--eval-samples", "4", "--done-pos-frac", "0.5",
         "--done-near-weight", "4", "--done-near-band", "2",
         "--perception-warmup-steps", "5", "--num-workers", "0",
@@ -170,16 +211,25 @@ def test_end_to_end_train_and_evaluate(corpus_dirs, tmp_path):
     ev = lang_eval.main([
         "--ckpt", os.path.join(out, "ckpt.pt"), "--corpus", dirs,
         "--n-grounding", "6", "--n-done", "6", "--n-question", "6",
+        "--n-whatnow", "6", "--whatnow-none-permille", "30",
+        "--done-contact-weight", "4", "--grounding-two-permille", "300",
+        "--whatnow-x2-permille", "500", "--whatnow-x2-own-permille", "750",
+        "--whatnow-s1-two-permille", "500",
         "--seed", "0", "--device", "cpu", "--batch", "18",
         "--done-pos-frac", "0.5", "--done-near-weight", "4",
         "--done-near-band", "2", "--load-workers", "1", "--max-trace", "6",
         "--out", str(tmp_path / "eval.json")])
     saved = json.load(open(tmp_path / "eval.json"))
-    assert saved["n"] == {"grounding": 6, "done": 6, "question": 6}
+    assert saved["n"] == {"grounding": 6, "done": 6, "question": 6,
+                          "whatnow": 6}
+    for k in ("by_outcome", "by_n_clauses", "by_outcome_and_n_clauses",
+              "by_asked_pairing", "trace"):
+        assert k in saved["whatnow"]
     for k in ("trained_refs", "heldout_refs", "should_be_none",
               "wrongly_none", "trace"):
         assert k in saved["grounding"]
     assert set(saved["done"]["per_band"]) == set(T.DONE_BANDS)
+    assert set(saved["done"]["per_contact"]) == set(T.CONTACT_CLASSES)
     assert set(saved["questions"]["per_type"]) == set(T.QTYPES)
     assert set(saved["by_episode_pairing"]) == {"trained", "never_trained"}
     assert ev["prompt_unk_tokens"] == 0

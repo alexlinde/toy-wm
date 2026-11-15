@@ -1,9 +1,10 @@
-"""Sample generators for System 2 (R8 amendment #9): GROUNDING (with a
-trace), DONE (no trace) and QUESTIONS (with a trace).
+"""Sample generators for System 2 (R8 amendments #9, #11): GROUNDING (with
+a trace), DONE (no trace), QUESTIONS (with a trace) and WHAT NOW (with a
+trace; one or two instruction clauses joined by `then`).
 
 Each generator is a pure function of (constants, facts, an in-repo PCG32
 SceneRandom) and returns a Sample: prompt words, trace words or None,
-answer words (<= 3), a kind and metadata for stratified evaluation. Every
+answer words (<= 5), a kind and metadata for stratified evaluation. Every
 draw is an integer draw (randbelow), so a (seed path, facts) pair always
 gives the same sample.
 
@@ -18,12 +19,25 @@ TRACE GRAMMAR (traced tasks):
     <colour> <block|ball> at <n> .   (per object)
     <colour> tile at <n> .           (per tile)
     pedestal at <n> .
-  then the resolution steps:
-    grounding  <object phrase> is <colour|none> .
-               <destination phrase> is <tile colour|none> .  (not for
-               `the pedestal`, which needs no resolution)
-               (a phrase is copied verbatim from the prompt)
+  then:
+    grounding  one or two clauses joined by `then`; per clause, in order:
+                 <object phrase> is <colour|none> .
+                 <destination phrase> is <tile colour|none> .  (not for
+                 `the pedestal`, which needs no resolution)
+               (a phrase is copied verbatim from the prompt). Answer
+               `<colour> <dest>` [`then <colour> <dest>`], `none` if any
+               clause does not resolve.
     questions  one step per type, see _question_* below.
+    what now   canonical prompt `<colour> on <dest>` [`then <colour> on
+               <dest>`] (dest = a tile colour or `pedestal`; built by the
+               loop from the grounding answer). If a named colour is not
+               in the frame: `<colour> is none .` (the first absent one,
+               in prompt order) and answer `none`; else per clause, up to
+               and including the first not-delivered one:
+                 <colour> on <dest> is done .  |  ... is not done .
+               Answer: that clause's `<colour> <dest>`, or `done`.
+  done has no trace; its label is facts.finished (delivered and the
+  effector at least CLEAR_GAP clear of the object).
 """
 
 import math
@@ -32,8 +46,8 @@ from dataclasses import dataclass
 from toy_wm.world.constants import PhysicsConstants
 from toy_wm.world.scenes4 import (DEST_PED, NEVER_TRAINED, OBJ_COLOR_NAMES,
                                   TILE_COLOR_NAMES)
-from toy_wm.lang.facts import (AIR, FLOOR, PEDESTAL, Facts, delivered,
-                               distance)
+from toy_wm.lang.facts import (AIR, FLOOR, PEDESTAL, Facts, clearance,
+                               delivered, distance, finished)
 
 OBJ_COLOURS = OBJ_COLOR_NAMES                    # red green blue pink
 TILE_COLOURS = TILE_COLOR_NAMES                  # yellow magenta cyan brown
@@ -44,9 +58,9 @@ CANON_SHAPE = {"block": "block", "cube": "block", "ball": "ball"}
 VERBS = ("put", "move", "place", "push")
 PREPS = ("on", "onto", "to")
 MAX_UX = 63
-MAX_ANSWER_WORDS = 3
+MAX_ANSWER_WORDS = 5             # <colour> <dest> then <colour> <dest>
 
-KINDS = ("grounding", "done", "question")
+KINDS = ("grounding", "done", "question", "whatnow")
 
 # ---- grounding ------------------------------------------------------------
 OBJ_REF_KINDS = ("colour", "colour_shape", "shape", "position")
@@ -69,7 +83,16 @@ QTYPES = ("exist_is", "exist_see", "colour_of_shape", "shape_of_colour",
           "where", "holding", "count", "which_left")
 THINGS = ("block", "cube", "ball", "tile")
 
-# ---- done bands (evaluation strata; u) -------------------------------------
+# ---- what now (amendment #11; canonical prompts) ---------------------------
+THEN = "then"
+DONE = "done"
+# outcome classes: the first clause is not done / the first is done and the
+# second is not / every clause is done / a named colour is absent
+WHATNOW_OUTCOMES = ("clause1", "clause2", "done", "none")
+MAX_CLAUSES = 2
+
+# ---- done strata (evaluation; u) --------------------------------------------
+CONTACT_CLASSES = ("clear", "contact", "not_delivered")
 DONE_BANDS = ("le3_rest", "le3_other", "3-3.5", "3.5-5", "5-6.5", "6.5-7",
               "gt7")
 
@@ -104,7 +127,7 @@ def declared_words() -> frozenset:
           "nearest", "farthest", "from", "at", "is", "of", "in", ".",
           "yes", "no", "none", "nothing", "two", "there", "can", "you",
           "see", "what", "colour", "shape", "where", "holding", "how",
-          "many", "which", "or", "number", "neither"}
+          "many", "which", "or", "number", "neither", THEN, DONE, "not"}
     w |= {str(n) for n in range(MAX_UX + 1)}
     return frozenset(w)
 
@@ -212,40 +235,156 @@ def resolve_dest(facts: Facts, kind: str, phrase: tuple):
     return e.colour if e is not None else None
 
 
-def grounding_from_refs(facts: Facts, verb: str, obj_kind: str, ophrase: tuple,
-                        prep: str, dest_kind: str, dphrase: tuple) -> Sample:
-    """The deterministic part: prompt, trace and answer for chosen words."""
-    oc = resolve_obj(facts, obj_kind, ophrase)
-    dw = resolve_dest(facts, dest_kind, dphrase)
-    trace = enumeration(facts)
-    trace += list(ophrase) + ["is", oc if oc else NONE, "."]
-    if dest_kind != "pedestal":
-        trace += list(dphrase) + ["is", dw if dw else NONE, "."]
-    valid = oc is not None and dw is not None
-    answer = (oc, dw) if valid else (NONE,)
-    combo = (obj_kind, dest_kind)
-    return Sample(
-        kind="grounding",
-        prompt=(verb,) + tuple(ophrase) + (prep,) + tuple(dphrase),
-        trace=tuple(trace), answer=answer,
-        meta={"obj_kind": obj_kind, "dest_kind": dest_kind,
-              "combo_heldout": combo in HELDOUT_COMBOS, "valid": valid,
-              "pair_heldout": pair_heldout(oc, dw) if valid else False})
+class Unphraseable(ValueError):
+    """No clause of the requested split picks out the requested pair in
+    this frame (e.g. a pedestal destination under the held-out
+    combinations, none of which has a pedestal reference kind)."""
 
 
-def gen_grounding(facts: Facts, rng, split: str) -> Sample:
-    """split 'train' draws only TRAIN_COMBOS; 'heldout_refs' only
-    HELDOUT_COMBOS. INVALID_PERMILLE of samples are invalid by construction
-    (absent colour, wrong shape for the colour, a shape held by both or no
-    object, a tied or empty position reference)."""
+def _split_combos(split: str) -> tuple:
     if split == "train":
-        combos = TRAIN_COMBOS
-    elif split == "heldout_refs":
-        combos = HELDOUT_COMBOS
-    else:
-        raise ValueError(f"unknown split {split!r}")
-    want_invalid = rng.randbelow(1000) < INVALID_PERMILLE
+        return TRAIN_COMBOS
+    if split == "heldout_refs":
+        return HELDOUT_COMBOS
+    raise ValueError(f"unknown split {split!r}")
+
+
+def phrase_for_pair(facts: Facts, rng, split: str, pair: tuple) -> tuple:
+    """A clause (verb, obj_kind, ophrase, prep, dest_kind, dphrase) of the
+    split's reference combinations that resolves, in this frame, to exactly
+    `pair` = (object colour, destination word): a uniform draw over the
+    feasible (combo, object phrasing, destination phrasing), then verb,
+    prep. Raises Unphraseable when no combination of the split can refer
+    to the pair here."""
+    combos = _split_combos(split)
+    oc, dw = pair
+    possible = []
+    for ok, dk in combos:
+        ov = [p for p in obj_phrasings(ok) if resolve_obj(facts, ok, p) == oc]
+        dv = [p for p in dest_phrasings(dk)
+              if resolve_dest(facts, dk, p) == dw]
+        if ov and dv:
+            possible.append((ok, dk, ov, dv))
+    if not possible:
+        raise Unphraseable(f"no {split} reference picks out {pair}")
+    ok, dk, ov, dv = _pick(rng, possible)
+    op, dp = _pick(rng, ov), _pick(rng, dv)
+    verb, prep = _pick(rng, VERBS), _pick(rng, PREPS)
+    return (verb, ok, op, prep, dk, dp)
+
+
+def invalid_clause(facts: Facts, rng, split: str) -> tuple:
+    """A clause of the split's combinations that does NOT pick out one
+    object and one destination here (absent colour, wrong shape for the
+    colour, a shape held by both or no object, a tied or empty position
+    reference)."""
+    combos = _split_combos(split)
     for _ in range(MAX_TRIES):
+        ok, dk = _pick(rng, combos)
+        ov, oi, dv, di = [], [], [], []
+        for p in obj_phrasings(ok):
+            (ov if resolve_obj(facts, ok, p) else oi).append(p)
+        for p in dest_phrasings(dk):
+            (dv if resolve_dest(facts, dk, p) else di).append(p)
+        sides = [s for s, opts in (("obj", oi), ("dest", di)) if opts]
+        if not sides:
+            continue
+        side = _pick(rng, sides)
+        op = _pick(rng, oi) if side == "obj" else _pick(rng, ov or oi)
+        dp = _pick(rng, di) if side == "dest" else _pick(rng, dv or di)
+        verb, prep = _pick(rng, VERBS), _pick(rng, PREPS)
+        return (verb, ok, op, prep, dk, dp)
+    raise Unphraseable(f"no invalid {split} clause after MAX_TRIES draws")
+
+
+def clause_words(clause: tuple) -> tuple:
+    verb, _ok, op, prep, _dk, dp = clause
+    return (verb,) + tuple(op) + (prep,) + tuple(dp)
+
+
+def clauses_prompt(clauses) -> tuple:
+    """Clause words joined by `then`, in order."""
+    out = []
+    for k, cl in enumerate(clauses):
+        if k:
+            out.append(THEN)
+        out += clause_words(cl)
+    return tuple(out)
+
+
+def pairs_answer(pairs) -> tuple:
+    """Grounding answer words: `<colour> <dest>` [`then <colour> <dest>`]."""
+    out = []
+    for k, (oc, dw) in enumerate(pairs):
+        if k:
+            out.append(THEN)
+        out += [oc, dw]
+    return tuple(out)
+
+
+def grounding_from_clauses(facts: Facts, clauses) -> Sample:
+    """The deterministic part of a grounding sample: every clause's
+    resolution steps (module docstring); `none` if any clause fails to
+    resolve. Two clauses that resolve to a shared object or destination
+    are answered as resolved (the generator never emits them)."""
+    clauses = tuple(clauses)
+    if not 1 <= len(clauses) <= MAX_CLAUSES:
+        raise ValueError(f"grounding takes 1..{MAX_CLAUSES} clauses, got "
+                         f"{len(clauses)}")
+    trace = enumeration(facts)
+    pairs, valid = [], True
+    for _verb, ok, op, _prep, dk, dp in clauses:
+        oc = resolve_obj(facts, ok, op)
+        dw = resolve_dest(facts, dk, dp)
+        trace += list(op) + ["is", oc if oc else NONE, "."]
+        if dk != "pedestal":
+            trace += list(dp) + ["is", dw if dw else NONE, "."]
+        if oc is None or dw is None:
+            valid = False
+        else:
+            pairs.append((oc, dw))
+    combos = [(cl[1], cl[4]) for cl in clauses]
+    return Sample(
+        kind="grounding", prompt=clauses_prompt(clauses), trace=tuple(trace),
+        answer=pairs_answer(pairs) if valid else (NONE,),
+        meta={"n_clauses": len(clauses),
+              "combos": [f"{o}+{d}" for o, d in combos],
+              "combo_heldout": any(cb in HELDOUT_COMBOS for cb in combos),
+              "valid": valid,
+              "pairs": [list(p) for p in pairs] if valid else [],
+              "pair_heldout": valid and any(pair_heldout(*p)
+                                            for p in pairs)})
+
+
+def frame_cells(facts: Facts) -> list:
+    """Ordered two-clause pair cells of a frame: distinct objects and
+    distinct destinations (12)."""
+    dests = [t.colour for t in facts.tiles] + [PEDESTAL]
+    pairs = [(o.colour, d) for o in facts.objects for d in dests]
+    return [(a, b) for a in pairs for b in pairs
+            if a[0] != b[0] and a[1] != b[1]]
+
+
+def gen_grounding(facts: Facts, rng, split: str, two_permille: int) -> Sample:
+    """split 'train' draws only TRAIN_COMBOS; 'heldout_refs' only
+    HELDOUT_COMBOS (per clause). two_permille / 1000 of samples have two
+    clauses (a uniform cell of frame_cells, distinct objects and
+    destinations). INVALID_PERMILLE of samples are invalid by construction
+    (one clause, chosen uniformly, does not resolve)."""
+    combos = _split_combos(split)
+    want_invalid = rng.randbelow(1000) < INVALID_PERMILLE
+    two = rng.randbelow(1000) < two_permille
+    for _ in range(MAX_TRIES):
+        if two:
+            cell = _pick(rng, frame_cells(facts))
+            bad = rng.randbelow(2) if want_invalid else -1
+            try:
+                clauses = [invalid_clause(facts, rng, split) if k == bad
+                           else phrase_for_pair(facts, rng, split, pr)
+                           for k, pr in enumerate(cell)]
+            except Unphraseable:
+                continue
+            return grounding_from_clauses(facts, clauses)
         ok, dk = _pick(rng, combos)
         ov, oi, dv, di = [], [], [], []
         for p in obj_phrasings(ok):
@@ -264,7 +403,7 @@ def gen_grounding(facts: Facts, rng, split: str) -> Sample:
             op = _pick(rng, oi) if side == "obj" else _pick(rng, ov or oi)
             dp = _pick(rng, di) if side == "dest" else _pick(rng, dv or di)
         verb, prep = _pick(rng, VERBS), _pick(rng, PREPS)
-        return grounding_from_refs(facts, verb, ok, op, prep, dk, dp)
+        return grounding_from_clauses(facts, [(verb, ok, op, prep, dk, dp)])
     raise RuntimeError("gen_grounding: no sample after MAX_TRIES draws")
 
 
@@ -285,35 +424,48 @@ def done_band(dist: float, label: bool) -> str:
         return "6.5-7"
     return "gt7"
 
+def contact_class(c: PhysicsConstants, facts: Facts, o, dest: str) -> str:
+    """Second done stratum: clear (delivered, effector >= CLEAR_GAP away:
+    label yes) / contact (delivered, effector within the gap: label no) /
+    not_delivered (label no)."""
+    if not delivered(c, facts, o, dest):
+        return "not_delivered"
+    return "clear" if finished(c, facts, o, dest) else "contact"
+
 
 def done_candidates(c: PhysicsConstants, facts: Facts) -> list:
-    """All six (object slot, destination word, distance, label) of a frame:
-    both objects x (two tile colours + pedestal)."""
+    """All six (object slot, destination word, distance, finished,
+    delivered) of a frame: both objects x (two tile colours + pedestal)."""
     out = []
     for o in facts.objects:
         for dest in tuple(t.colour for t in facts.tiles) + (PEDESTAL,):
             out.append((o.slot, dest, distance(facts, o, dest),
+                        finished(c, facts, o, dest),
                         delivered(c, facts, o, dest)))
     return out
 
 
 def done_sample(c: PhysicsConstants, facts: Facts, obj_slot: int,
                 dest: str) -> Sample:
+    """`is <colour> on <dest>` -> yes iff finished (delivered and let go
+    of)."""
     o = facts.objects[obj_slot]
     d = distance(facts, o, dest)
-    label = delivered(c, facts, o, dest)
+    label = finished(c, facts, o, dest)
     return Sample(kind="done", prompt=("is", o.colour, "on", dest),
                   trace=None, answer=("yes" if label else "no",),
                   meta={"obj": o.colour, "dest": dest, "distance": d,
                         "label": label, "band": done_band(d, label),
+                        "contact": contact_class(c, facts, o, dest),
+                        "clearance": clearance(c, facts, o),
                         "held": o.held, "resting_on": o.resting_on,
                         "pair_heldout": pair_heldout(o.colour, dest)})
 
 
 def gen_done(c: PhysicsConstants, facts: Facts, rng) -> Sample:
     """Uniform over the frame's six candidates (data.py stratifies by
-    label and distance over the corpus with done_candidates)."""
-    slot, dest, _d, _l = _pick(rng, done_candidates(c, facts))
+    label, distance and contact over the corpus with done_candidates)."""
+    slot, dest = _pick(rng, done_candidates(c, facts))[:2]
     return done_sample(c, facts, slot, dest)
 
 
@@ -431,3 +583,170 @@ def question_sample(facts: Facts, rng, qtype: str) -> Sample:
 def gen_question(facts: Facts, rng) -> Sample:
     """A question of a uniformly drawn type."""
     return question_sample(facts, rng, _pick(rng, QTYPES))
+
+
+# ---- what now (canonical prompts) ------------------------------------------------
+
+def canonical_prompt(pairs) -> tuple:
+    """The fixed instruction template: `<colour> on <dest>` [`then
+    <colour> on <dest>`]."""
+    out = []
+    for k, (oc, dw) in enumerate(pairs):
+        if k:
+            out.append(THEN)
+        out += [oc, "on", dw]
+    return tuple(out)
+
+
+def whatnow_from_pairs(c: PhysicsConstants, facts: Facts, pairs) -> Sample:
+    """What now on a canonical prompt (module docstring): `none` iff a
+    named colour is not in this frame (the trace names the first absent
+    one); else the first clause whose `delivered` is false, or `done`."""
+    pairs = tuple(tuple(p) for p in pairs)
+    if not 1 <= len(pairs) <= MAX_CLAUSES:
+        raise ValueError(f"what now takes 1..{MAX_CLAUSES} clauses, got "
+                         f"{len(pairs)}")
+    trace = enumeration(facts)
+    objs = {o.colour: o for o in facts.objects}
+    tiles = {t.colour for t in facts.tiles}
+    absent = None
+    for oc, dw in pairs:
+        for w in (oc, dw):
+            if absent is None and w != PEDESTAL and w not in objs \
+                    and w not in tiles:
+                absent = w
+    first = None
+    if absent is not None:
+        trace += [absent, "is", NONE, "."]
+        answer, outcome = (NONE,), "none"
+    else:
+        for k, (oc, dw) in enumerate(pairs):
+            d = delivered(c, facts, objs[oc], dw)
+            trace += [oc, "on", dw, "is"] + ([] if d else ["not"]) + [
+                DONE, "."]
+            if not d:
+                first = k
+                break
+        answer = pairs[first] if first is not None else (DONE,)
+        outcome = WHATNOW_OUTCOMES[first] if first is not None else "done"
+    return Sample(
+        kind="whatnow", prompt=canonical_prompt(pairs), trace=tuple(trace),
+        answer=tuple(answer),
+        meta={"n_clauses": len(pairs), "outcome": outcome,
+              "pairs": [list(p) for p in pairs],
+              "pair_heldout": any(
+                  p[0] in OBJ_COLOURS and (p[1] == PEDESTAL
+                                           or p[1] in TILE_COLOURS)
+                  and pair_heldout(*p) for p in pairs)})
+
+
+def gen_whatnow(c: PhysicsConstants, facts: Facts, rng, targets,
+                bad_clause: int) -> Sample:
+    """A canonical what-now sample on `targets` (1 or 2 (object colour,
+    destination word) pairs, in order); bad_clause = -1, or the index of
+    the clause whose object colour or tile colour (uniform among the
+    colours of that kind absent from this frame) is replaced so that the
+    answer is `none`. Which targets to ask about (and so the outcome
+    class) is the caller's draw: data.py stratifies over the corpus."""
+    targets = [tuple(t) for t in targets]
+    if not 1 <= len(targets) <= MAX_CLAUSES:
+        raise ValueError(f"bad what-now targets {targets!r}")
+    if bad_clause != -1:
+        if not 0 <= bad_clause < len(targets):
+            raise ValueError(f"bad_clause {bad_clause} for {len(targets)} "
+                             "clauses")
+        oc, dw = targets[bad_clause]
+        present_o = {o.colour for o in facts.objects}
+        present_t = {t.colour for t in facts.tiles}
+        swaps = [(x, dw) for x in OBJ_COLOURS if x not in present_o] + \
+            [(oc, x) for x in TILE_COLOURS if x not in present_t]
+        targets[bad_clause] = _pick(rng, swaps)
+    return whatnow_from_pairs(c, facts, targets)
+
+
+# ---- answering from words (the oracle System 2; tests and --lang-ckpt oracle)
+
+def parse_clause(words) -> tuple:
+    """Inverse of clause_words over the closed phrasings: -> (verb,
+    obj_kind, ophrase, prep, dest_kind, dphrase); None if the words are not
+    a clause this generator can emit. ORACLE-SIDE ONLY: the loop never
+    parses the user's words."""
+    words = tuple(words)
+    if len(words) < 4 or words[0] not in VERBS:
+        return None
+    for i in range(2, len(words) - 1):
+        if words[i] not in PREPS:
+            continue
+        op, dp = words[1:i], words[i + 1:]
+        ok = next((k for k in OBJ_REF_KINDS if op in obj_phrasings(k)), None)
+        dk = next((k for k in DEST_REF_KINDS if dp in dest_phrasings(k)),
+                  None)
+        if ok is not None and dk is not None:
+            return (words[0], ok, op, words[i], dk, dp)
+    return None
+
+
+def _split_then(words) -> list:
+    parts, cur = [], []
+    for w in words:
+        if w == THEN:
+            parts.append(cur)
+            cur = []
+        else:
+            cur.append(w)
+    parts.append(cur)
+    return parts
+
+
+def parse_clauses(words) -> list:
+    """Clauses of a `then`-joined prompt; None if any part does not parse."""
+    out = [parse_clause(p) for p in _split_then(words)]
+    if not 1 <= len(out) <= MAX_CLAUSES or any(cl is None for cl in out):
+        return None
+    return out
+
+
+def parse_canonical(words) -> list:
+    """Pairs of a canonical what-now prompt; None if it is not one."""
+    out = []
+    for p in _split_then(words):
+        if len(p) != 3 or p[1] != "on" or p[0] not in OBJ_COLOURS or not (
+                p[2] == PEDESTAL or p[2] in TILE_COLOURS):
+            return None
+        out.append((p[0], p[2]))
+    return out if 1 <= len(out) <= MAX_CLAUSES else None
+
+
+def oracle_grounding(facts: Facts, words) -> Sample:
+    """The grounding sample a perfect System 2 would produce for these
+    words in this frame; words that do not parse answer `none`."""
+    clauses = parse_clauses(words)
+    if clauses is None:
+        return Sample(kind="grounding", prompt=tuple(words), trace=None,
+                      answer=(NONE,), meta={"parsed": False})
+    return grounding_from_clauses(facts, clauses)
+
+
+def oracle_whatnow(c: PhysicsConstants, facts: Facts, words) -> Sample:
+    """What now for a canonical prompt in this frame; anything else
+    answers `none`."""
+    pairs = parse_canonical(words)
+    if pairs is None:
+        return Sample(kind="whatnow", prompt=tuple(words), trace=None,
+                      answer=(NONE,), meta={"parsed": False})
+    return whatnow_from_pairs(c, facts, pairs)
+
+
+def oracle_done(c: PhysicsConstants, facts: Facts, words) -> Sample:
+    """The done answer (finished) for `is <colour> on <destination>` in
+    this frame; an absent object or destination answers `no`."""
+    words = tuple(words)
+    if len(words) != 4 or words[0] != "is" or words[2] != "on":
+        raise ValueError(f"not a done prompt: {words}")
+    colour, dest = words[1], words[3]
+    slot = next((o.slot for o in facts.objects if o.colour == colour), None)
+    present = dest == PEDESTAL or any(t.colour == dest for t in facts.tiles)
+    if slot is None or not present:
+        return Sample(kind="done", prompt=words, trace=None, answer=("no",),
+                      meta={"present": False})
+    return done_sample(c, facts, slot, dest)

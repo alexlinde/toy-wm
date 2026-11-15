@@ -31,9 +31,15 @@ slack truth.make_tracker already uses for the pedestal's min_z):
   air       anything else (held, falling, stacked on the other object,
             wedged against the pedestal side above the ground).
 
-Done (`delivered`): |x_obj - x_dest| <= tol_success, not held, and resting
-on the floor (tile destination) or on top of the pedestal (pedestal). For
-a tile this is exactly resting_on == that tile's colour.
+Delivered (`delivered`, geometric): |x_obj - x_dest| <= tol_success, not
+held, and resting on the floor (tile destination) or on top of the
+pedestal (pedestal). For a tile this is exactly resting_on == that tile's
+colour. Used for resting_on, the "where" question and what-now's clause
+status.
+
+Done (`finished`, the DONE task's label; R8 coordinator revision of #11):
+delivered AND let go of: the effector's surface is at least CLEAR_GAP from
+the object's (effector_separation, the engine's formula).
 """
 
 from dataclasses import dataclass
@@ -49,6 +55,10 @@ Z_REST_SLACK = 0.5
 # float32 slack on the latch-gap test when replaying the engine's choice
 # from priv_state (stored as float32; the engine runs in float64)
 LATCH_F32_EPS = 1e-3
+
+# finished needs the effector this far from the object's surface, u: 1 u =
+# 2 px, the smallest gap the 128 px observation shows
+CLEAR_GAP = 1.0
 
 PEDESTAL = "pedestal"
 FLOOR = "floor"
@@ -264,6 +274,20 @@ def delivered(c: PhysicsConstants, facts: Facts, obj: ObjFact,
     if dest == PEDESTAL:
         return obj.resting_on == PEDESTAL
     return obj.resting_on == dest
+
+
+def clearance(c: PhysicsConstants, facts: Facts, obj: ObjFact) -> float:
+    """Surface gap effector <-> object in this frame (negative = overlap)."""
+    return effector_separation(c, facts.effector.x, facts.effector.z,
+                               obj.shape, obj.x, obj.z)
+
+
+def finished(c: PhysicsConstants, facts: Facts, obj: ObjFact,
+             dest: str) -> bool:
+    """The DONE label: delivered and the effector clear of the object by
+    at least CLEAR_GAP (module docstring)."""
+    return delivered(c, facts, obj, dest) and \
+        clearance(c, facts, obj) >= CLEAR_GAP
 
 
 def episode_facts(c: PhysicsConstants, scene: dict, priv: np.ndarray,

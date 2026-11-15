@@ -17,10 +17,36 @@ are numpy arrays, so forked DataLoader workers share them copy-on-write.
 Loading reads each .npz once (parallel over episodes with `load_workers`).
 
 DONE SAMPLING. All six (object, destination) candidates of every frame
-are indexed once (frame, slot, destination, distance, label). A done
-sample first draws its label (yes with probability done_pos_frac), then a
-candidate of that label with weight done_near_weight if its distance is
-within done_near_band of tol_success (the 5 u line), else 1.
+are indexed once (frame, slot, destination, distance, label = finished,
+delivered). A done sample first draws its label (yes with probability
+done_pos_frac), then a candidate of that label with weight
+  (done_near_weight if its distance is within done_near_band of
+   tol_success, the 5 u line, else 1)
+  x (done_contact_weight if it is delivered but the effector is within
+   CLEAR_GAP, the mid-push / not-yet-released frames, else 1).
+
+GROUNDING. One clause, or with probability grounding_two_permille / 1000
+two clauses (tasks.gen_grounding), on a uniform frame.
+
+WHAT-NOW SAMPLING (amendment #11; WhatnowSampler). Frames split into two
+populations: X2 = frames of two-instruction episodes, S1 = frames of
+single-instruction episodes. Prompts are canonical (`<colour> on <dest>`
+[`then ...`], tasks.gen_whatnow); clause status is facts.delivered. A
+draw picks X2 with probability
+x2_permille / 1000 when both are present (else the one present), then a
+mode: X2 -> `own2` (the episode's own two instructions, in its order) with
+probability x2_own_permille / 1000, else `other2` (another ordered pair of
+clauses valid in the scene: distinct objects, distinct destinations);
+S1 -> `mix2` (the episode's own instruction with another valid clause,
+own first or second) with probability s1_two_permille / 1000, else `own1`
+(the episode's own instruction alone). With probability
+none_permille / 1000 one clause then names a colour absent from the frame
+(frame and clauses uniform; answer `none`). Otherwise the outcome class is drawn uniformly among the
+mode's classes that occur in the corpus (two clauses: clause1 / clause2 /
+done; one clause: clause1 / done), then a frame uniformly among the frames
+where that mode has a candidate with that outcome, then such a candidate
+uniformly. Outcomes come from the six per-frame done labels (the done
+index), so every frame of every episode stays eligible.
 
 Per-sample metadata: task kind, reference kinds / question type, done
 distance and band, the episode's pairing label (band), never-trained
@@ -64,6 +90,8 @@ class Episode:
     policy_id: str
     takeover: bool
     T1: int                # frames (T + 1)
+    own: tuple             # the episode's instruction(s) as done-index
+                           # candidates slot * 3 + dest code, in order
 
 
 def _load_one(args) -> tuple:
@@ -87,6 +115,21 @@ def _load_one(args) -> tuple:
     m["takeover"] = "takeover_t" in meta
     m["scene"] = meta["scene"]
     return m, priv, grip, held, blobs
+
+
+GOAL_CODES = {"tile_a": 0, "tile_b": 1, "ped": 2}
+N_CAND = 6                 # done candidates per frame: slot * 3 + dest code
+# ordered two-clause cells over candidates: distinct objects and destinations
+CELLS = tuple((a, b) for a in range(N_CAND) for b in range(N_CAND)
+              if a // 3 != b // 3 and a % 3 != b % 3)
+
+
+def own_candidates(scene: dict) -> tuple:
+    """The scene dict's bound instruction(s) as candidate indices, in
+    order (Task4x2Spec `pairs`, or Task4Spec obj_slot / goal_slot)."""
+    if "pairs" in scene:
+        return tuple(int(o) * 3 + GOAL_CODES[g] for o, g in scene["pairs"])
+    return (int(scene["obj_slot"]) * 3 + GOAL_CODES[scene["goal_slot"]],)
 
 
 class Corpus:
@@ -118,7 +161,8 @@ class Corpus:
                 corpus=d, episode_id=eid, info=scene_info(m["scene"]),
                 band=m["band"], heldout=bool(m["heldout"]),
                 success=bool(m["success"]), policy_id=m["policy_id"],
-                takeover=m["takeover"], T1=len(priv)))
+                takeover=m["takeover"], T1=len(priv),
+                own=own_candidates(m["scene"])))
             privs.append(priv)
             grips.append(grip)
             helds.append(held)
@@ -164,40 +208,64 @@ class Corpus:
     def _build_done_index(self) -> None:
         """Six candidates per frame: (frame, slot, dest code, distance,
         label); dest code 0 / 1 = tile_a / tile_b, 2 = pedestal."""
-        fr, sl, dc, di, lb = [], [], [], [], []
+        fr, sl, dc, di, lb, dv = [], [], [], [], [], []
         for g in range(self.n_frames):
             f = self.facts(g)
             dests = (f.tiles[0].colour, f.tiles[1].colour, PEDESTAL)
-            for slot, dest, dist, label in tasks.done_candidates(self.c, f):
+            for slot, dest, dist, label, deliv in tasks.done_candidates(
+                    self.c, f):
                 fr.append(g)
                 sl.append(slot)
                 dc.append(dests.index(dest))
                 di.append(dist)
                 lb.append(label)
+                dv.append(deliv)
         self.done_frame = np.array(fr, dtype=np.int64)
         self.done_slot = np.array(sl, dtype=np.int8)
         self.done_dest = np.array(dc, dtype=np.int8)
         self.done_dist = np.array(di, dtype=np.float32)
-        self.done_label = np.array(lb, dtype=bool)
+        self.done_label = np.array(lb, dtype=bool)       # finished
+        self.done_deliv = np.array(dv, dtype=bool)       # delivered
 
     def done_dest_word(self, k: int) -> str:
         e = self.episode_of(int(self.done_frame[k]))
         code = int(self.done_dest[k])
         return PEDESTAL if code == 2 else e.info.tile_colours[code]
 
+    def delivered_matrix(self) -> np.ndarray:
+        """bool [n_frames, 6]: `delivered` of candidate slot * 3 + dest
+        code per frame (the done index is built in exactly that order)."""
+        d = self.done_deliv.reshape(self.n_frames, N_CAND)
+        codes = self.done_slot.reshape(self.n_frames, N_CAND) * 3 \
+            + self.done_dest.reshape(self.n_frames, N_CAND)
+        if not (codes == np.arange(N_CAND)[None]).all():
+            raise AssertionError("done index is not in candidate order")
+        return d
+
+    def cand_pair(self, g: int, cand: int) -> tuple:
+        """(object colour, destination word) of candidate `cand` in frame
+        g's episode."""
+        e = self.episode_of(g)
+        code = cand % 3
+        return (e.info.colours[cand // 3],
+                PEDESTAL if code == 2 else e.info.tile_colours[code])
+
 
 class DoneSampler:
-    """Label-balanced, near-line-weighted draw over a corpus's done
-    candidates (module docstring)."""
+    """Label-balanced, near-line- and contact-weighted draw over a
+    corpus's done candidates (module docstring)."""
 
     def __init__(self, corpus: Corpus, pos_frac: float, near_weight: float,
-                 near_band: float):
-        if not 0.0 < pos_frac < 1.0 or near_weight <= 0.0 or near_band < 0.0:
+                 near_band: float, contact_weight: float):
+        if not 0.0 < pos_frac < 1.0 or near_weight <= 0.0 or near_band < 0.0 \
+                or contact_weight <= 0.0:
             raise ValueError(f"DoneSampler: bad weights {pos_frac} "
-                             f"{near_weight} {near_band}")
+                             f"{near_weight} {near_band} {contact_weight}")
         self.pos_frac = pos_frac
         near = np.abs(corpus.done_dist - corpus.c.tol_success) <= near_band
-        w = np.where(near, near_weight, 1.0)
+        contact = corpus.done_deliv & ~corpus.done_label
+        w = np.where(near, near_weight, 1.0) * np.where(contact,
+                                                        contact_weight, 1.0)
         self.classes = []
         for lab in (True, False):
             idx = np.nonzero(corpus.done_label == lab)[0]
@@ -207,12 +275,150 @@ class DoneSampler:
             self.classes.append((idx, np.cumsum(w[idx])))
         self.n_pos = len(self.classes[0][0])
         self.n_neg = len(self.classes[1][0])
+        self.n_contact = int(contact.sum())
 
     def draw(self, rng) -> int:
         idx, cw = self.classes[0] if rng.uniform01() < self.pos_frac \
             else self.classes[1]
         u = rng.uniform01() * float(cw[-1])
         return int(idx[min(bisect_right(cw, u), len(idx) - 1)])
+
+
+@dataclass(frozen=True)
+class WhatnowCfg:
+    """What-now draw proportions, per mille (module docstring)."""
+    none_permille: int
+    x2_permille: int
+    x2_own_permille: int
+    s1_two_permille: int
+
+    def validate(self) -> None:
+        for k, v in vars(self).items():
+            if isinstance(v, bool) or not isinstance(v, int) \
+                    or not 0 <= v <= 1000:
+                raise ValueError(f"WhatnowCfg.{k} must be an int in "
+                                 f"[0, 1000], got {v!r}")
+
+
+@dataclass(frozen=True)
+class SampleCfg:
+    """Per-kind draw settings (module docstring). whatnow: a WhatnowCfg,
+    required when the mixture has `whatnow` (else it may be None)."""
+    done_pos_frac: float
+    done_near_weight: float
+    done_near_band: float
+    done_contact_weight: float
+    grounding_two_permille: int
+    whatnow: object
+
+
+WHATNOW_MODES = ("own2", "other2", "own1", "mix2")
+
+
+def _outcome(da: np.ndarray, db) -> np.ndarray:
+    """0 clause1 / 1 clause2 / 2 done (WHATNOW_OUTCOMES order); db None =
+    one clause."""
+    if db is None:
+        return np.where(da, 2, 0).astype(np.int8)
+    return np.where(~da, 0, np.where(~db, 1, 2)).astype(np.int8)
+
+
+class WhatnowSampler:
+    """Stratified what-now draws over a corpus (module docstring)."""
+
+    def __init__(self, corpus: Corpus, cfg: WhatnowCfg):
+        cfg.validate()
+        self.corpus = corpus
+        self.cfg = cfg
+        D = corpus.delivered_matrix()
+        n_own = np.array([len(e.own) for e in corpus.episodes])
+        if not set(np.unique(n_own)) <= {1, 2}:
+            raise ValueError("episodes must carry one or two instructions")
+        fr_n = n_own[corpus.frame_ep]
+        self.pop = {"X2": np.nonzero(fr_n == 2)[0],
+                    "S1": np.nonzero(fr_n == 1)[0]}
+        # per mode: frames [F], candidate cells [F, J, 2] (b = -1: one
+        # clause), outcome [F, J]
+        self.modes = {}
+        for mode in WHATNOW_MODES:
+            pop = "X2" if mode in ("own2", "other2") else "S1"
+            g = self.pop[pop]
+            if len(g) == 0:
+                continue
+            J = len(self._cells(mode, (0, 4)[:2 if pop == "X2" else 1]))
+            per_ep = np.full((len(corpus.episodes), J, 2), -1,
+                             dtype=np.int64)
+            for ei, e in enumerate(corpus.episodes):
+                if len(e.own) == (2 if pop == "X2" else 1):
+                    per_ep[ei] = self._cells(mode, e.own)
+            cells = per_ep[corpus.frame_ep[g]]
+            da = D[g[:, None], cells[:, :, 0]]
+            db = None if mode == "own1" else D[g[:, None], cells[:, :, 1]]
+            out = _outcome(da, db)
+            classes = (0, 2) if mode == "own1" else (0, 1, 2)
+            by_class = {k: np.nonzero((out == k).any(1))[0]
+                        for k in classes}
+            self.modes[mode] = {"g": g, "cells": cells, "out": out,
+                                "by_class": {k: v for k, v in
+                                             by_class.items() if len(v)}}
+
+    @staticmethod
+    def _cells(mode: str, own: tuple) -> np.ndarray:
+        if mode == "own2":
+            return np.array([own], dtype=np.int64)
+        if mode == "other2":
+            return np.array([c for c in CELLS if c != tuple(own)],
+                            dtype=np.int64)
+        if mode == "own1":
+            return np.array([(own[0], -1)], dtype=np.int64)
+        a = own[0]
+        others = [b for b in range(N_CAND)
+                  if b // 3 != a // 3 and b % 3 != a % 3]
+        return np.array([(a, b) for b in others] + [(b, a) for b in others],
+                        dtype=np.int64)
+
+    def composition(self) -> dict:
+        names = ("clause1", "clause2", "done")
+        return {"frames_X2": int(len(self.pop["X2"])),
+                "frames_S1": int(len(self.pop["S1"])),
+                "frames_by_mode_and_outcome": {
+                    m: {names[k]: int(len(v))
+                        for k, v in d["by_class"].items()}
+                    for m, d in self.modes.items()}}
+
+    def draw(self, rng) -> tuple:
+        """(frame index, tasks.Sample) of one what-now draw."""
+        cfg, c = self.cfg, self.corpus
+        have = [p for p in ("X2", "S1") if len(self.pop[p])]
+        if not have:
+            raise ValueError("WhatnowSampler: empty corpus")
+        x2 = rng.randbelow(1000) < cfg.x2_permille
+        pop = have[0] if len(have) == 1 else ("X2" if x2 else "S1")
+        if pop == "X2":
+            mode = "own2" if rng.randbelow(1000) < cfg.x2_own_permille \
+                else "other2"
+        else:
+            mode = "mix2" if rng.randbelow(1000) < cfg.s1_two_permille \
+                else "own1"
+        m = self.modes[mode]
+        bad = rng.randbelow(1000) < cfg.none_permille
+        if bad:
+            i = rng.randbelow(len(m["g"]))
+            j = rng.randbelow(m["cells"].shape[1])
+        else:
+            classes = sorted(m["by_class"])
+            k = classes[rng.randbelow(len(classes))]
+            rows = m["by_class"][k]
+            i = int(rows[rng.randbelow(len(rows))])
+            js = np.nonzero(m["out"][i] == k)[0]
+            j = int(js[rng.randbelow(len(js))])
+        g = int(m["g"][i])
+        cell = [int(x) for x in m["cells"][i, j] if x >= 0]
+        targets = [c.cand_pair(g, x) for x in cell]
+        bad_clause = rng.randbelow(len(cell)) if bad else -1
+        s = tasks.gen_whatnow(c.c, c.facts(g), rng, targets, bad_clause)
+        s.meta["mode"] = mode
+        return g, s
 
 
 def parse_mixture(spec: str) -> dict:
@@ -237,8 +443,8 @@ def aux_labels(f: Facts) -> np.ndarray:
                     dtype=np.int64)
 
 
-def make_sample(corpus: Corpus, done_sampler, rng, kind: str,
-                split: str) -> tuple:
+def make_sample(corpus: Corpus, done_sampler, whatnow_sampler, rng,
+                kind: str, split: str, grounding_two_permille: int) -> tuple:
     """(frame index, tasks.Sample) for one draw of `kind`."""
     if kind == "done":
         k = done_sampler.draw(rng)
@@ -247,10 +453,12 @@ def make_sample(corpus: Corpus, done_sampler, rng, kind: str,
                               int(corpus.done_slot[k]),
                               corpus.done_dest_word(k))
         return g, s
+    if kind == "whatnow":
+        return whatnow_sampler.draw(rng)
     g = rng.randbelow(corpus.n_frames)
     f = corpus.facts(g)
     if kind == "grounding":
-        return g, tasks.gen_grounding(f, rng, split)
+        return g, tasks.gen_grounding(f, rng, split, grounding_two_permille)
     if kind == "question":
         return g, tasks.gen_question(f, rng)
     raise ValueError(f"unknown kind {kind!r}")
@@ -267,12 +475,13 @@ def sample_meta(corpus: Corpus, g: int, s) -> dict:
 
 class LangDataset(torch.utils.data.Dataset):
     """Map-style dataset of n_samples; item i is deterministic in
-    (corpus, mixture, stream, split, done weights, i): it draws from
-    rng_for(f"lang/{stream}/{i}")."""
+    (corpus, mixture, stream, split, SampleCfg, i): it draws from
+    rng_for(f"lang/{stream}/{i}"). The split selects grounding's
+    reference combinations (what now is canonical, done and questions have
+    no references)."""
 
     def __init__(self, corpus: Corpus, tok: Tokenizer, mixture: dict,
-                 split: str, stream: str, n_samples: int, done_pos_frac: float,
-                 done_near_weight: float, done_near_band: float):
+                 split: str, stream: str, n_samples: int, cfg: SampleCfg):
         self.corpus = corpus
         self.tok = tok
         self.kinds = [k for k in tasks.KINDS if mixture.get(k, 0.0) > 0.0]
@@ -281,9 +490,16 @@ class LangDataset(torch.utils.data.Dataset):
         self.split = split
         self.stream = stream
         self.n = n_samples
-        self.done = (DoneSampler(corpus, done_pos_frac, done_near_weight,
-                                 done_near_band)
+        self.cfg = cfg
+        self.done = (DoneSampler(corpus, cfg.done_pos_frac,
+                                 cfg.done_near_weight, cfg.done_near_band,
+                                 cfg.done_contact_weight)
                      if "done" in self.kinds else None)
+        if "whatnow" in self.kinds and cfg.whatnow is None:
+            raise ValueError("LangDataset: the mixture has whatnow but the "
+                             "SampleCfg has no WhatnowCfg")
+        self.whatnow = (WhatnowSampler(corpus, cfg.whatnow)
+                        if "whatnow" in self.kinds else None)
 
     def __len__(self) -> int:
         return self.n
@@ -293,7 +509,8 @@ class LangDataset(torch.utils.data.Dataset):
         u = rng.uniform01()
         kind = self.kinds[min(int(np.searchsorted(self.cum, u, side="right")),
                               len(self.kinds) - 1)]
-        return make_sample(self.corpus, self.done, rng, kind, self.split)
+        return make_sample(self.corpus, self.done, self.whatnow, rng, kind,
+                           self.split, self.cfg.grounding_two_permille)
 
     def __getitem__(self, i: int) -> dict:
         g, s = self.draw(i)
