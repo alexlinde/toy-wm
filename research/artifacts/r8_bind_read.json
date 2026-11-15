@@ -1,0 +1,270 @@
+{
+ "control": {
+  "blue_ped": [
+   126,
+   303
+  ],
+  "blue_ped_by_seed": {
+   "0": [
+    91,
+    101
+   ],
+   "1": [
+    34,
+    101
+   ],
+   "2": [
+    1,
+    101
+   ]
+  },
+  "trained": [
+   3038,
+   3072
+  ],
+  "tile_holdouts": [
+   378,
+   387
+  ],
+  "blue_ped_near_miss": [
+   19,
+   39
+  ]
+ },
+ "arms": {
+  "F": {
+   "blue_ped": [
+    275,
+    303
+   ],
+   "blue_ped_by_seed": {
+    "0": [
+     93,
+     101
+    ],
+    "1": [
+     87,
+     101
+    ],
+    "2": [
+     95,
+     101
+    ]
+   },
+   "verdict": "FIXED",
+   "blue_ped_vs_control": {
+    "n": 303,
+    "s_arm": 275,
+    "s_ref": 126,
+    "arm_only": 157,
+    "ref_only": 8,
+    "p": 5.164136475574589e-37,
+    "delta": 149
+   },
+   "trained": [
+    3038,
+    3072
+   ],
+   "trained_by_census": {
+    "f5": [
+     2523,
+     2550
+    ],
+    "rec": [
+     515,
+     522
+    ]
+   },
+   "trained_vs_control": {
+    "n": 3072,
+    "s_arm": 3038,
+    "s_ref": 3038,
+    "arm_only": 22,
+    "ref_only": 22,
+    "p": 1.0,
+    "delta": 0,
+    "regress": false
+   },
+   "tile_holdouts": [
+    378,
+    387
+   ],
+   "tile_by_pairing": {
+    "green-magenta": [
+     118,
+     120
+    ],
+    "red-cyan": [
+     127,
+     129
+    ],
+    "pink-yellow": [
+     133,
+     138
+    ]
+   },
+   "guard": "HELD",
+   "blue_ped_near_miss": [
+    30,
+    39
+   ],
+   "adopt": true
+  },
+  "G": {
+   "blue_ped": [
+    224,
+    303
+   ],
+   "blue_ped_by_seed": {
+    "0": [
+     90,
+     101
+    ],
+    "1": [
+     88,
+     101
+    ],
+    "2": [
+     46,
+     101
+    ]
+   },
+   "verdict": "HELPS",
+   "blue_ped_vs_control": {
+    "n": 303,
+    "s_arm": 224,
+    "s_ref": 126,
+    "arm_only": 109,
+    "ref_only": 11,
+    "p": 1.938132755385024e-21,
+    "delta": 98
+   },
+   "trained": [
+    3019,
+    3072
+   ],
+   "trained_by_census": {
+    "f5": [
+     2510,
+     2550
+    ],
+    "rec": [
+     509,
+     522
+    ]
+   },
+   "trained_vs_control": {
+    "n": 3072,
+    "s_arm": 3019,
+    "s_ref": 3038,
+    "arm_only": 19,
+    "ref_only": 38,
+    "p": 0.01634810389737615,
+    "delta": -19,
+    "regress": true
+   },
+   "tile_holdouts": [
+    375,
+    387
+   ],
+   "tile_by_pairing": {
+    "green-magenta": [
+     119,
+     120
+    ],
+    "red-cyan": [
+     125,
+     129
+    ],
+    "pink-yellow": [
+     131,
+     138
+    ]
+   },
+   "guard": "BROKEN",
+   "blue_ped_near_miss": [
+    21,
+    39
+   ],
+   "adopt": false
+  },
+  "FG": {
+   "blue_ped": [
+    250,
+    303
+   ],
+   "blue_ped_by_seed": {
+    "0": [
+     57,
+     101
+    ],
+    "1": [
+     95,
+     101
+    ],
+    "2": [
+     98,
+     101
+    ]
+   },
+   "verdict": "HELPS",
+   "blue_ped_vs_control": {
+    "n": 303,
+    "s_arm": 250,
+    "s_ref": 126,
+    "arm_only": 162,
+    "ref_only": 38,
+    "p": 1.9843700887411165e-19,
+    "delta": 124
+   },
+   "trained": [
+    3025,
+    3072
+   ],
+   "trained_by_census": {
+    "f5": [
+     2513,
+     2550
+    ],
+    "rec": [
+     512,
+     522
+    ]
+   },
+   "trained_vs_control": {
+    "n": 3072,
+    "s_arm": 3025,
+    "s_ref": 3038,
+    "arm_only": 15,
+    "ref_only": 28,
+    "p": 0.0659940344557981,
+    "delta": -13,
+    "regress": false
+   },
+   "tile_holdouts": [
+    377,
+    387
+   ],
+   "tile_by_pairing": {
+    "green-magenta": [
+     116,
+     120
+    ],
+    "red-cyan": [
+     124,
+     129
+    ],
+    "pink-yellow": [
+     137,
+     138
+    ]
+   },
+   "guard": "HELD",
+   "blue_ped_near_miss": [
+    31,
+    39
+   ],
+   "adopt": false
+  }
+ }
+}
