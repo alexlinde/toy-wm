@@ -20,7 +20,7 @@ import torch
 
 from toy_wm.data.rollout import rollout
 from toy_wm.train.dataset import instr_ids, load_corpus_ext
-from toy_wm.train.model import (ARM, PolicyModel, config_for,
+from toy_wm.train.model import (ARM, AUX_W, PolicyModel, config_for,
                                 config_from_dict, config_to_dict)
 from toy_wm.train.policy import CheckpointPolicy
 from toy_wm.util import dep_versions, git_sha
@@ -106,7 +106,13 @@ def main():
     p.add_argument("--train-only-demos", default="",
                    help="famId:dir[,...] corpora whose successes go to "
                         "train ONLY (never val); R6 own rollouts")
+    p.add_argument("--cotrain-ground", type=int, default=0,
+                   help="R8 #33: K batch samples/step also run under a "
+                        "random alternative instruction (grounding loss only)")
     a = p.parse_args()
+    if not 0 <= a.cotrain_ground <= a.batch:
+        raise SystemExit(f"--cotrain-ground {a.cotrain_ground} must be in "
+                         f"[0, batch={a.batch}]")
 
     os.makedirs(a.out, exist_ok=True)
     seed64 = seed_from_path(f"train/{ARM}/{a.seed}")
@@ -170,10 +176,14 @@ def main():
     gen_idx = torch.Generator().manual_seed(seed64 & MASK63)
     gen_loss = torch.Generator(device=a.device).manual_seed((seed64 + 1) & MASK63)
 
+    gen_alt = torch.Generator().manual_seed((seed64 + 4) & MASK63)
+    k_alt = a.cotrain_ground
+
     log_path = os.path.join(a.out, "log.jsonl")
     ckpt_steps = [a.steps // 3, 2 * a.steps // 3, a.steps]
     t0 = time.time()
     running = []
+    running_cg = []
     model.train()
     with open(log_path, "a") as logf:
         # run header (manifest row): the model config incl. instr mode
@@ -183,7 +193,18 @@ def main():
         for step in range(1, a.steps + 1):
             idx = torch.randint(train_ds.n_samples, (a.batch,),
                                 generator=gen_idx).to(train_ds.frame_t.device)
-            loss = model.loss(train_ds.batch(idx), gen_loss)
+            b = train_ds.batch(idx)
+            loss = model.loss(b, gen_loss)
+            if k_alt > 0:
+                j = torch.randint(0, 6, (k_alt,), generator=gen_alt).to(
+                    train_ds.frame_t.device)
+                ar = torch.arange(k_alt, device=j.device)
+                cg = model.cotrain_ground_loss(
+                    b["obs_t"][:k_alt], b["obs_tm1"][:k_alt],
+                    b["proprio"][:k_alt], b["alt_instr"][:k_alt][ar, j],
+                    b["alt_ground"][:k_alt][ar, j])
+                loss = loss + AUX_W * cg
+                running_cg.append(float(cg))
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
@@ -196,6 +217,9 @@ def main():
                        "lr": sched.get_last_lr()[0],
                        "wall_s": round(time.time() - t0, 1)}
                 running = []
+                if k_alt > 0:
+                    row["cotrain_ground_loss"] = sum(running_cg) / len(running_cg)
+                    running_cg = []
                 if step % 2000 == 0 or step == a.steps:
                     row["val_loss"] = val_loss(model, val_ds, a.batch,
                                                a.device, seed64)

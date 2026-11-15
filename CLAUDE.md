@@ -41,7 +41,8 @@ uv run python scripts/r6_sheets.py --arm-dir runs/DIR --out runs/eyes \
 # trainer (torch: uv sync --group train; CPU local, CUDA on the box).
 # One recipe (dp head, ssm_aux trunk, filmg instruction, cosine schedule);
 # --demos is famLabel:dir[,...] (the label is a report key only); the
-# takeover fine-tune adds --init-ckpt and --train-only-demos.
+# takeover fine-tune adds --init-ckpt and --train-only-demos;
+# --cotrain-ground K (default 0 = off; R8 #33 pilot).
 uv run python -m toy_wm.train.train --demos instr:runs/DIR \
     --steps 60000 --batch 64 --seed 0 --lr 1e-4 --device cpu \
     --out runs/x --dev-suite suites/suite_f5_dev_small_v1.json \

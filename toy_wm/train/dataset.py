@@ -22,8 +22,8 @@ import torch
 from toy_wm.data.rollout import _burst_at
 from toy_wm.data.schema import read_episode
 from toy_wm.world.raster import OBS_PX
-from toy_wm.world.scenes4 import (DEST_PED, GOALS4, N_DESTS, N_OBJ_COLORS,
-                                  N_TILE_COLORS)
+from toy_wm.world.scenes4 import (DEST_PED, GOALS4, INSTRUCTIONS4, N_DESTS,
+                                  N_OBJ_COLORS, N_TILE_COLORS)
 
 # Instruction token ids (world v5, R8 amendment #5; single instruction):
 # int64 [obj, dest] = (object colour id 0-3, destination id: the goal
@@ -145,6 +145,21 @@ def aux_targets_ground(sc: dict) -> np.ndarray:
                     dtype=np.float32)
 
 
+def alt_instr_tables(sc: dict) -> tuple:
+    """(ids int64 [6, 2], ground float32 [6, 3]): instr_ids and
+    aux_targets_ground of the scene under each of its six slot
+    instructions, in INSTRUCTIONS4 order. Takes any bound
+    single-instruction scene dict (same validation as instr_ids). Both
+    functions read only objects/colours/tile_x*/ped_x/obj_slot/goal_slot,
+    so rebinding the two slot keys is exact (band, goal_x etc. unused)."""
+    ids, ground = [], []
+    for o, g in INSTRUCTIONS4:
+        alt = {**sc, "obj_slot": o, "goal_slot": g}
+        ids.append(instr_ids(alt))
+        ground.append(aux_targets_ground(alt))
+    return np.stack(ids), np.stack(ground)
+
+
 @dataclass
 class ChunkDataset:
     frames: torch.Tensor     # [F, OBS_PX, OBS_PX, 3] uint8 (device)
@@ -158,6 +173,9 @@ class ChunkDataset:
     aux_ground: torch.Tensor  # [S, 3] float32 instruction-grounded aux
     # targets (aux_targets_ground) for instr == "filmg" models
     instr: torch.Tensor      # [S, 2] int64 instruction ids (instr_ids)
+    alt_instr: torch.Tensor  # [S, 6, 2] int64 ids under each instruction
+    alt_ground: torch.Tensor  # [S, 6, 3] float32 grounded targets under each
+    # (alt_instr_tables; INSTRUCTIONS4 order; grounding co-training)
     n_samples: int
 
     def batch(self, idx: torch.Tensor) -> dict:
@@ -170,6 +188,8 @@ class ChunkDataset:
             "aux_instr": self.aux_instr[idx],
             "aux_ground": self.aux_ground[idx],
             "instr": self.instr[idx],
+            "alt_instr": self.alt_instr[idx],
+            "alt_ground": self.alt_ground[idx],
         }
 
 
@@ -301,6 +321,7 @@ def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
         frames_l, ft_l, ftm1_l, prop_l, ch_l, va_l = \
             [], [], [], [], [], []
         auxi_l, auxg_l, ins_l = [], [], []
+        alti_l, altg_l = [], []
         offset = 0
         for r in split_rows:
             path = os.path.join(r["_dir"], f"{r['episode_id']}.npz")
@@ -319,6 +340,9 @@ def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
             auxg_l.append(np.tile(aux_targets_ground(meta["scene"]),
                                   (len(ft), 1)))
             ins_l.append(np.tile(instr_ids(meta["scene"]), (len(ft), 1)))
+            alt_i, alt_g = alt_instr_tables(meta["scene"])
+            alti_l.append(np.tile(alt_i, (len(ft), 1, 1)))
+            altg_l.append(np.tile(alt_g, (len(ft), 1, 1)))
             frames_l.append(obs)
             ft_l.append(ft + offset)
             ftm1_l.append(ftm1 + offset)
@@ -336,6 +360,8 @@ def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
             aux_instr=torch.from_numpy(np.concatenate(auxi_l)).to(device),
             aux_ground=torch.from_numpy(np.concatenate(auxg_l)).to(device),
             instr=torch.from_numpy(np.concatenate(ins_l)).to(device),
+            alt_instr=torch.from_numpy(np.concatenate(alti_l)).to(device),
+            alt_ground=torch.from_numpy(np.concatenate(altg_l)).to(device),
             n_samples=int(sum(len(x) for x in ft_l)),
         )
 

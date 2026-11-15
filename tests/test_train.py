@@ -254,3 +254,20 @@ def test_default_step_unchanged_and_init_roundtrip(golden_corpus, tmp_path,
     with pytest.raises(SystemExit, match="mismatch"):
         _train(corpus, dev, str(tmp_path / "d"), ["--init-ckpt", p],
                horizon=8)
+
+
+def test_cotrain_ground_short_run(golden_corpus, tmp_path, monkeypatch):
+    from toy_wm.train import train as train_mod
+    monkeypatch.setattr(train_mod, "eval_model_bundle",
+                        lambda *args: {"suite": "stub", "successes": 0,
+                                       "n": 0})
+    ck = torch.load(_train(golden_corpus, "unused", str(tmp_path / "k"),
+                           ["--cotrain-ground", "2"], steps=2),
+                    map_location="cpu", weights_only=False)
+    rows = [json.loads(ln) for ln in open(tmp_path / "k" / "log.jsonl")]
+    r = [r for r in rows if "train_loss" in r][-1]
+    assert r["cotrain_ground_loss"] > 0 and r["train_loss"] == r["train_loss"]
+    assert "--cotrain-ground" in ck["argv"]
+    with pytest.raises(SystemExit, match="cotrain-ground"):
+        _train(golden_corpus, "unused", str(tmp_path / "bad"),
+               ["--cotrain-ground", "5"])

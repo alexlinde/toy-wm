@@ -144,6 +144,18 @@ class PolicyModel(nn.Module):
         main = main + AUX_W * l1g.sum() / pm.sum().clamp(min=1.0)
         return main
 
+    def cotrain_ground_loss(self, obs_t, obs_tm1, proprio, instr,
+                            ground) -> torch.Tensor:
+        """R8 #33 grounding co-training term (unweighted): the trunk sees
+        `instr` (an alternative valid instruction of the scene) and the aux
+        head's two grounded outputs are fit to `ground` [B, 3] (that
+        instruction's aux_targets_ground; column 0 = present, always 1,
+        not predicted). Mean over samples; no action loss."""
+        feats = self.encode(obs_t, obs_tm1, proprio, instr)
+        pg = self.aux_head(feats["cond"])[:, AUX_DIM_INSTR:]
+        return ((pg[:, 1] - ground[:, 1]).abs()
+                + (pg[:, 2] - ground[:, 2]).abs()).mean()
+
     @staticmethod
     def _aux_loss_instr(pred: torch.Tensor, tgt: torch.Tensor) -> torch.Tensor:
         """aux_targets_instr layout (dataset.py): [:12] 4 object colours x

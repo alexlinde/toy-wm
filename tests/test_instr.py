@@ -15,7 +15,8 @@ torch = pytest.importorskip("torch")
 from toy_wm.data.collect import (_POLICY_SCENE, any_scene_from_dict,  # noqa: E402
                                  collect_scene, make_policy, run_collection,
                                  scene_dict_of)
-from toy_wm.train.dataset import (NULL_INSTR, aux_targets_instr,  # noqa: E402
+from toy_wm.train.dataset import (NULL_INSTR, alt_instr_tables,  # noqa: E402
+                                  aux_targets_ground, aux_targets_instr,
                                   instr_ids, load_corpus)
 from toy_wm.train.model import (INSTR_EMB, PolicyModel, config_for,  # noqa: E402
                                 config_from_dict, config_to_dict)
@@ -352,3 +353,58 @@ def test_film_generators_are_additive_and_both_get_gradient():
         for layer in (0, 2):
             w = getattr(tr, g)[layer].weight
             assert w.grad is not None and float(w.grad.abs().sum()) > 0
+
+
+# ------------------------------------------------ R8 #33 grounding co-training
+
+def test_alt_instr_tables_match_the_real_binder():
+    from toy_wm.world.scenes4 import GOALS4  # noqa: F401
+    for sp in ("test/alt/0", "test/alt/1", "test/alt/2"):
+        sc = generate_scene4(sp, C)
+        own = scene4_to_dict(bind_instruction(sc, 1, "ped"))
+        ids, gr = alt_instr_tables(own)
+        assert ids.dtype == np.int64 and ids.shape == (6, 2)
+        assert gr.dtype == np.float32 and gr.shape == (6, 3)
+        for k, (o, g) in enumerate(INSTRUCTIONS4):
+            d = scene4_to_dict(bind_instruction(sc, o, g))
+            assert ids[k].tolist() == instr_ids(d).tolist()
+            assert np.array_equal(gr[k], aux_targets_ground(d))
+        assert len({tuple(r) for r in ids.tolist()}) == 6
+        k_own = INSTRUCTIONS4.index((1, "ped"))
+        assert ids[k_own].tolist() == instr_ids(own).tolist()
+        assert np.array_equal(gr[k_own], aux_targets_ground(own))
+
+
+def test_alt_tables_in_dataset_own_row_matches(instr_corpus):
+    train_ds, _, _ = load_corpus([(0, instr_corpus)], 16, 1, "cpu")
+    assert train_ds.alt_instr.shape == (train_ds.n_samples, 6, 2)
+    assert train_ds.alt_ground.shape == (train_ds.n_samples, 6, 3)
+    own = (train_ds.alt_instr == train_ds.instr[:, None, :]).all(-1)
+    assert own.any(-1).all()
+    k = own.int().argmax(-1)
+    ar = torch.arange(train_ds.n_samples)
+    assert torch.equal(train_ds.alt_ground[ar, k], train_ds.aux_ground)
+    b = train_ds.batch(torch.arange(3))
+    assert b["alt_instr"].shape == (3, 6, 2) and b["alt_ground"].shape == (3, 6, 3)
+
+
+def test_cotrain_ground_loss_gradients():
+    torch.manual_seed(0)
+    m = PolicyModel(config_for(16))
+    with torch.no_grad():
+        m.trunk.film_obj[2].weight.normal_(0, 0.1)
+        m.trunk.film_dest[2].weight.normal_(0, 0.1)
+    B = 4
+    loss = m.cotrain_ground_loss(
+        torch.rand(B, 3, OBS_PX, OBS_PX), torch.rand(B, 3, OBS_PX, OBS_PX),
+        torch.rand(B, 4), torch.tensor([[0, 1], [1, DEST_PED], [2, 3], [3, 0]]),
+        torch.tensor([[1.0, 0.5, -0.5]] * B))
+    assert torch.isfinite(loss)
+    loss.backward()
+    for name, prm in m.named_parameters():
+        has = prm.grad is not None and float(prm.grad.abs().sum()) > 0
+        if name.startswith("head."):
+            assert not has, name
+    for pre in ("trunk.film_obj", "trunk.film_dest", "instr_enc", "aux_head"):
+        assert any(prm.grad is not None and float(prm.grad.abs().sum()) > 0
+                   for n, prm in m.named_parameters() if n.startswith(pre)), pre
