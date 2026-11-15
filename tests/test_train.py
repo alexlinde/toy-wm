@@ -59,7 +59,7 @@ def test_norms():
 def test_head_forward_backward(corpus):
     train_ds, _, _ = load_corpus([(0, corpus)], 16, 2, "cpu")
     torch.manual_seed(0)
-    model = PolicyModel(config_for(16))
+    model = PolicyModel(config_for(16, "joint"))
     gen = torch.Generator().manual_seed(1)
     b = train_ds.batch(torch.arange(4))
     loss = model.loss(b, gen)
@@ -75,7 +75,7 @@ def test_head_forward_backward(corpus):
 
 def test_checkpoint_roundtrip_and_rollout(tmp_path):
     torch.manual_seed(0)
-    model = PolicyModel(config_for(16))
+    model = PolicyModel(config_for(16, "joint"))
     from toy_wm.train.model import config_to_dict
     path = str(tmp_path / "ckpt.pt")
     torch.save({"arm": "dp", "config": config_to_dict(model.cfg),
@@ -127,7 +127,7 @@ def test_checkpoint_guard_refuses_pre_v4(tmp_path):
     """No obs_px in the saved config (pre-v4) or another resolution: the
     deploy loader refuses; no compatibility path."""
     from toy_wm.train.model import config_to_dict
-    model = PolicyModel(config_for(16))
+    model = PolicyModel(config_for(16, "joint"))
     d = config_to_dict(model.cfg)
     assert d["obs_px"] == OBS_PX
     ids = instr_ids(scene_dict_of(bind_instruction(
@@ -147,7 +147,7 @@ def test_checkpoint_guard_refuses_pre_v4(tmp_path):
 def test_config_dict_roundtrip_strict():
     from toy_wm.train.model import (ModelConfig, config_from_dict,
                                     config_to_dict)
-    cfg = config_for(16)
+    cfg = config_for(16, "joint")
     assert (cfg.arm, cfg.trunk, cfg.instr) == ("dp", "ssm_aux", "filmg")
     assert config_from_dict(config_to_dict(cfg)) == cfg
     d = config_to_dict(cfg)

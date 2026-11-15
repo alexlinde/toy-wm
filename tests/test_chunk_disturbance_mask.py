@@ -192,7 +192,7 @@ def test_model_loss_reads_mask():
     from toy_wm.train.dataset import AUX_DIM_GROUND, AUX_DIM_INSTR
     from toy_wm.train.model import PolicyModel, config_for
     torch.manual_seed(0)
-    m = PolicyModel(config_for(H))
+    m = PolicyModel(config_for(H, "joint"))
     ar = _disturbed_arrays(np.random.default_rng(4).uniform(-1, 1, (T, 3)))
     obs, ft, ftm1, prop, ch, sup, _ = _episode_samples(ar, H, META)
     assert not sup.all()

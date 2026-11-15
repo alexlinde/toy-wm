@@ -53,7 +53,7 @@ PROP = np.array([32.0, 32.0, 0.0, 0.0], dtype=np.float32)
 
 def test_actions_are_the_seeded_ddim_draws():
     torch.manual_seed(0)
-    model = PolicyModel(config_for(16))
+    model = PolicyModel(config_for(16, "joint"))
     pol = CheckpointPolicy(model, "cpu", "test/coh", _instr())
     got = [pol.act_pixels(FRAME, PROP)[0] for _ in range(3 * EXEC_HORIZON)]
     instr = torch.from_numpy(_instr().copy())[None]

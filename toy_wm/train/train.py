@@ -6,7 +6,13 @@ dp_mini) is the evaluated one — no model selection (fidelity diff D7).
 One model recipe (train/model.py: dp head, ssm_aux trunk, filmg
 instruction conditioning) and one schedule (linear warm-up, then cosine
 to zero); the base stage and the takeover fine-tune (--init-ckpt,
---train-only-demos) differ only in their arguments."""
+--train-only-demos) differ only in their arguments.
+
+--film joint|additive picks the trunk's FiLM generator (R8 amendment #29
+pilot arm F; "joint" is the recipe and the default, recorded in the
+checkpoint config either way). --demos labels are report keys only, so a
+mixed list such as instr:<concrete dir>,any:<commanded_any dir> trains on
+both (arm G); the wildcard episodes carry their NULL ids themselves."""
 
 import argparse
 import json
@@ -21,6 +27,7 @@ from toy_wm.train.dataset import instr_ids, load_corpus_ext
 from toy_wm.train.model import (ARM, PolicyModel, config_for,
                                 config_from_dict, config_to_dict)
 from toy_wm.train.policy import CheckpointPolicy
+from toy_wm.train.trunk import FILM_MODES
 from toy_wm.util import dep_versions, git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH
 from toy_wm.world.rng import seed_from_path
@@ -104,6 +111,10 @@ def main():
     p.add_argument("--train-only-demos", default="",
                    help="famId:dir[,...] corpora whose successes go to "
                         "train ONLY (never val); R6 own rollouts")
+    p.add_argument("--film", default="joint", choices=list(FILM_MODES),
+                   help="trunk FiLM generator: joint (the recipe: one MLP "
+                        "over object+destination embeddings) or additive "
+                        "(R8 #29 arm F: one per embedding, summed)")
     a = p.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
@@ -112,24 +123,28 @@ def main():
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
 
-    demo_specs = []
-    for part in a.demos.split(","):
+    def corpus_spec(part: str) -> tuple:
+        # famLabel:dir; the label is a report key only (numeric labels
+        # stay ints, as before)
         fam, d = part.split(":", 1)
-        demo_specs.append((fam if fam == "instr" else int(fam), d))
-    train_only = []
-    for part in (a.train_only_demos.split(",") if a.train_only_demos else []):
-        fam, d = part.split(":", 1)
-        train_only.append((fam if fam == "instr" else int(fam), d))
+        if not fam or not d:
+            raise SystemExit(f"corpus spec {part!r} is not famLabel:dir")
+        return (int(fam) if fam.isdigit() else fam, d)
+
+    demo_specs = [corpus_spec(part) for part in a.demos.split(",")]
+    train_only = [corpus_spec(part) for part in (
+        a.train_only_demos.split(",") if a.train_only_demos else [])]
     train_ds, val_ds, report = load_corpus_ext(demo_specs, train_only,
                                                a.horizon, a.val_episodes,
                                                a.device)
     print("VAL-SPLIT COMPOSITION (A8):", json.dumps(report, indent=1),
           flush=True)
 
-    cfg = config_for(a.horizon)
+    cfg = config_for(a.horizon, a.film)
     model = PolicyModel(cfg).to(a.device)
     n_params = sum(p_.numel() for p_ in model.parameters())
     print(f"arm={cfg.arm} trunk={cfg.trunk} instr={cfg.instr} "
+          f"film={cfg.film} "
           f"params={n_params/1e6:.2f}M train_samples="
           f"{train_ds.n_samples} val_samples={val_ds.n_samples}", flush=True)
 

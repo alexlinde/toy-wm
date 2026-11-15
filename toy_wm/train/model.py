@@ -20,6 +20,11 @@ conv blocks (zero-init). The aux head predicts the instruction-
 independent targets (aux_targets_instr) and the instruction-grounded ones
 (aux_targets_ground).
 
+ModelConfig.film records the trunk's FiLM generator mode (trunk.FILM_MODES:
+"joint", the recipe, or "additive", R8 amendment #29 pilot arm F); a
+checkpoint config without the field predates the switch and loads as
+"joint" (the only mode that existed).
+
 ModelConfig.obs_px records the observation resolution the model was built
 for (world v4: raster.OBS_PX = 128); config_from_dict refuses a config
 without it or with another value, so a pre-v4 (64 px) checkpoint fails
@@ -33,7 +38,7 @@ import torch.nn as nn
 from toy_wm.train.dataset import (AUX_DIM_GROUND, AUX_DIM_INSTR, AUX_OBJ_END,
                                   INSTR_LEN, N_DEST_IDS, N_OBJ_IDS)
 from toy_wm.train.heads.dp import DPHead
-from toy_wm.train.trunk import Trunk
+from toy_wm.train.trunk import FILM_MODES, Trunk
 from toy_wm.world.raster import OBS_PX
 
 ACT_DIM = 3
@@ -61,13 +66,14 @@ class ModelConfig:
     dp_time_dim: int
     instr: str                 # INSTR
     obs_px: int                # observation side the model was built for
+    film: str                  # trunk FiLM generator mode (FILM_MODES)
 
 
-def config_for(horizon: int) -> ModelConfig:
+def config_for(horizon: int, film: str) -> ModelConfig:
     return ModelConfig(
         arm=ARM, trunk=TRUNK, horizon=horizon, act_dim=ACT_DIM, num_kp=32,
         cond_dim=128, dp_steps=100, dp_kernel=5, dp_time_dim=64,
-        instr=INSTR, obs_px=OBS_PX,
+        instr=INSTR, obs_px=OBS_PX, film=film,
     )
 
 
@@ -76,6 +82,9 @@ def _check_recipe(cfg: ModelConfig) -> None:
         if getattr(cfg, name) != want:
             raise ValueError(f"model config {name}={getattr(cfg, name)!r}: "
                              f"only {want!r} survives (retired variant)")
+    if cfg.film not in FILM_MODES:
+        raise ValueError(f"model config film={cfg.film!r}: not one of "
+                         f"{FILM_MODES}")
 
 
 class InstrEncoder(nn.Module):
@@ -105,7 +114,8 @@ class PolicyModel(nn.Module):
             raise ValueError(f"model config obs_px {cfg.obs_px} != this "
                              f"world's OBS_PX {OBS_PX}")
         self.trunk = Trunk(num_kp=cfg.num_kp, cond_dim=cfg.cond_dim,
-                           film_dim=INSTR_VEC, ssm_grid=cfg.obs_px // 8)
+                           film_dim=INSTR_VEC, ssm_grid=cfg.obs_px // 8,
+                           film_mode=cfg.film)
         # ssm_aux (R4.5 B10 candidate b): attribute-reconstruction head
         # on the cond vector, trained jointly (weight AUX_W), discarded
         # at deploy. Layout: aux_targets_instr (22) then the
@@ -176,7 +186,9 @@ def config_from_dict(d: dict) -> ModelConfig:
     (unknown or missing fields raise TypeError) with the surviving arm /
     trunk / instr, made for this world's observation size (no obs_px: the
     checkpoint predates world v4 and is refused; there is no
-    compatibility path)."""
+    compatibility path). The one tolerated absence is `film`: a config
+    saved before the FiLM-mode switch (R8 amendment #29) loads as "joint",
+    the only mode that existed then."""
     if "obs_px" not in d:
         raise ValueError("checkpoint config has no obs_px: it predates "
                          f"world v4 ({OBS_PX} px observations) and cannot "
@@ -184,6 +196,8 @@ def config_from_dict(d: dict) -> ModelConfig:
     if d["obs_px"] != OBS_PX:
         raise ValueError(f"checkpoint was made for {d['obs_px']} px "
                          f"observations; this world renders {OBS_PX} px")
+    if "film" not in d:
+        d = {**d, "film": "joint"}
     cfg = ModelConfig(**d)
     _check_recipe(cfg)
     return cfg

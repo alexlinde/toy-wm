@@ -28,6 +28,12 @@ unchanged, then extra draws from rng_for(seed_path + "/recovery"): up to
 50 x (side, offset in REC4_OFFSET) for the TARGET object only. A pedestal
 goal's near-miss is always BESIDE the pedestal (the v4 "on" mode is
 retired: an object resting on the pedestal is finished at v5).
+
+Wildcard instructions (R8 amendment #29, pilot BIND arm G; demo data
+only, no suite or web twin): base scene unchanged, then ONE draw from
+rng_for(seed_path + "/any"): randbelow(2), 0 -> "obj" (any object -> D),
+1 -> "dest" (O -> any tile). The scene is bound to the RESOLVED pairing
+(TaskAnySpec, resolve_wildcard), which carries the wildcard kind.
 """
 
 import hashlib
@@ -298,6 +304,89 @@ def bind_instructions2(s: Scene4Spec, pairs) -> Task4x2Spec:
                (int(pairs[1][0]), pairs[1][1])))
 
 
+# ---- wildcard instructions (R8 amendment #29, pilot BIND arm G) ---------
+# "obj": "put ANY object on D" — D is a drawn goal slot; the resolved
+# object is the slot whose start x is nearer D's x (tie -> slot 0).
+# "dest": "put O on ANY tile" — O is a drawn object slot; the resolved
+# goal is the tile whose centre is nearer O's start x (tie -> tile_a).
+# The bound scene is the RESOLVED (obj_slot, goal_slot): teacher, method
+# rule, success rule, band / heldout and grounded aux targets are those
+# of the resolved pairing; only the instruction ids carry the wildcard
+# (dataset.instr_ids: OBJ_NULL or DEST_NULL in the wildcard's place).
+WILD_KINDS = ("obj", "dest")
+
+
+def wild_kind(seed_path: str) -> str:
+    """The wildcard kind of a seed path: one randbelow(2) from its own
+    stream rng_for(seed_path + "/any") (the scene draws are untouched)."""
+    return WILD_KINDS[rng_for(seed_path + "/any").randbelow(2)]
+
+
+def nearest_object_slot(s, goal_slot: str) -> int:
+    """The object slot whose start x is nearer the goal slot's x (tie ->
+    slot 0)."""
+    gx = {"tile_a": s.tile_xa, "tile_b": s.tile_xb, "ped": s.ped_x}[goal_slot]
+    d0, d1 = (abs(o.x0 - gx) for o in s.objects)
+    return 0 if d0 <= d1 else 1
+
+
+def nearest_tile_slot(s, obj_slot: int) -> str:
+    """The tile slot whose centre is nearer the object's start x (tie ->
+    tile_a)."""
+    x = s.objects[obj_slot].x0
+    return "tile_a" if abs(s.tile_xa - x) <= abs(s.tile_xb - x) else "tile_b"
+
+
+def resolve_wildcard(s, wild: str, obj_slot: int, goal_slot: str) -> tuple:
+    """The resolved (obj_slot, goal_slot) of a wildcard over a drawn
+    instruction: "obj" keeps the drawn goal and takes the nearer object;
+    "dest" keeps the drawn object and takes the nearer tile."""
+    if obj_slot not in (0, 1) or goal_slot not in GOALS4:
+        raise ValueError(f"bad instruction ({obj_slot}, {goal_slot})")
+    if wild == "obj":
+        return nearest_object_slot(s, goal_slot), goal_slot
+    if wild == "dest":
+        return obj_slot, nearest_tile_slot(s, obj_slot)
+    raise ValueError(f"bad wildcard kind {wild!r} (one of {WILD_KINDS})")
+
+
+@dataclass(frozen=True)
+class TaskAnySpec(Task4Spec):
+    """A Task4Spec bound to the RESOLVED pairing of a wildcard
+    instruction; `wild` ("obj" | "dest") says which half of the
+    instruction was "any". Everything but the instruction ids is the
+    resolved Task4Spec's. Construction checks that the slots are what the
+    resolution rule gives for this geometry."""
+    wild: str
+
+    def __post_init__(self):
+        if self.wild not in WILD_KINDS:
+            raise ValueError(f"scene {self.scene_id}: bad wildcard kind "
+                             f"{self.wild!r} (one of {WILD_KINDS})")
+        if self.obj_slot not in (0, 1) or self.goal_slot not in GOALS4:
+            raise ValueError(f"scene {self.scene_id}: bad instruction "
+                             f"({self.obj_slot!r}, {self.goal_slot!r})")
+        want = resolve_wildcard(self, self.wild, self.obj_slot,
+                                self.goal_slot)
+        if want != (self.obj_slot, self.goal_slot):
+            raise ValueError(f"scene {self.scene_id}: wildcard {self.wild!r}"
+                             f" resolves to {want}, not the stored "
+                             f"({self.obj_slot}, {self.goal_slot!r})")
+
+
+def bind_wildcard(s: Scene4Spec, wild: str, obj_slot: int,
+                  goal_slot: str) -> TaskAnySpec:
+    """Bind the wildcard `wild` over the drawn instruction (obj_slot,
+    goal_slot) to its resolved pairing."""
+    o, g = resolve_wildcard(s, wild, obj_slot, goal_slot)
+    return TaskAnySpec(
+        scene_id=f"{s.scene_id}__{o}_{g}__any{wild}",
+        seed_path=s.seed_path, objects=s.objects, tile_xa=s.tile_xa,
+        tile_xb=s.tile_xb, tile_colors=s.tile_colors, ped_x=s.ped_x,
+        eff_x0=s.eff_x0, eff_z0=s.eff_z0, obj_slot=o, goal_slot=g,
+        wild=wild)
+
+
 SCENE_DICT_V = 5             # scene-dict format (world v5: colour fields)
 
 
@@ -326,7 +415,9 @@ def _check_labels(t, d: dict) -> "Task4Spec | Task4x2Spec":
 
 def scene4_from_dict(d: dict) -> "Scene4Spec | Task4Spec | Task4x2Spec":
     """Strict: a v5 dict with every field (missing fields raise KeyError,
-    an older format or inconsistent colours / labels raise ValueError)."""
+    an older format or inconsistent colours / labels raise ValueError). A
+    dict with `wild` loads as a TaskAnySpec (its resolved slots are
+    re-checked against the resolution rule)."""
     if d["v"] != SCENE_DICT_V:
         raise ValueError(f"scene {d['scene_id']}: scene dict v={d['v']!r}; "
                          f"only world-v5 scenes (v={SCENE_DICT_V}) load")
@@ -336,6 +427,14 @@ def scene4_from_dict(d: dict) -> "Scene4Spec | Task4Spec | Task4x2Spec":
                 tile_colors=tuple(d["tile_colors"]), ped_x=d["ped_x"],
                 eff_x0=d["eff_x0"], eff_z0=d["eff_z0"])
     _check_colors(Scene4Spec(**base))
+    if "wild" in d:
+        if "pairs" in d or "obj_slot" not in d:
+            raise ValueError(f"scene {d['scene_id']}: a wildcard needs one "
+                             "bound instruction (obj_slot/goal_slot, no "
+                             "pairs)")
+        return _check_labels(TaskAnySpec(**base, obj_slot=d["obj_slot"],
+                                         goal_slot=d["goal_slot"],
+                                         wild=d["wild"]), d)
     if "pairs" in d:
         if "obj_slot" in d:
             raise ValueError("scene dict has both pairs and obj_slot")

@@ -111,6 +111,7 @@ def _load_one(args) -> tuple:
     prop = arrays["proprio"]
     if not len(obs) == len(priv) == len(prop):
         raise ValueError(f"{path}: obs/priv/proprio lengths differ")
+    own_candidates(meta["scene"])       # refuses wildcard episodes early
     info = scene_info(meta["scene"])
     held = held_track(c, info, priv, prop)
     grip = prop[:, 2] > 0.5
@@ -130,7 +131,15 @@ CELLS = tuple((a, b) for a in range(N_CAND) for b in range(N_CAND)
 
 def own_candidates(scene: dict) -> tuple:
     """The scene dict's bound instruction(s) as candidate indices, in
-    order (Task4x2Spec `pairs`, or Task4Spec obj_slot / goal_slot)."""
+    order (Task4x2Spec `pairs`, or Task4Spec obj_slot / goal_slot). A
+    wildcard scene (R8 amendment #29 `wild`: pilot policy data whose
+    instruction was "any object" / "any tile") raises: the language layer
+    is never fed wildcard episodes."""
+    if "wild" in scene:
+        raise ValueError(f"scene {scene.get('scene_id')!r} is a wildcard "
+                         f"({scene['wild']!r}) episode (collect --task "
+                         "commanded_any): policy pilot data only, not a "
+                         "language-layer corpus")
     if "pairs" in scene:
         return tuple(int(o) * 3 + GOAL_CODES[g] for o, g in scene["pairs"])
     return (int(scene["obj_slot"]) * 3 + GOAL_CODES[scene["goal_slot"]],)

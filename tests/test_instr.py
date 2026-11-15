@@ -40,7 +40,7 @@ def test_pre_v4_deployed_checkpoint_refused():
 
 
 def test_config_instr_key():
-    cfg = config_for(16)
+    cfg = config_for(16, "joint")
     assert config_to_dict(cfg)["instr"] == "filmg"
     assert config_from_dict(config_to_dict(cfg)) == cfg
     d = config_to_dict(cfg)
@@ -155,7 +155,7 @@ def _batch(n, seed):
 
 def test_instr_loss_backprops_and_none_raises():
     torch.manual_seed(0)
-    m = PolicyModel(config_for(16))
+    m = PolicyModel(config_for(16, "joint"))
     assert m.aux_head[2].out_features == 25
     b = _batch(4, 1)
     b["aux_ground"] = torch.zeros(4, 3)
@@ -175,7 +175,7 @@ def test_instr_loss_backprops_and_none_raises():
 
 def test_film_trunk_blind_at_init_then_instruction_dependent():
     torch.manual_seed(0)
-    film = PolicyModel(config_for(16)).eval()
+    film = PolicyModel(config_for(16, "joint")).eval()
     b = _batch(4, 3)
 
     def cond(ids):
@@ -295,7 +295,7 @@ def test_trainer_refuses_two_instruction_corpus(tmp_path):
 
 def test_filmg_loss_uses_grounded_targets():
     from toy_wm.train.dataset import AUX_DIM_GROUND, AUX_DIM_INSTR
-    cfg = config_for(16)
+    cfg = config_for(16, "joint")
     m = PolicyModel(cfg)
     assert m.aux_head[-1].out_features == AUX_DIM_INSTR + AUX_DIM_GROUND
     g = torch.Generator().manual_seed(0)

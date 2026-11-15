@@ -23,10 +23,12 @@ Grep research/ before designing anything (LEARNINGS B11).
 ```bash
 uv run python -m pytest                       # ~80 s, must stay green
 uv run python scripts/make_suites.py --out-dir suites
-# demos (world v5). --task commanded|commanded_rec|commanded2; --bands is
-# trained | heldout | all, or pairing labels like red-cyan,green-ped
-# (commanded2: cells like red-cyan+green-ped). The POLICY takes one
-# instruction; commanded2 is teacher data / language-layer eval only.
+# demos (world v5). --task commanded|commanded_rec|commanded2|commanded_any;
+# --bands is trained | heldout | all, or pairing labels like
+# red-cyan,green-ped (commanded2: cells like red-cyan+green-ped). The POLICY
+# takes one instruction; commanded2 is teacher data / language-layer eval
+# only. commanded_any (R8 #29 pilot, --bands trained only) = wildcard
+# "any object -> D" / "O -> any tile" policy demos; never fed to toy_wm.lang.
 uv run python -m toy_wm.data.collect --mode demos --task commanded \
     --episodes N --seed-namespace NS --bands trained \
     --policy teacher:auto4_v2 --action-noise 0.0 --out runs/DIR
@@ -41,7 +43,8 @@ uv run python scripts/r6_sheets.py --arm-dir runs/DIR --out runs/eyes \
 # trainer (torch: uv sync --group train; CPU local, CUDA on the box).
 # One recipe (dp head, ssm_aux trunk, filmg instruction, cosine schedule);
 # --demos is famLabel:dir[,...] (the label is a report key only); the
-# takeover fine-tune adds --init-ckpt and --train-only-demos.
+# takeover fine-tune adds --init-ckpt and --train-only-demos. --film
+# joint|additive (default joint = the recipe; additive = R8 #29 pilot arm F).
 uv run python -m toy_wm.train.train --demos instr:runs/DIR \
     --steps 60000 --batch 64 --seed 0 --lr 1e-4 --device cpu \
     --out runs/x --dev-suite suites/suite_f5_dev_small_v1.json \

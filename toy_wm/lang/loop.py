@@ -125,7 +125,12 @@ def classify_grounding(answer: tuple) -> tuple:
 
 def true_pairs(scene) -> tuple:
     """The scene's bound instruction(s) as (object colour, destination
-    word) pairs, in order."""
+    word) pairs, in order. A wildcard scene (R8 #29 TaskAnySpec) raises:
+    the language layer has no wildcard instructions."""
+    if hasattr(scene, "wild"):
+        raise ValueError(f"scene {scene.scene_id}: wildcard ({scene.wild!r})"
+                         " scenes are policy pilot data, not language-layer"
+                         " tasks")
     slots = scene.pairs if hasattr(scene, "pairs") else (
         (scene.obj_slot, scene.goal_slot),)
     out = []

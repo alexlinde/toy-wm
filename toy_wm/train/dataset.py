@@ -28,7 +28,9 @@ from toy_wm.world.scenes4 import (DEST_PED, GOALS4, N_DESTS, N_OBJ_COLORS,
 # Instruction token ids (world v5, R8 amendment #5; single instruction):
 # int64 [obj, dest] = (object colour id 0-3, destination id: the goal
 # tile's colour id 0-3 or DEST_PED 4 for the pedestal). NULL ids pad the
-# embedding tables (a NULL instruction is refused at deploy). The policy
+# embedding tables (an all-NULL instruction is refused at deploy); one NULL
+# id is a wildcard (R8 amendment #29 pilot data: OBJ_NULL = "any object",
+# DEST_NULL = "any tile"; scene dict field `wild`). The policy
 # takes ONE instruction; two-instruction scenes are driven one pair at a
 # time by the caller.
 OBJ_NULL = N_OBJ_COLORS       # 4
@@ -79,7 +81,12 @@ def instr_ids(sc: dict) -> np.ndarray:
     id] from a bound single-instruction scene dict (Task4Spec: obj_slot +
     goal_slot). A two-instruction scene dict (`pairs`), an unbound scene
     and any malformed dict (no objects, half an instruction, bad slot or
-    colours) raise."""
+    colours) raise.
+
+    A wildcard scene dict (R8 amendment #29: `wild` = "obj" | "dest", the
+    slots being the RESOLVED pairing) gives (OBJ_NULL, destination id) or
+    (object colour id, DEST_NULL); a dict without `wild` is unchanged.
+    The all-NULL instruction is never produced."""
     _need_scene(sc, "instr_ids")
     if "pairs" in sc:
         raise ValueError("instr_ids: the policy takes one instruction; "
@@ -98,7 +105,17 @@ def instr_ids(sc: dict) -> np.ndarray:
         raise ValueError(f"instr_ids: bad goal_slot {goal!r}")
     oc, tc = _colour_ids(sc, "instr_ids")
     dest = {"tile_a": tc[0], "tile_b": tc[1], "ped": DEST_PED}[goal]
-    return np.array([oc[slot], dest], dtype=np.int64)
+    if "wild" not in sc:
+        return np.array([oc[slot], dest], dtype=np.int64)
+    wild = sc["wild"]
+    if wild == "obj":
+        return np.array([OBJ_NULL, dest], dtype=np.int64)
+    if wild == "dest":
+        if goal == "ped":
+            raise ValueError("instr_ids: an any-tile wildcard resolved to "
+                             "the pedestal")
+        return np.array([oc[slot], DEST_NULL], dtype=np.int64)
+    raise ValueError(f"instr_ids: bad wildcard kind {wild!r}")
 
 
 # aux_targets_instr layout (22-d): per object colour id c, [3c:3c+3] =
@@ -137,7 +154,8 @@ def aux_targets_ground(sc: dict) -> np.ndarray:
     FiLM trunk sees the instruction, so its cond vector can be asked where
     the instruction points): 3-d = (present, commanded object's x0n,
     commanded destination's xn). Validates the scene through instr_ids
-    (two-instruction scenes raise)."""
+    (two-instruction scenes raise). For a wildcard scene (`wild`) the
+    targets are the RESOLVED object and destination (the stored slots)."""
     instr_ids(sc)
     return np.array([1.0,
                      sc["objects"][sc["obj_slot"]]["x0"] / 32.0 - 1.0,

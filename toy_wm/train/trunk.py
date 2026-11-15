@@ -39,6 +39,22 @@ class SpatialSoftmax(nn.Module):
 CONV_CHANNELS = (32, 64, 64, 64)   # the four conv blocks (FiLM targets)
 CONV_STRIDES = (2, 2, 2, 1)        # 3x3 kernels, padding 1
 FILM_HIDDEN = 128
+# FiLM generator modes (R8 amendment #29, pilot BIND): "joint" = one MLP
+# over the concatenated instruction vector (the recipe); "additive" = one
+# MLP on the object half and one on the destination half, outputs summed.
+FILM_MODES = ("joint", "additive")
+
+
+def _film_generator(in_dim: int) -> nn.Sequential:
+    """Linear(in_dim -> FILM_HIDDEN) -> ReLU -> Linear(-> 2*sum(CONV_
+    CHANNELS)), last layer zero-initialised (blind to the instruction at
+    init)."""
+    gen = nn.Sequential(
+        nn.Linear(in_dim, FILM_HIDDEN), nn.ReLU(),
+        nn.Linear(FILM_HIDDEN, 2 * sum(CONV_CHANNELS)))
+    nn.init.zeros_(gen[2].weight)
+    nn.init.zeros_(gen[2].bias)
+    return gen
 
 
 class Trunk(nn.Module):
@@ -52,12 +68,29 @@ class Trunk(nn.Module):
     both frames. Its last layer is zero-initialised, so at init the trunk
     is blind to the instruction.
 
+    film_mode (FILM_MODES): "joint" is ONE generator over the whole
+    film_dim vector (Linear -> ReLU -> Linear). "additive" (R8 amendment
+    #29, arm F) is two generators of the same shape, film_obj on the first
+    half of the vector (the object embedding) and film_dest on the second
+    (the destination embedding), each with its own zero-initialised last
+    layer; their (dgamma, beta) outputs are summed and applied exactly as
+    in joint mode. Joint mode builds the same modules in the same order as
+    before the switch existed (parameter names, shapes and init RNG draws
+    unchanged).
+
     ssm_grid: side of the final feature map (OBS_PX // 8), which the
     spatial softmax's coordinate buffers must match."""
 
     def __init__(self, num_kp: int, cond_dim: int, film_dim: int,
-                 ssm_grid: int):
+                 ssm_grid: int, film_mode: str):
         super().__init__()
+        if film_mode not in FILM_MODES:
+            raise ValueError(f"unknown film_mode {film_mode!r} "
+                             f"(one of {FILM_MODES})")
+        if film_mode == "additive" and film_dim % 2:
+            raise ValueError(f"additive FiLM needs an even film_dim "
+                             f"(object half + destination half), got "
+                             f"{film_dim}")
         layers, c_in = [], 3
         for ch, stride in zip(CONV_CHANNELS, CONV_STRIDES):
             layers += [nn.Conv2d(c_in, ch, 3, stride=stride, padding=1),
@@ -72,15 +105,24 @@ class Trunk(nn.Module):
         self.num_kp = num_kp
         self.cond_dim = cond_dim
         self.film_dim = film_dim
-        self.film = nn.Sequential(
-            nn.Linear(film_dim, FILM_HIDDEN), nn.ReLU(),
-            nn.Linear(FILM_HIDDEN, 2 * sum(CONV_CHANNELS)))
-        nn.init.zeros_(self.film[2].weight)
-        nn.init.zeros_(self.film[2].bias)
+        self.film_mode = film_mode
+        if film_mode == "joint":
+            self.film = _film_generator(film_dim)
+        else:
+            self.film_obj = _film_generator(film_dim // 2)
+            self.film_dest = _film_generator(film_dim // 2)
+
+    def film_params(self, film_vec: torch.Tensor) -> torch.Tensor:
+        """[N, film_dim] instruction vector -> [N, 2*sum(CONV_CHANNELS)]
+        per-block (dgamma, beta), block-major."""
+        if self.film_mode == "joint":
+            return self.film(film_vec)
+        h = self.film_dim // 2
+        return self.film_obj(film_vec[:, :h]) + self.film_dest(film_vec[:, h:])
 
     def _conv_film(self, x: torch.Tensor, film_vec: torch.Tensor) -> torch.Tensor:
         """The conv stack with FiLM after each GroupNorm. film_vec [2B, d]."""
-        params = self.film(film_vec)                         # [2B, 2*sumC]
+        params = self.film_params(film_vec)                  # [2B, 2*sumC]
         off = 0
         for blk, ch in enumerate(CONV_CHANNELS):
             conv, gn, act = self.conv[3 * blk], self.conv[3 * blk + 1], \
