@@ -58,7 +58,10 @@ elif stage == "collect_take":
                       drv + ["--takeover-lo", "10", "--takeover-hi", "60"]))
 elif stage == "train_take":
     recs = [C["f4rec"], C["f4rec_ped"], TKO, RTK]
+    # flock: one fine-tune at a time when several seed chains share a 40 GB card
+    # (three base trainings already hold 36 GB; the takeover corpora add ~3 GB each)
     jobs.append({"name": f"res_take_s{s}", "out": f"{TAKE_DIR}/train", "done": TAKE, "cmd": [
+        "flock", "/tmp/res_take.lock",
         "python3", "-m", "toy_wm.train.train", "--arm", "dp",
         "--demos", f"instr:{C['f4']},instr:{C['f4x2']}",
         "--train-only-demos", ",".join(f"instr:{d}" for d in recs),
