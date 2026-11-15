@@ -12,7 +12,7 @@ import { NEVER_TRAINED, OBJ_COLOR_NAMES, Pairing, TILE_COLOR_NAMES }
  * LAB NUMBERS — the shipped pair (R8): the widened-instruction policy,
  * seed 1 of 3 (the median), and System 2 language seed 1 (the median by
  * SYS-2 trained rows). 128 px world. Every figure below is the lab's
- * measurement (RESULTS.md / R8 amendments #19-#21); the sentences in
+ * measurement (R8 design amendments #20 and #22); the sentences in
  * DETAILS quote them. Nothing here is computed by the page.
  * ======================================================================= */
 export interface Frac { k: number; n: number }
