@@ -39,15 +39,16 @@ uv run python scripts/r6_sheets.py --arm-dir runs/DIR --out runs/eyes \
     --n-sample 20 --n-flip 0 --frames-per-ep 10 --eps-per-sheet 5 \
     --mp4 0 --fps 10 --seed 0
 # trainer (torch: uv sync --group train; CPU local, CUDA on the box).
-# The only arm is dp; --trunk ssm|ssm_aux; --instr film|filmg (required);
-# --demos is famLabel:dir[,...] (the label is a report key only).
-uv run python -m toy_wm.train.train --arm dp --demos instr:runs/DIR \
+# One recipe (dp head, ssm_aux trunk, filmg instruction, cosine schedule);
+# --demos is famLabel:dir[,...] (the label is a report key only); the
+# takeover fine-tune adds --init-ckpt and --train-only-demos.
+uv run python -m toy_wm.train.train --demos instr:runs/DIR \
     --steps 60000 --batch 64 --seed 0 --lr 1e-4 --device cpu \
     --out runs/x --dev-suite suites/suite_f5_dev_small_v1.json \
-    --val-episodes 20 --warmup 500 --horizon 16 --trunk ssm_aux \
-    --instr film
-# trained-policy eval = collect --mode suite --suite suites/suite_f5_*.json
-# --policy ckpt:<path> --sampler ddim10 --device cuda:0 --action-noise 0.0
+    --val-episodes 20 --warmup 500 --horizon 16
+# trained-policy eval (DDIM-10 is the only sampler) = collect --mode suite
+# --suite suites/suite_f5_*.json --policy ckpt:<path> --device cuda:0
+# --action-noise 0.0
 ```
 
 ## Iron rules (each one paid for upstream — see LEARNINGS)

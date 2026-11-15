@@ -48,17 +48,9 @@ where that mode has a candidate with that outcome, then such a candidate
 uniformly. Outcomes come from the six per-frame done labels (the done
 index), so every frame of every episode stays eligible.
 
-SKIP NEVER-TRAINED QUESTIONS (SampleCfg.skip_never_trained, training
-only). Objects are never delivered to a never-trained destination in the
-corpora, so every done / what-now question about a never-trained (object
-colour, destination) pair is labelled "not done" and the model learns the
-text shortcut "this pair -> no". With the option on, done candidates whose
-asked pair is never-trained are excluded from both label classes, and
-what-now cells (one- or two-clause) containing such a pair are never drawn
-(also not on the `none` path: its cell is drawn among the allowed cells and
-the clause that is swapped for an absent colour never becomes a
-never-trained pair). Off, the draws and RNG use are exactly as without the
-option. Evaluation always runs with it off.
+Every (object colour, destination) pair is asked, never-trained pairings
+included (the training option that skipped those questions, variant C of
+R8 #17, was not adopted and was stripped at #23).
 
 Per-sample metadata: task kind, reference kinds / question type, done
 distance and band, the episode's pairing label (band), never-trained
@@ -259,21 +251,6 @@ class Corpus:
         g's episode."""
         return self._pair(self.episode_of(g), cand)
 
-
-    def never_trained_matrix(self) -> np.ndarray:
-        """bool [n_frames, 6]: candidate (slot * 3 + dest code) asks a
-        never-trained (object colour, destination) pair."""
-        per_ep = np.array([[tasks.pair_heldout(*self._pair(e, c))
-                            for c in range(N_CAND)]
-                           for e in self.episodes], dtype=bool)
-        return per_ep[self.frame_ep]
-
-    def done_never_trained(self) -> np.ndarray:
-        """bool per done-index entry: its asked pair is never-trained."""
-        m = self.never_trained_matrix()
-        return m[self.done_frame, self.done_slot.astype(np.int64) * 3
-                 + self.done_dest]
-
     @staticmethod
     def _pair(e: Episode, cand: int) -> tuple:
         code = cand % 3
@@ -286,8 +263,7 @@ class DoneSampler:
     corpus's done candidates (module docstring)."""
 
     def __init__(self, corpus: Corpus, pos_frac: float, near_weight: float,
-                 near_band: float, contact_weight: float,
-                 skip_never_trained: bool):
+                 near_band: float, contact_weight: float):
         if not 0.0 < pos_frac < 1.0 or near_weight <= 0.0 or near_band < 0.0 \
                 or contact_weight <= 0.0:
             raise ValueError(f"DoneSampler: bad weights {pos_frac} "
@@ -295,28 +271,22 @@ class DoneSampler:
         self.pos_frac = pos_frac
         near = np.abs(corpus.done_dist - corpus.c.tol_success) <= near_band
         contact = corpus.done_deliv & ~corpus.done_label
-        keep = ~corpus.done_never_trained() if skip_never_trained \
-            else np.ones(len(corpus.done_label), dtype=bool)
-        self.skip = bool(skip_never_trained)
-        self.n_total = int(len(keep))
-        self.n_excluded = int((~keep).sum())
+        self.n_total = int(len(corpus.done_label))
         w = np.where(near, near_weight, 1.0) * np.where(contact,
                                                         contact_weight, 1.0)
         self.classes = []
         for lab in (True, False):
-            idx = np.nonzero((corpus.done_label == lab) & keep)[0]
+            idx = np.nonzero(corpus.done_label == lab)[0]
             if len(idx) == 0:
                 raise ValueError(f"corpus has no done candidates with "
                                  f"label {lab}")
             self.classes.append((idx, np.cumsum(w[idx])))
         self.n_pos = len(self.classes[0][0])
         self.n_neg = len(self.classes[1][0])
-        self.n_contact = int((contact & keep).sum())
+        self.n_contact = int(contact.sum())
 
     def composition(self) -> dict:
-        return {"skip_never_trained": self.skip,
-                "candidates": self.n_total,
-                "candidates_excluded": self.n_excluded,
+        return {"candidates": self.n_total,
                 "candidates_yes": self.n_pos, "candidates_no": self.n_neg,
                 "candidates_contact": self.n_contact}
 
@@ -346,16 +316,13 @@ class WhatnowCfg:
 @dataclass(frozen=True)
 class SampleCfg:
     """Per-kind draw settings (module docstring). whatnow: a WhatnowCfg,
-    required when the mixture has `whatnow` (else it may be None).
-    skip_never_trained: drop done / what-now questions that ask a
-    never-trained pair (module docstring)."""
+    required when the mixture has `whatnow` (else it may be None)."""
     done_pos_frac: float
     done_near_weight: float
     done_near_band: float
     done_contact_weight: float
     grounding_two_permille: int
     whatnow: object
-    skip_never_trained: bool       # training only; evaluation passes False
 
 
 WHATNOW_MODES = ("own2", "other2", "own1", "mix2")
@@ -372,15 +339,10 @@ def _outcome(da: np.ndarray, db) -> np.ndarray:
 class WhatnowSampler:
     """Stratified what-now draws over a corpus (module docstring)."""
 
-    def __init__(self, corpus: Corpus, cfg: WhatnowCfg,
-                 skip_never_trained: bool):
+    def __init__(self, corpus: Corpus, cfg: WhatnowCfg):
         cfg.validate()
         self.corpus = corpus
         self.cfg = cfg
-        self.skip = bool(skip_never_trained)
-        self.cells_total = {}
-        self.cells_excluded = {}
-        NT = corpus.never_trained_matrix()
         D = corpus.delivered_matrix()
         n_own = np.array([len(e.own) for e in corpus.episodes])
         if not set(np.unique(n_own)) <= {1, 2}:
@@ -406,39 +368,12 @@ class WhatnowSampler:
             da = D[g[:, None], cells[:, :, 0]]
             db = None if mode == "own1" else D[g[:, None], cells[:, :, 1]]
             out = _outcome(da, db)
-            nt = NT[g[:, None], cells[:, :, 0]]
-            if db is not None:
-                nt = nt | NT[g[:, None], cells[:, :, 1]]
-            self.cells_total[mode] = int(nt.size)
-            self.cells_excluded[mode] = int(nt.sum()) if self.skip else 0
-            valid = None
-            if self.skip:
-                out = np.where(nt, -1, out).astype(np.int8)
-                valid = np.nonzero(~nt.ravel())[0]
             classes = (0, 2) if mode == "own1" else (0, 1, 2)
-            if self.skip and not (out >= 0).any() and self._reachable(mode):
-                raise ValueError(f"WhatnowSampler: every {mode} cell asks a "
-                                 "never-trained pair")
             by_class = {k: np.nonzero((out == k).any(1))[0]
                         for k in classes}
             self.modes[mode] = {"g": g, "cells": cells, "out": out,
-                                "valid": valid,
                                 "by_class": {k: v for k, v in
                                              by_class.items() if len(v)}}
-
-    def _reachable(self, mode: str) -> bool:
-        """Can `draw` pick this mode under the cfg and the populations?"""
-        cfg, has = self.cfg, {k: len(v) > 0 for k, v in self.pop.items()}
-        both = has["X2"] and has["S1"]
-        if mode in ("own2", "other2"):
-            if not has["X2"] or (both and cfg.x2_permille == 0):
-                return False
-            return cfg.x2_own_permille > 0 if mode == "own2" \
-                else cfg.x2_own_permille < 1000
-        if not has["S1"] or (both and cfg.x2_permille == 1000):
-            return False
-        return cfg.s1_two_permille > 0 if mode == "mix2" \
-            else cfg.s1_two_permille < 1000
 
     @staticmethod
     def _cells(mode: str, own: tuple) -> np.ndarray:
@@ -457,13 +392,8 @@ class WhatnowSampler:
 
     def composition(self) -> dict:
         names = ("clause1", "clause2", "done")
-        return {"skip_never_trained": self.skip,
-                "frames_X2": int(len(self.pop["X2"])),
+        return {"frames_X2": int(len(self.pop["X2"])),
                 "frames_S1": int(len(self.pop["S1"])),
-                "cells_by_mode": {
-                    m: {"total": self.cells_total[m],
-                        "excluded": self.cells_excluded[m]}
-                    for m in self.modes},
                 "frames_by_mode_and_outcome": {
                     m: {names[k]: int(len(v))
                         for k, v in d["by_class"].items()}
@@ -485,10 +415,7 @@ class WhatnowSampler:
                 else "own1"
         m = self.modes[mode]
         bad = rng.randbelow(1000) < cfg.none_permille
-        if bad and self.skip:
-            i, j = divmod(int(m["valid"][rng.randbelow(len(m["valid"]))]),
-                          m["cells"].shape[1])
-        elif bad:
+        if bad:
             i = rng.randbelow(len(m["g"]))
             j = rng.randbelow(m["cells"].shape[1])
         else:
@@ -502,8 +429,7 @@ class WhatnowSampler:
         cell = [int(x) for x in m["cells"][i, j] if x >= 0]
         targets = [c.cand_pair(g, x) for x in cell]
         bad_clause = rng.randbelow(len(cell)) if bad else -1
-        s = tasks.gen_whatnow(c.c, c.facts(g), rng, targets, bad_clause,
-                            self.skip)
+        s = tasks.gen_whatnow(c.c, c.facts(g), rng, targets, bad_clause)
         s.meta["mode"] = mode
         return g, s
 
@@ -580,14 +506,12 @@ class LangDataset(torch.utils.data.Dataset):
         self.cfg = cfg
         self.done = (DoneSampler(corpus, cfg.done_pos_frac,
                                  cfg.done_near_weight, cfg.done_near_band,
-                                 cfg.done_contact_weight,
-                                 cfg.skip_never_trained)
+                                 cfg.done_contact_weight)
                      if "done" in self.kinds else None)
         if "whatnow" in self.kinds and cfg.whatnow is None:
             raise ValueError("LangDataset: the mixture has whatnow but the "
                              "SampleCfg has no WhatnowCfg")
-        self.whatnow = (WhatnowSampler(corpus, cfg.whatnow,
-                                         cfg.skip_never_trained)
+        self.whatnow = (WhatnowSampler(corpus, cfg.whatnow)
                         if "whatnow" in self.kinds else None)
 
     def __len__(self) -> int:

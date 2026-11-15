@@ -60,14 +60,11 @@ def whatnow_cfg(a):
                       a.whatnow_x2_own_permille, a.whatnow_s1_two_permille)
 
 
-def sample_cfg(a, with_whatnow: bool, skip_never_trained: bool) -> SampleCfg:
-    """SampleCfg from the shared sampling arguments (train and evaluate);
-    only the trainer's training sampler ever passes skip_never_trained
-    True."""
+def sample_cfg(a, with_whatnow: bool) -> SampleCfg:
+    """SampleCfg from the shared sampling arguments (train and evaluate)."""
     return SampleCfg(a.done_pos_frac, a.done_near_weight, a.done_near_band,
                      a.done_contact_weight, a.grounding_two_permille,
-                     whatnow_cfg(a) if with_whatnow else None,
-                     skip_never_trained)
+                     whatnow_cfg(a) if with_whatnow else None)
 
 
 def add_sampling_args(p) -> None:
@@ -100,7 +97,7 @@ def add_sampling_args(p) -> None:
 
 def _draw(corpus, tok, kind: str, split: str, stream: str, n: int, a) -> list:
     ds = LangDataset(corpus, tok, {kind: 1.0}, split, stream, n,
-                     sample_cfg(a, kind == "whatnow", False))
+                     sample_cfg(a, kind == "whatnow"))
     out = []
     for i in range(n):
         g, s = ds.draw(i)
@@ -267,7 +264,7 @@ def run(ckpt: str, dirs: list, n_g: int, n_d: int, n_q: int, n_w: int,
         "ckpt": ckpt, "ckpt_step": ck.get("step"), "corpus": dirs,
         "seed": seed, "n": {"grounding": len(g), "done": len(d),
                             "question": len(q), "whatnow": len(w)},
-        "sample_cfg": {k: v for k, v in vars(sample_cfg(a, False, False)).items()
+        "sample_cfg": {k: v for k, v in vars(sample_cfg(a, False)).items()
                        if k != "whatnow"},
         "episodes": len(corpus.episodes), "frames": corpus.n_frames,
         "prompt_unk_tokens": tok.n_unk,

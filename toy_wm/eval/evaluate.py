@@ -13,8 +13,7 @@ from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH
 from toy_wm.world.scenes import load_suite
 
 
-def evaluate_suite(suite_path: str, policy_name: str, device: str,
-                   sampler: str, noise_salt: str) -> dict:
+def evaluate_suite(suite_path: str, policy_name: str, device: str) -> dict:
     from toy_wm.data.collect import make_policy
     suite = load_suite(suite_path)
     rows = []
@@ -22,10 +21,6 @@ def evaluate_suite(suite_path: str, policy_name: str, device: str,
     for rec in suite["scenes"]:
         scene = any_scene_from_dict(rec["scene"])
         _POLICY_SCENE["scene"] = scene
-        _POLICY_SCENE["sampler"] = sampler
-        _POLICY_SCENE["noise_salt"] = noise_salt
-        _POLICY_SCENE["exec_horizon"] = 8
-        _POLICY_SCENE["coherent_k"] = 1
         policy = make_policy(policy_name, scene.seed_path, device)
         res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False,
                       None, None)
@@ -51,14 +46,9 @@ def main():
     p.add_argument("--out", required=True, help="output truth_table JSON path")
     p.add_argument("--device", default="",
                    help="required for ckpt: policies (e.g. cpu, cuda:0)")
-    p.add_argument("--sampler", default="ddpm100", choices=["ddpm100", "ddim10"],
-                   help="dp-head sampler for ckpt: policies")
-    p.add_argument("--noise-salt", default="",
-                   help="eval-only DP noise salt ('' = canonical streams)")
     a = p.parse_args()
 
-    table = evaluate_suite(a.suite, a.policy, a.device, a.sampler,
-                           a.noise_salt)
+    table = evaluate_suite(a.suite, a.policy, a.device)
     table["argv"] = sys.argv
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     with open(a.out, "w") as f:

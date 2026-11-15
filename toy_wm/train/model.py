@@ -2,20 +2,23 @@
 §3 for the ssm_aux trunk). Values here are design-pinned; changing one is
 an amendment.
 
-One arm survives the 2026-11-10 cleanup: the dp head (DDPM-100 train,
-DDIM-10 deploy) on the keypoint trunk, trunk "ssm" or "ssm_aux". The R1-R4
-alternatives (act / l1 heads, task / stage tokens, R4 instruction
-channels, the ssm_feat trunk) were deleted; config_from_dict is strict,
-so checkpoints that used them fail loudly (commit 13b0256 has them).
+One recipe survives (R8 amendment #23 strip, 2026-11-15): the dp head
+(DDPM-100 training schedule, DDIM-10 sampling) on the keypoint trunk with
+the ssm_aux reconstruction head and grounded FiLM instruction
+conditioning ("filmg"). The retired alternatives (act / l1 heads, the
+plain "ssm" trunk, plain "film" conditioning, the DDPM-100 ancestral
+sampler, task / stage tokens, R4 instruction channels, the ssm_feat trunk)
+are deleted; git history has them. ModelConfig still records arm / trunk /
+instr (checkpoints carry them) and config_from_dict refuses any value but
+the surviving one, so a checkpoint of a retired variant fails loudly.
 
-Instruction tokens (ModelConfig.instr; world v5, single instruction): the
-ids [object colour, destination] are embedded (object table 5x32,
-destination table 6x32, NULL rows included) into a 64-d vector (the
-width R7c used for its four 16-d tokens) that is concatenated to the
-trunk's cond before the diffusion head AND drives FiLM of the trunk's
-four conv blocks (zero-init). "film" uses the instruction-independent
-aux target (aux_targets_instr); "filmg" adds the instruction-grounded
-aux target (aux_targets_ground).
+Instruction tokens (world v5, single instruction): the ids [object
+colour, destination] are embedded (object table 5x32, destination table
+6x32, NULL rows included) into a 64-d vector that is concatenated to the
+trunk's cond before the diffusion head AND drives FiLM of the trunk's four
+conv blocks (zero-init). The aux head predicts the instruction-
+independent targets (aux_targets_instr) and the instruction-grounded ones
+(aux_targets_ground).
 
 ModelConfig.obs_px records the observation resolution the model was built
 for (world v4: raster.OBS_PX = 128); config_from_dict refuses a config
@@ -37,10 +40,10 @@ ACT_DIM = 3
 EXEC_HORIZON = 8   # T_a (diff D3)
 AUX_W = 0.1        # ssm_aux reconstruction weight (R4.5 §3, pinned)
 
-ARMS = ("dp",)
-TRUNKS = ("ssm", "ssm_aux")
-SAMPLERS = ("ddpm100", "ddim10")
-INSTR_MODES = ("film", "filmg")
+DDIM_STEPS = 10   # the sampler: DDIM, eta = 0, 10 steps over the 100-step schedule
+ARM = "dp"        # the recorded config values of the one surviving recipe
+TRUNK = "ssm_aux"
+INSTR = "filmg"
 INSTR_EMB = 32                 # per-token embedding width
 INSTR_VEC = INSTR_LEN * INSTR_EMB   # 64-d instruction vector
 
@@ -56,22 +59,23 @@ class ModelConfig:
     dp_steps: int
     dp_kernel: int
     dp_time_dim: int
-    instr: str                 # INSTR_MODES
+    instr: str                 # INSTR
     obs_px: int                # observation side the model was built for
 
 
-def config_for(arm: str, horizon: int, trunk: str, instr: str) -> ModelConfig:
-    if arm not in ARMS:
-        raise ValueError(f"unknown arm {arm!r}")
-    if trunk not in TRUNKS:
-        raise ValueError(f"unknown trunk {trunk!r}")
-    if instr not in INSTR_MODES:
-        raise ValueError(f"unknown instr mode {instr!r}")
+def config_for(horizon: int) -> ModelConfig:
     return ModelConfig(
-        arm=arm, trunk=trunk, horizon=horizon, act_dim=ACT_DIM, num_kp=32,
+        arm=ARM, trunk=TRUNK, horizon=horizon, act_dim=ACT_DIM, num_kp=32,
         cond_dim=128, dp_steps=100, dp_kernel=5, dp_time_dim=64,
-        instr=instr, obs_px=OBS_PX,
+        instr=INSTR, obs_px=OBS_PX,
     )
+
+
+def _check_recipe(cfg: ModelConfig) -> None:
+    for name, want in (("arm", ARM), ("trunk", TRUNK), ("instr", INSTR)):
+        if getattr(cfg, name) != want:
+            raise ValueError(f"model config {name}={getattr(cfg, name)!r}: "
+                             f"only {want!r} survives (retired variant)")
 
 
 class InstrEncoder(nn.Module):
@@ -96,8 +100,7 @@ class PolicyModel(nn.Module):
     def __init__(self, cfg: ModelConfig):
         super().__init__()
         self.cfg = cfg
-        if cfg.instr not in INSTR_MODES:
-            raise ValueError(f"unknown instr mode {cfg.instr!r}")
+        _check_recipe(cfg)
         if cfg.obs_px != OBS_PX:
             raise ValueError(f"model config obs_px {cfg.obs_px} != this "
                              f"world's OBS_PX {OBS_PX}")
@@ -105,14 +108,11 @@ class PolicyModel(nn.Module):
                            film_dim=INSTR_VEC, ssm_grid=cfg.obs_px // 8)
         # ssm_aux (R4.5 B10 candidate b): attribute-reconstruction head
         # on the cond vector, trained jointly (weight AUX_W), discarded
-        # at deploy. Layout: aux_targets_instr (22); "filmg" adds the
-        # instruction-grounded targets (aux_targets_ground).
-        aux_dim = AUX_DIM_INSTR
-        if cfg.instr == "filmg":
-            aux_dim += AUX_DIM_GROUND
+        # at deploy. Layout: aux_targets_instr (22) then the
+        # instruction-grounded targets (aux_targets_ground, 3).
         self.aux_head = nn.Sequential(
-            nn.Linear(cfg.cond_dim, 64), nn.ReLU(), nn.Linear(64, aux_dim)) \
-            if cfg.trunk == "ssm_aux" else None
+            nn.Linear(cfg.cond_dim, 64), nn.ReLU(),
+            nn.Linear(64, AUX_DIM_INSTR + AUX_DIM_GROUND))
         self.head = DPHead(cfg.act_dim, cfg.horizon,
                            cfg.cond_dim + INSTR_VEC,
                            cfg.dp_steps, cfg.dp_kernel, cfg.dp_time_dim)
@@ -133,17 +133,15 @@ class PolicyModel(nn.Module):
                             batch["proprio"], batch["instr"])
         main = self.head.loss(feats["head_cond"], batch["chunks"],
                               batch["sup"], gen)
-        if self.aux_head is not None:
-            pred = self.aux_head(feats["cond"])
-            main = main + AUX_W * self._aux_loss_instr(
-                pred[:, :AUX_DIM_INSTR], batch["aux_instr"])
-            if self.cfg.instr == "filmg":
-                tg = batch["aux_ground"]             # [B, 3]
-                pg = pred[:, AUX_DIM_INSTR:]
-                pm = tg[:, 0]                        # [B] present
-                l1g = ((pg[:, 1] - tg[:, 1]).abs()
-                       + (pg[:, 2] - tg[:, 2]).abs()) * pm
-                main = main + AUX_W * l1g.sum() / pm.sum().clamp(min=1.0)
+        pred = self.aux_head(feats["cond"])
+        main = main + AUX_W * self._aux_loss_instr(
+            pred[:, :AUX_DIM_INSTR], batch["aux_instr"])
+        tg = batch["aux_ground"]                     # [B, 3]
+        pg = pred[:, AUX_DIM_INSTR:]
+        pm = tg[:, 0]                                # [B] present
+        l1g = ((pg[:, 1] - tg[:, 1]).abs()
+               + (pg[:, 2] - tg[:, 2]).abs()) * pm
+        main = main + AUX_W * l1g.sum() / pm.sum().clamp(min=1.0)
         return main
 
     @staticmethod
@@ -162,15 +160,11 @@ class PolicyModel(nn.Module):
         denom = (sp.sum() + lp.sum()).clamp(min=1.0)
         return (l1.sum() + bce.sum() + l1_lm.sum()) / denom
 
-    def sample_chunk(self, obs_t, obs_tm1, proprio, instr, gen,
-                     sampler) -> torch.Tensor:
-        """sampler in SAMPLERS; instr as in encode()."""
-        if sampler not in SAMPLERS:
-            raise ValueError(f"unknown sampler {sampler!r}")
+    def sample_chunk(self, obs_t, obs_tm1, proprio, instr,
+                     gen) -> torch.Tensor:
+        """DDIM-10 draw of one action chunk; instr as in encode()."""
         cond = self.encode(obs_t, obs_tm1, proprio, instr)["head_cond"]
-        if sampler == "ddim10":
-            return self.head.sample_ddim(cond, gen, 10)
-        return self.head.sample(cond, gen)
+        return self.head.sample_ddim(cond, gen, DDIM_STEPS)
 
 
 def config_to_dict(cfg: ModelConfig) -> dict:
@@ -179,8 +173,8 @@ def config_to_dict(cfg: ModelConfig) -> dict:
 
 def config_from_dict(d: dict) -> ModelConfig:
     """Strict load: the dict must carry exactly the ModelConfig fields
-    (unknown or missing fields raise TypeError) with a live arm/trunk/
-    instr, made for this world's observation size (no obs_px: the
+    (unknown or missing fields raise TypeError) with the surviving arm /
+    trunk / instr, made for this world's observation size (no obs_px: the
     checkpoint predates world v4 and is refused; there is no
     compatibility path)."""
     if "obs_px" not in d:
@@ -191,10 +185,5 @@ def config_from_dict(d: dict) -> ModelConfig:
         raise ValueError(f"checkpoint was made for {d['obs_px']} px "
                          f"observations; this world renders {OBS_PX} px")
     cfg = ModelConfig(**d)
-    if cfg.arm not in ARMS:
-        raise ValueError(f"unknown arm {cfg.arm!r}")
-    if cfg.trunk not in TRUNKS:
-        raise ValueError(f"unknown trunk {cfg.trunk!r}")
-    if cfg.instr not in INSTR_MODES:
-        raise ValueError(f"unknown instr mode {cfg.instr!r}")
+    _check_recipe(cfg)
     return cfg

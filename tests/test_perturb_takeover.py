@@ -144,7 +144,7 @@ def test_no_perturbation_byte_identical_to_head(tmp_path):
              "commanded_rec")]:
         out = str(tmp_path / ns.replace("/", "_"))
         run_collection("demos", "", n, ns, bands, pol, noise, out, "", task,
-                       "ddpm100", "", 8, 1, None, None, None)
+                       None, None, None)
         eps = sorted((read_episode(p) for p in glob.glob(out + "/*.npz")),
                      key=lambda x: x[1]["seed_path"])
         for arr, meta in eps:
@@ -165,7 +165,7 @@ def test_collect_with_perturb_writes_exec_and_meta(tmp_path):
     out = str(tmp_path / "p")
     idx = run_collection("demos", "", 2, "test/pertc", TILE_BANDS,
                          "teacher:push_v1", 0.0, out, "", "commanded",
-                         "ddpm100", "", 8, 1, SPEC, None, None)
+                         SPEC, None, None)
     assert idx["perturb"]["bursts"] == 3
     for p in glob.glob(out + "/*.npz"):
         arr, meta = read_episode(p)
@@ -226,7 +226,7 @@ def test_takeover_collection_skips_and_counts(tmp_path):
     out = str(tmp_path / "t")
     idx = run_collection("demos", "", 4, "test/takeover", TILE_BANDS,
                          "teacher:push_v1", 0.0, out, "", "commanded",
-                         "ddpm100", "", 8, 1, None,
+                         None,
                          TakeoverSpec("teacher:push_v1", 60, 150), None)
     assert idx["counts"]["total"] == 4
     assert idx["counts"]["driver_solved"] >= 1
@@ -238,7 +238,7 @@ def test_takeover_collection_skips_and_counts(tmp_path):
         assert meta["scene"]
     with pytest.raises(ValueError):
         run_collection("suite", "x", 0, "", [], "teacher:push_v1", 0.0,
-                       out, "", "commanded", "ddpm100", "", 8, 1, None,
+                       out, "", "commanded", None,
                        TakeoverSpec("teacher:push_v1", 1, 2), None)
 
 
@@ -310,8 +310,7 @@ def test_shake_moves_free_body_and_skips_latched():
 def test_shake_meta_and_takeover_driver_only(tmp_path):
     out = str(tmp_path / "s")
     run_collection("demos", "", 2, "test/shake", TILE_BANDS,
-                   "teacher:push_v1", 0.0, out, "", "commanded", "ddpm100",
-                   "", 8, 1, None, None, SHAKE)
+                   "teacher:push_v1", 0.0, out, "", "commanded", None, None, SHAKE)
     for p in glob.glob(out + "/*.npz"):
         arr, meta = read_episode(p)
         assert "exec_actions" not in arr

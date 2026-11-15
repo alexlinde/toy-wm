@@ -91,8 +91,7 @@ def test_end_to_end_report_count(tmp_path):
     out = str(tmp_path / "c")
     tile_bands = [lab for lab in PAIR_LABELS if not lab.endswith("-ped")]
     run_collection("demos", "", 5, "test/mask", tile_bands,
-                   "teacher:push_v1", 0.0, out, "", "commanded", "ddpm100",
-                   "", 8, 1, PerturbSpec(bursts=2, length=4, motion=0.8,
+                   "teacher:push_v1", 0.0, out, "", "commanded", PerturbSpec(bursts=2, length=4, motion=0.8,
                                    grip_prob=0.5, window=20),
                    None, ShakeSpec(count=2, speed=16.0, window=20))
     with open(out + "/index.json") as f:
@@ -190,9 +189,10 @@ def test_post_cut_actions_do_not_leak_into_chunks():
 
 
 def test_model_loss_reads_mask():
+    from toy_wm.train.dataset import AUX_DIM_GROUND, AUX_DIM_INSTR
     from toy_wm.train.model import PolicyModel, config_for
     torch.manual_seed(0)
-    m = PolicyModel(config_for("dp", H, "ssm", "film"))
+    m = PolicyModel(config_for(H))
     ar = _disturbed_arrays(np.random.default_rng(4).uniform(-1, 1, (T, 3)))
     obs, ft, ftm1, prop, ch, sup, _ = _episode_samples(ar, H, META)
     assert not sup.all()
@@ -203,7 +203,10 @@ def test_model_loss_reads_mask():
              "proprio": torch.from_numpy(prop[idx]),
              "chunks": torch.from_numpy(ch[idx]),
              "sup": torch.from_numpy(sup[idx]),
-             "instr": torch.tensor([[0, 0]] * n)}
+             "instr": torch.tensor([[0, 0]] * n),
+             # aux targets all absent: the aux terms are zero
+             "aux_instr": torch.zeros(n, AUX_DIM_INSTR),
+             "aux_ground": torch.zeros(n, AUX_DIM_GROUND)}
     assert not batch["sup"].all()
     masked = m.loss(batch, torch.Generator().manual_seed(1))
     batch["sup"] = torch.ones_like(batch["sup"])

@@ -1,7 +1,12 @@
 """R1 trainer CLI (design §5). All value-bearing args required. Prints the
 val-split composition on every run (LEARNINGS A8). Fixed-length training;
 checkpoints are monitoring artifacts, the FINAL checkpoint (EMA for
-dp_mini) is the evaluated one — no model selection (fidelity diff D7)."""
+dp_mini) is the evaluated one — no model selection (fidelity diff D7).
+
+One model recipe (train/model.py: dp head, ssm_aux trunk, filmg
+instruction conditioning) and one schedule (linear warm-up, then cosine
+to zero); the base stage and the takeover fine-tune (--init-ckpt,
+--train-only-demos) differ only in their arguments."""
 
 import argparse
 import json
@@ -13,8 +18,8 @@ import torch
 
 from toy_wm.data.rollout import rollout
 from toy_wm.train.dataset import instr_ids, load_corpus_ext
-from toy_wm.train.model import (PolicyModel, config_for, config_from_dict,
-                                config_to_dict)
+from toy_wm.train.model import (ARM, PolicyModel, config_for,
+                                config_from_dict, config_to_dict)
 from toy_wm.train.policy import CheckpointPolicy
 from toy_wm.util import dep_versions, git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH
@@ -43,8 +48,8 @@ class EMA:
 
 def eval_model_bundle(model: PolicyModel, ema, device: str, suite_path: str,
                       tag: str) -> dict:
-    """Dev-suite rollout with the would-be-final (EMA) weights, sampled
-    with the deploy sampler (DDIM-10)."""
+    """Dev-suite rollout with the would-be-final (EMA) weights, deployed
+    exactly as CheckpointPolicy deploys (DDIM-10, EXEC_HORIZON)."""
     eval_model = PolicyModel(model.cfg).to(device)
     eval_model.load_state_dict(ema.shadow)
     eval_model.eval()
@@ -55,8 +60,7 @@ def eval_model_bundle(model: PolicyModel, ema, device: str, suite_path: str,
         scene = any_scene_from_dict(rec["scene"])
         sp = f"{tag}/{scene.seed_path}"
         policy = CheckpointPolicy(eval_model, device, sp,
-                                  eval_model.cfg.horizon // 2, "ddim10", "",
-                                  instr_ids(rec["scene"]), 1)
+                                  instr_ids(rec["scene"]))
         res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False,
                       None, None)
         succ += int(res.success)
@@ -81,7 +85,6 @@ def val_loss(model: PolicyModel, val_ds, batch: int, device: str,
 
 def main():
     p = argparse.ArgumentParser(description="toy-wm R1 trainer")
-    p.add_argument("--arm", required=True, choices=["dp"])
     p.add_argument("--demos", required=True,
                    help="famId:dir[,famId:dir...] e.g. 0:runs/c_push,1:runs/c2")
     p.add_argument("--steps", type=int, required=True)
@@ -95,27 +98,16 @@ def main():
     p.add_argument("--warmup", type=int, required=True)
     p.add_argument("--horizon", type=int, required=True,
                    help="T_p; deploy executes T_p/2 (chunk lever a)")
-    p.add_argument("--trunk", default="ssm",
-                   choices=["ssm", "ssm_aux"],
-                   help="R4.5 trunk variant (design §3)")
-    p.add_argument("--instr", required=True, choices=["film", "filmg"],
-                   help="instruction conditioning: film = embeddings "
-                        "concatenated to the head cond + FiLM of the trunk "
-                        "conv stack; filmg = film + an aux target for where "
-                        "the instruction points")
     p.add_argument("--init-ckpt", default="",
                    help="R6: init model+EMA from this ckpt (fresh optimizer); "
                         "refuses an arch/config mismatch")
-    p.add_argument("--lr-schedule", default="cosine",
-                   choices=["cosine", "constant"],
-                   help="constant = linear warmup then flat lr (R6 SFT)")
     p.add_argument("--train-only-demos", default="",
                    help="famId:dir[,...] corpora whose successes go to "
                         "train ONLY (never val); R6 own rollouts")
     a = p.parse_args()
 
     os.makedirs(a.out, exist_ok=True)
-    seed64 = seed_from_path(f"train/{a.arm}/{a.seed}")
+    seed64 = seed_from_path(f"train/{ARM}/{a.seed}")
     torch.manual_seed(seed64 & MASK63)
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
@@ -134,10 +126,10 @@ def main():
     print("VAL-SPLIT COMPOSITION (A8):", json.dumps(report, indent=1),
           flush=True)
 
-    cfg = config_for(a.arm, a.horizon, a.trunk, a.instr)
+    cfg = config_for(a.horizon)
     model = PolicyModel(cfg).to(a.device)
     n_params = sum(p_.numel() for p_ in model.parameters())
-    print(f"arm={a.arm} trunk={a.trunk} instr={a.instr} "
+    print(f"arm={cfg.arm} trunk={cfg.trunk} instr={cfg.instr} "
           f"params={n_params/1e6:.2f}M train_samples="
           f"{train_ds.n_samples} val_samples={val_ds.n_samples}", flush=True)
 
@@ -145,10 +137,10 @@ def main():
     if a.init_ckpt:
         init = torch.load(a.init_ckpt, map_location="cpu", weights_only=False)
         if config_to_dict(config_from_dict(init["config"])) != config_to_dict(cfg) \
-                or init["arm"] != a.arm:
+                or init["arm"] != ARM:
             raise SystemExit(f"--init-ckpt config/arch mismatch: ckpt "
                              f"{init['arm']} {init['config']} vs requested "
-                             f"{a.arm} {config_to_dict(cfg)}")
+                             f"{ARM} {config_to_dict(cfg)}")
         model.load_state_dict(init["model_state"])
         init_ema = init["ema_state"]
         print(f"init from {a.init_ckpt} (step {init['step']})", flush=True)
@@ -160,8 +152,6 @@ def main():
     def lr_lambda(step):
         if step < a.warmup:
             return (step + 1) / a.warmup
-        if a.lr_schedule == "constant":
-            return 1.0
         t = (step - a.warmup) / max(1, a.steps - a.warmup)
         return 0.5 * (1.0 + math.cos(math.pi * t))
     sched = torch.optim.lr_scheduler.LambdaLR(opt, lr_lambda)
@@ -210,12 +200,12 @@ def main():
 
             if step in ckpt_steps:
                 dev = eval_model_bundle(model, ema, a.device, a.dev_suite,
-                                        f"dev/{a.arm}/{a.seed}/{step}")
+                                        f"dev/{ARM}/{a.seed}/{step}")
                 print({"step": step, "dev": dev}, flush=True)
                 logf.write(json.dumps({"step": step, "dev": dev}) + "\n")
                 logf.flush()
                 ckpt = {
-                    "arm": a.arm, "config": config_to_dict(cfg),
+                    "arm": ARM, "config": config_to_dict(cfg),
                     "model_state": model.state_dict(),
                     "ema_state": ema.shadow,
                     "step": step, "argv": sys.argv,
@@ -229,7 +219,7 @@ def main():
                 torch.save(ckpt, os.path.join(a.out, f"ckpt_{step:06d}.pt"))
 
     final = os.path.join(a.out, f"ckpt_{a.steps:06d}.pt")
-    print(f"DONE arm={a.arm} seed={a.seed} final={final} "
+    print(f"DONE arm={ARM} seed={a.seed} final={final} "
           f"wall={time.time()-t0:.0f}s", flush=True)
 
 

@@ -487,8 +487,7 @@ def test_whatnow_matches_oracle(frames):
                 (cells[r.integers(len(cells))], int(r.integers(2))),
                 ((allp[r.integers(len(allp))],), 0)]
         for j, (targets, bad) in enumerate(asks):
-            s = T.gen_whatnow(C, f, rng_for(f"lt/w/{k}/{j}"), targets, bad,
-                              False)
+            s = T.gen_whatnow(C, f, rng_for(f"lt/w/{k}/{j}"), targets, bad)
             tr, ans = oracle_whatnow(e, t, f, s.prompt)
             assert list(s.answer) == ans, (s, ans)
             assert list(s.trace) == tr, (s.trace, tr)
@@ -518,7 +517,7 @@ def test_oracle_answerers_parse_back(frames):
         g = T.gen_grounding(f, rng_for(f"lt/gp/{k}"), "train", 500)
         assert T.oracle_grounding(f, g.prompt) == g
         s = T.gen_whatnow(C, f, rng_for(f"lt/wp/{k}"), tuple(_own_pairs(e)),
-                          -1, False)
+                          -1)
         assert T.oracle_whatnow(C, f, s.prompt) == s
         assert T.oracle_whatnow(C, f, ("put", "the", "blob")).answer == (
             "none",)
@@ -539,8 +538,7 @@ def test_whatnow_vocabulary_closure(frames):
         cell = T.frame_cells(f)[k % 12]
         for targets, bad in ((cell, -1), (cell, 1), (tuple(_own_pairs(e)),
                                                      -1)):
-            s = T.gen_whatnow(C, f, rng_for(f"lt/wv/{k}"), targets, bad,
-                              False)
+            s = T.gen_whatnow(C, f, rng_for(f"lt/wv/{k}"), targets, bad)
             used = set(s.prompt) | set(s.answer) | set(s.trace)
             assert used <= words, used - words
             ids = prepare_input_sequence(tok, s.prompt, s.trace, s.answer)[0]

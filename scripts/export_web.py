@@ -57,7 +57,7 @@ web/fixtures/
 
 Gates (the export fails loudly): ORT vs torch on cond and eps < 1e-4; the
 numpy twin of the TS DDIM loop on the ORT graphs vs the lab's DDIM-10
-chunk (PolicyModel.sample_chunk, sampler ddim10) < 1e-3. The browser's
+chunk (PolicyModel.sample_chunk, DDIM-10) < 1e-3. The browser's
 sampling noise is its own stream (non-contract): eps parity is the gate,
 not rollout parity.
 """
@@ -81,7 +81,8 @@ from toy_wm.eval.truth import make_tracker
 from toy_wm.teachers.seq4x2 import auto4_corridor_blocked
 from toy_wm.train.dataset import (DEST_NULL, INSTR_LEN, OBJ_NULL, instr_ids,
                                   norm_pixels, norm_proprio)
-from toy_wm.train.model import EXEC_HORIZON, PolicyModel, config_from_dict
+from toy_wm.train.model import (DDIM_STEPS, EXEC_HORIZON, PolicyModel,
+                                config_from_dict)
 from toy_wm.train.policy import MASK63
 from toy_wm.world import raster
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION
@@ -97,7 +98,7 @@ from toy_wm.world.scenes4 import (DEST_NAMES, DEST_PED, GOALS4,
 from toy_wm.world.world import World
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-N_DDIM = 10
+N_DDIM = DDIM_STEPS
 TASKS = ("commanded",)
 C = CONSTANTS
 
@@ -294,7 +295,7 @@ def ddim_golden(model, sc, se, ex: list) -> tuple:
                 norm_pixels(torch.from_numpy(obs_tm1[None])),
                 norm_proprio(torch.from_numpy(prop[None])),
                 torch.from_numpy(ids[None]),
-                torch.Generator().manual_seed(seed), "ddim10")[0].numpy()
+                torch.Generator().manual_seed(seed))[0].numpy()
         cond = sc.run(["cond"], feeds_of(row))[0]
         ts = ts_ddim_chunk(se, cond, noise.numpy(), sched["abar"],
                            sched["n_steps"], N_DDIM)
@@ -597,7 +598,7 @@ def fixture_engine_frames(out_dir: str, bases: list) -> None:
 def main():
     p = argparse.ArgumentParser(description="web viewer export")
     p.add_argument("--ckpt", required=True,
-                   help="instruction-policy checkpoint (instr film|filmg)")
+                   help="instruction-policy checkpoint")
     p.add_argument("--arm-id", required=True,
                    help="short id; prefixes the ONNX file names")
     p.add_argument("--heldout-note", required=True,

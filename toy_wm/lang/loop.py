@@ -11,7 +11,7 @@ coordinator: parse once, then monitor; nothing else is hand-written).
              policy's 2-id instruction and the policy acts;
   every `cadence` control steps (the policy's re-plan boundary, 8):
              done(pair, frame) -> yes / no; a done call COUNTS after
-             `k_done` consecutive yes answers; when it counts:
+             K_DONE (2) consecutive yes answers; when it counts:
              what_now(canonical, frame) -> a pair (continue: a different
              pair starts a fresh plan from the current observation; the
              same pair continues the current one), or `done` -> the still
@@ -62,6 +62,10 @@ TERM_DONE = "done"
 TERM_REFUSED = "refused"
 TERM_TIMEOUT = "timeout"
 TERMINATIONS = (TERM_DONE, TERM_REFUSED, TERM_TIMEOUT)
+# a done call COUNTS after this many consecutive yes answers (amendment
+# #11; the one-call rule lost 17 rows and none gained, #22). The web
+# exporter writes it into the language manifest (`k_done`).
+K_DONE = 2
 # missed done: the single-frame done rule (finished, every true pair) held
 # this many consecutive frames and no `done` came by the time limit
 # (amendment #11, S-ii)
@@ -224,26 +228,21 @@ def load_policy_model(path: str, device: str):
 class CheckpointLow:
     """A trained policy under the loop. One CheckpointPolicy per episode,
     seeded exactly as collect's suite mode seeds it (seed path = the
-    scene's seed_path, the same noise salt, re-plan counter from 0), so
+    scene's seed_path, re-plan counter from 0), so
     with one correct pair and no switch its actions are the token-fed
     run's. A pair switch keeps the episode's policy object (its re-plan
     counter, i.e. the noise stream, and its previous-frame memory carry
-    on) and drops all plan state: the remaining chunk (`buffer`, always
-    empty at a re-plan boundary) and the coherence reference
-    (`prev_chunk`), and swaps the instruction ids; CheckpointPolicy re-plans
-    whenever its buffer is empty, so the next act is a fresh plan from the
-    current observation under the new instruction."""
+    on) and drops the plan state, the remaining chunk (`buffer`, always
+    empty at a re-plan boundary), and swaps the instruction ids;
+    CheckpointPolicy re-plans whenever its buffer is empty, so the next act
+    is a fresh plan from the current observation under the new
+    instruction."""
 
     pixel = True
 
-    def __init__(self, model, device: str, sampler: str, noise_salt: str,
-                 exec_horizon: int, coherent_k: int):
+    def __init__(self, model, device: str):
         self.model = model
         self.device = device
-        self.sampler = sampler
-        self.noise_salt = noise_salt
-        self.exec_horizon = exec_horizon
-        self.coherent_k = coherent_k
         self.policy = None
         self.seed_path = None
 
@@ -255,12 +254,10 @@ class CheckpointLow:
         from toy_wm.train.policy import CheckpointPolicy
         ids = pair_ids(pair)
         if self.policy is None:
-            self.policy = CheckpointPolicy(
-                self.model, self.device, self.seed_path, self.exec_horizon,
-                self.sampler, self.noise_salt, ids, self.coherent_k)
+            self.policy = CheckpointPolicy(self.model, self.device,
+                                           self.seed_path, ids)
             return
         self.policy.buffer = []
-        self.policy.prev_chunk = None
         self.policy.instr = torch.from_numpy(ids.copy())[None].to(
             self.device)
 
@@ -338,14 +335,13 @@ def _max_run(flags: list) -> int:
     return best
 
 
-def run_episode(c, scene, low, s2, clauses: list, k_done: int,
-                cadence: int, record_obs: bool) -> tuple:
+def run_episode(c, scene, low, s2, clauses: list, cadence: int,
+                record_obs: bool) -> tuple:
     """One system episode on a bound suite scene. clauses: the row's
     instruction clauses (instruction_clauses); System 2 is given only
     their words. -> (record dict, arrays dict for schema.write_episode)."""
-    if k_done < 1 or cadence < 1:
-        raise ValueError(f"k_done and cadence must be >= 1: {k_done}, "
-                         f"{cadence}")
+    if cadence < 1:
+        raise ValueError(f"cadence must be >= 1: {cadence}")
     words = tasks.clauses_prompt(clauses)
     tps = true_pairs(scene)
     two = len(tps) > 1
@@ -448,7 +444,7 @@ def run_episode(c, scene, low, s2, clauses: list, k_done: int,
         dest_ok = dw == PEDESTAL or any(u.colour == dw for u in f.tiles)
         present = obj is not None and dest_ok
         truth = bool(present and finished(c, f, obj, dw))
-        counted = st["consec"] >= k_done
+        counted = st["consec"] >= K_DONE
         calls.append({"t": t, "kind": "done", "prompt": " ".join(prompt),
                       "answer": " ".join(ans), "finished": truth,
                       "delivered": bool(present

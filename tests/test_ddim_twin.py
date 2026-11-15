@@ -1,20 +1,16 @@
-"""DDIM-10 sampler: twin of web/lib/policy.ts (eta=0 branch) and the
-bit-exact default-path goldens for the sampler/noise-salt plumbing."""
+"""DDIM-10 sampler: twin of web/lib/policy.ts (eta=0 branch) and its
+determinism."""
 
 import json
-import math
 import os
 
 import numpy as np
-import pytest
 import torch
 
 from toy_wm.train.heads.dp import DPHead
-from toy_wm.world.raster import OBS_PX
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-GOLD = os.path.join(HERE, "golden_sampler.pt")
 
 
 class _AnalyticNet(torch.nn.Module):
@@ -52,33 +48,13 @@ def test_ddim_matches_ts_twin():
         float((out - ref).abs().max())
 
 
-def test_ddim_deterministic_and_same_xT_as_ddpm():
+def test_ddim_deterministic_one_draw():
     torch.manual_seed(0)
     h = DPHead(3, 16, 32, 100, 5, 32).eval()
     cond = torch.randn(2, 32)
     a = h.sample_ddim(cond, torch.Generator().manual_seed(5), 10)
     b = h.sample_ddim(cond, torch.Generator().manual_seed(5), 10)
     assert torch.equal(a, b) and a.shape == (2, 16, 3)
-    # first draw identical to DDPM's x_T
-    g1 = torch.Generator().manual_seed(5)
-    g2 = torch.Generator().manual_seed(5)
-    x1 = torch.randn((2, 3, 16), generator=g1)
-    assert torch.equal(x1, torch.randn((2, 3, 16), generator=g2))
-
-
-def test_sample_chunk_rejects_unknown_sampler():
-    from toy_wm.train.model import PolicyModel, config_for
-    m = PolicyModel(config_for("dp", 16, "ssm", "film"))
-    z = torch.zeros(1, 3, OBS_PX, OBS_PX)
-    with pytest.raises(ValueError):
-        m.sample_chunk(z, z, torch.zeros(1, 4),
-                       torch.zeros(1, 2, dtype=torch.long),
-                       torch.Generator(), "ddim20")
-
-
-def test_default_path_bit_exact_goldens():
-    g = torch.load(GOLD)
-    torch.manual_seed(0)
-    h = DPHead(3, 16, 32, 100, 5, 32).eval()
-    out = h.sample(g["cond"], torch.Generator().manual_seed(123))
-    assert torch.equal(out, g["head_out"])
+    # the only draw is x_T: the loop on that x_T reproduces the sample
+    x = torch.randn((2, 3, 16), generator=torch.Generator().manual_seed(5))
+    assert torch.equal(h._ddim_loop(x, cond, 10), a)

@@ -2,18 +2,19 @@
 over every row of a suite (loop.run_episode), one episode per row.
 
   python -m toy_wm.lang.system --suite suites/suite_f5_heldout_v1.json \\
-      --policy-ckpt runs/take/ckpt.pt --lang-ckpt runs/lang/best.pt \\
-      --k-done 2 --refs train --sampler ddim10 --noise-salt '' \\
-      --exec-horizon 8 --coherent-k 1 --max-trace 120 --rows all \\
-      --device cuda:0 --out runs/sys2_heldout
+      --policy-ckpt runs/take/ckpt.pt --lang-ckpt runs/lang/ckpt.pt \\
+      --refs train --max-trace 120 --rows all --device cuda:0 \\
+      --out runs/sys2_heldout
 
 --policy-ckpt: a policy checkpoint path, or teacher:<name> (a single-
 instruction teacher, e.g. teacher:auto4_v2, bound to each issued pair;
 for testing the loop). --lang-ckpt: a System 2 checkpoint path, or
 `oracle` (answers from the true frame facts; for testing the loop).
-Policy noise: seed path = the row's scene seed_path, --noise-salt and the
-re-plan counter, exactly as `collect --mode suite` seeds it, so the
-token-fed run of the same suite is the paired reference (TOK).
+Policy noise: seed path = the row's scene seed_path and the re-plan
+counter, exactly as `collect --mode suite` seeds it, so the token-fed run
+of the same suite is the paired reference (TOK). The loop's done calls
+come every EXEC_HORIZON (8) steps, at the policy's re-plan boundary, and a
+done call counts after loop.K_DONE (2) consecutive yes answers.
 
 Outputs in --out: one episode .npz per row (schema.write_episode, the
 collect episode schema plus loop fields in meta: frames, states and
@@ -38,14 +39,14 @@ from toy_wm.data.schema import SCHEMA_VERSION, write_episode
 from toy_wm.eval.truth import aggregate as truth_aggregate
 from toy_wm.lang import loop as L
 from toy_wm.lang import tasks
+from toy_wm.train.model import EXEC_HORIZON
 from toy_wm.util import dep_versions, git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION
 from toy_wm.world.scenes import load_suite
 
 # arguments that must match for a resumed run
-RUN_KEYS = ("suite", "policy_ckpt", "lang_ckpt", "k_done", "refs",
-            "sampler", "noise_salt", "exec_horizon", "coherent_k",
-            "max_trace", "rows")
+RUN_KEYS = ("suite", "policy_ckpt", "lang_ckpt", "refs", "max_trace",
+            "rows")
 
 
 def _rate(num: int, den: int):
@@ -146,8 +147,7 @@ def build_components(a):
         low = L.TeacherLow(a.policy_ckpt)
     else:
         low = L.CheckpointLow(L.load_policy_model(a.policy_ckpt, a.device),
-                              a.device, a.sampler, a.noise_salt,
-                              a.exec_horizon, a.coherent_k)
+                              a.device)
     if a.lang_ckpt == "oracle":
         s2 = L.OracleSystem2(CONSTANTS)
     else:
@@ -216,10 +216,8 @@ def run(a) -> dict:
     agg = aggregate(rows)
     index = {"argv": sys.argv, "mode": "system", "suite": a.suite,
              "policy_id": a.policy_ckpt, "lang_ckpt": a.lang_ckpt,
-             "action_noise": 0.0, "sampler": a.sampler,
-             "noise_salt": a.noise_salt, "exec_horizon": a.exec_horizon,
-             "coherent_k": a.coherent_k, "k_done": a.k_done,
-             "refs": a.refs, "constants_hash": CONSTANTS_HASH,
+             "action_noise": 0.0, "k_done": L.K_DONE, "refs": a.refs,
+             "constants_hash": CONSTANTS_HASH,
              "episodes": index_rows,
              "counts": {"total": len(index_rows),
                         "successes": sum(r["success"] for r in index_rows)},
@@ -242,8 +240,8 @@ def run_row(a, scene, scene_hash: str, low, s2, sha: str) -> dict:
         return {"scene_id": scene.scene_id, "band": scene.band,
                 "heldout": bool(scene.heldout), "skipped": True,
                 "reason": str(e)}
-    rec, arrays = L.run_episode(c, scene, low, s2, clauses, a.k_done,
-                                a.exec_horizon, True)
+    rec, arrays = L.run_episode(c, scene, low, s2, clauses, EXEC_HORIZON,
+                                True)
     from toy_wm.eval.truth import make_tracker
     tr = make_tracker(c, scene)
     p0, p1 = arrays["priv_state"][0], arrays["priv_state"][-1]
@@ -267,11 +265,8 @@ def run_row(a, scene, scene_hash: str, low, s2, sha: str) -> dict:
         "final_dist": rec["final_dist"], "initial_dist": rec["initial_dist"],
         "progress": rec["progress"], "t_stage1": -1,
         "created_at": datetime.datetime.now(datetime.UTC).isoformat(),
-        "system": {"lang_ckpt": a.lang_ckpt, "k_done": a.k_done,
-                   "refs": a.refs, "sampler": a.sampler,
-                   "noise_salt": a.noise_salt,
-                   "exec_horizon": a.exec_horizon,
-                   "coherent_k": a.coherent_k,
+        "system": {"lang_ckpt": a.lang_ckpt, "k_done": L.K_DONE,
+                   "refs": a.refs,
                    "record": {k: v for k, v in rec.items()}},
     }
     ep_id, _path = write_episode(a.out, arrays, meta)
@@ -292,20 +287,8 @@ def build_parser():
                    help="policy checkpoint path, or teacher:<name>")
     p.add_argument("--lang-ckpt", required=True,
                    help="System 2 checkpoint path, or 'oracle'")
-    p.add_argument("--k-done", type=int, required=True, choices=[1, 2],
-                   help="consecutive yes answers for a done call to count")
     p.add_argument("--refs", required=True, choices=list(tasks.SPLITS),
                    help="reference combinations the row's words draw from")
-    p.add_argument("--sampler", required=True, choices=["ddpm100", "ddim10"],
-                   help="dp-head sampler (as collect)")
-    p.add_argument("--noise-salt", required=True,
-                   help="policy noise salt as collect's ('' = legacy seeds, "
-                        "collect's default)")
-    p.add_argument("--exec-horizon", type=int, required=True,
-                   help="policy actions per plan = the done-call cadence "
-                        "(8 in amendment #11)")
-    p.add_argument("--coherent-k", type=int, required=True,
-                   help="policy candidates per re-plan (1 = off)")
     p.add_argument("--max-trace", type=int, required=True,
                    help="System 2 trace tokens decoded at most per call")
     p.add_argument("--rows", required=True,

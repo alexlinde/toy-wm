@@ -8,7 +8,7 @@ lands); everything else is derived from the lab code.
       --corpus runs/r8_lang_eval_f5,runs/r8_lang_eval_f5x2 \\
       --n-per-kind 16 --pool 400 --seed 0 --max-trace 120 \\
       --load-workers 8 \\
-      --loop-policy teacher:auto4_v2 --k-done 2 --cadence 8 \\
+      --loop-policy teacher:auto4_v2 --cadence 8 \\
       --loop-episodes "single_tile=suites/suite_f5_dev_v1.json#0#train,\\
 single_ped=suites/suite_f5_dev_v1.json#2#train,\\
 single_heldout_refs=suites/suite_f5_dev_v1.json#1#heldout_refs,\\
@@ -23,9 +23,11 @@ scripts/export_web.py only clears web/public/model/*.onnx, not this dir)
   manifest.json      vocabulary (word -> id, the checkpoint's own), the
                      special ids, the sequence layout (PREFIX_LEN, image
                      positions, MAX_SEQ_LEN), decode budgets (max trace,
-                     max answer), file names, checkpoint provenance (path,
-                     step, sha256), the cache dimensions (`kv`: layers,
-                     heads, head_dim) and the parity-gate counts
+                     max answer), the loop's done rule (`k_done` =
+                     loop.K_DONE, 2) and --cadence, file names,
+                     checkpoint provenance (path, step, sha256), the cache
+                     dimensions (`kv`: layers, heads, head_dim) and the
+                     parity-gate counts
   <id>_vision.onnx   frame float32 [1,128,128,3] (raw 0-255) ->
                      img_tokens float32 [1,64,H] (ToyVLM.encode_image_tokens,
                      normalisation and coordinate channels inside)
@@ -334,8 +336,7 @@ def draw_state(corpus, g: int) -> dict:
 # ---------------------------------------------------------------- samples
 
 def sample_cfg_from(ck: dict) -> SampleCfg:
-    """The checkpoint's own training draw settings (fails if absent), with
-    never-trained questions kept: fixtures cover every asked pair."""
+    """The checkpoint's own training draw settings (fails if absent)."""
     a = ck["args"]
     return SampleCfg(a["done_pos_frac"], a["done_near_weight"],
                      a["done_near_band"], a["done_contact_weight"],
@@ -343,8 +344,7 @@ def sample_cfg_from(ck: dict) -> SampleCfg:
                      WhatnowCfg(a["whatnow_none_permille"],
                                 a["whatnow_x2_permille"],
                                 a["whatnow_x2_own_permille"],
-                                a["whatnow_s1_two_permille"]),
-                     False)
+                                a["whatnow_s1_two_permille"]))
 
 
 def category(kind: str, s) -> str:
@@ -499,7 +499,7 @@ def b64f32(a: np.ndarray) -> str:
 
 
 def loop_episodes(spec: str, policy: str, model, tok, max_trace: int,
-                  k_done: int, cadence: int) -> list:
+                  cadence: int) -> list:
     """Run loop.run_episode on each NAME=SUITE#ROW#WORDS (WORDS: a
     reference split of tasks.SPLITS, or `invalid` = tasks.invalid_clause
     for every bound pair, drawn from the same seeded stream)."""
@@ -527,8 +527,8 @@ def loop_episodes(spec: str, policy: str, model, tok, max_trace: int,
             raise SystemExit("--loop-policy must be teacher:<name> (the "
                              "transcripts replay its actions)")
         s2 = L.LearnedSystem2(model, tok, max_trace)
-        rec, arrays = L.run_episode(C, scene, low, s2, clauses, k_done,
-                                    cadence, False)
+        rec, arrays = L.run_episode(C, scene, low, s2, clauses, cadence,
+                                    False)
         sd = srec["scene"]
         pairs = sd["pairs"] if "pairs" in sd else [[sd["obj_slot"],
                                                      sd["goal_slot"]]]
@@ -539,7 +539,7 @@ def loop_episodes(spec: str, policy: str, model, tok, max_trace: int,
                                          "tile_xa", "tile_xb", "tile_colors",
                                          "ped_x", "eff_x0", "eff_z0")},
             "true_slots": pairs, "true_pairs": rec["true_pairs"],
-            "words": rec["words"].split(), "k_done": k_done,
+            "words": rec["words"].split(), "k_done": L.K_DONE,
             "cadence": cadence, "t_max": rec["t_max"],
             "calls": [{"t": c["t"], "kind": c["kind"],
                        "prompt": c["prompt"].split(),
@@ -584,7 +584,6 @@ def main():
     p.add_argument("--load-workers", type=int, required=True)
     p.add_argument("--loop-policy", required=True,
                    help="teacher:<name>, the low level of the transcripts")
-    p.add_argument("--k-done", type=int, required=True)
     p.add_argument("--cadence", type=int, required=True,
                    help="control steps between done calls (8)")
     p.add_argument("--loop-episodes", required=True,
@@ -628,7 +627,7 @@ def main():
                   separators=(",", ":"))
 
     episodes = loop_episodes(a.loop_episodes, a.loop_policy, model, tok,
-                             a.max_trace, a.k_done, a.cadence)
+                             a.max_trace, a.cadence)
     with open(os.path.join(a.out_fixtures_dir, "lang_loop.json"), "w") as f:
         json.dump({"policy": a.loop_policy, "lang_ckpt_sha256":
                    sha256_file(a.ckpt), "episodes": episodes}, f,
@@ -647,7 +646,7 @@ def main():
         "hidden_dim": model.cfg.hidden_dim,
         "kv": kv_dims(model),
         "max_trace": a.max_trace, "max_answer": MAX_ANSWER,
-        "k_done": a.k_done, "cadence": a.cadence,
+        "k_done": L.K_DONE, "cadence": a.cadence,
         "obs_px": OBS_PX, "world_version": WORLD_VERSION,
         "constants_hash": CONSTANTS_HASH,
         "ckpt": {"path": os.path.relpath(ckp, REPO)

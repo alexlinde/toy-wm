@@ -1,7 +1,9 @@
 """dp_mini — DDPM action head (fidelity: DP yaml, verbatim-verified).
 
-100 train/inference steps, squaredcos_cap_v2 betas, epsilon-prediction,
-clip_sample, fixed_small posterior variance. Denoiser is a small 1D
+100 training steps, squaredcos_cap_v2 betas, epsilon-prediction,
+clip_sample; sampled with DDIM (eta = 0) over 10 of the 100 timesteps (the
+DDPM-100 ancestral sampler was retired at the R8 #23 strip; the betas /
+alphas / abar_prev buffers stay because checkpoints carry them). Denoiser is a small 1D
 temporal U-Net over the [B, 3, H] action sequence with FiLM conditioning
 on (cond, timestep-embedding). No diffusers dependency — the schedule
 and sampler are ~60 lines, reimplemented small (LEARNINGS C).
@@ -118,26 +120,6 @@ class DPHead(nn.Module):
         den = (m.expand_as(se)).sum().clamp(min=1)
         return se.sum() / den
 
-    @torch.no_grad()
-    def sample(self, cond: torch.Tensor, gen: torch.Generator) -> torch.Tensor:
-        B = cond.shape[0]
-        x = torch.randn((B, self.act_dim, self.horizon), generator=gen,
-                        device=cond.device)
-        for k in reversed(range(self.n_steps)):
-            t = torch.full((B,), k, device=cond.device, dtype=torch.long)
-            eps_hat = self.net(x, t, cond)
-            ab, abp = self.abar[k], self.abar_prev[k]
-            x0 = ((x - (1 - ab).sqrt() * eps_hat) / ab.sqrt()).clamp(-1, 1)
-            mean = (abp.sqrt() * self.betas[k] / (1 - ab)) * x0 + \
-                   (self.alphas[k].sqrt() * (1 - abp) / (1 - ab)) * x
-            if k > 0:
-                var = self.betas[k] * (1 - abp) / (1 - ab)     # fixed_small
-                noise = torch.randn(x.shape, generator=gen, device=cond.device)
-                x = mean + var.sqrt() * noise
-            else:
-                x = mean
-        return x.transpose(1, 2).clamp(-1, 1)                  # [B, H, 3]
-
     @staticmethod
     def ddim_taus(n_steps: int, n_ddim: int) -> list:
         """Descending timestep subsequence; twin of web/lib/policy.ts
@@ -152,8 +134,8 @@ class DPHead(nn.Module):
     def sample_ddim(self, cond: torch.Tensor, gen: torch.Generator,
                     n_ddim: int) -> torch.Tensor:
         """DDIM eta=0 over `n_ddim` timesteps; line-by-line twin of the
-        ddimSteps>0 branch of web/lib/policy.ts ddpmSample. Initial noise is
-        drawn exactly as in sample() (same x_T per seed); no further draws.
+        ddimSteps>0 branch of web/lib/policy.ts ddpmSample. One draw: the
+        initial noise x_T; no further draws.
         Scalar coefficients are computed in float64 (JS doubles), tensor
         math is float32."""
         B = cond.shape[0]

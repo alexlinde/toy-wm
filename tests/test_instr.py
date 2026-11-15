@@ -1,4 +1,4 @@
-"""Instruction conditioning (ModelConfig.instr film | filmg): instr_ids /
+"""Instruction conditioning (ModelConfig.instr = filmg): instr_ids /
 aux targets, FiLM behaviour, strict config load, the pre-v4
 checkpoint refusal, and a commanded corpus -> train -> checkpoint -> collect
 round-trip."""
@@ -35,24 +35,20 @@ P0B_CKPT = os.path.join(REPO, "runs/r7c/p0b/filmg_j_s0/ckpt_285000.pt")
 @pytest.mark.skipif(not os.path.exists(P0B_CKPT), reason="P0b ckpt absent")
 def test_pre_v4_deployed_checkpoint_refused():
     with pytest.raises(ValueError, match="predates world v4"):
-        CheckpointPolicy.from_file(P0B_CKPT, "cpu", "x", "ddim10", "",
-                                   np.array([0, 0], dtype=np.int64),
-                                   8, 1)
+        CheckpointPolicy.from_file(P0B_CKPT, "cpu", "x",
+                                   np.array([0, 0], dtype=np.int64))
 
 
 def test_config_instr_key():
-    for mode in ("film", "filmg"):
-        cfg = config_for("dp", 16, "ssm_aux", mode)
-        assert config_to_dict(cfg)["instr"] == mode
-        assert config_from_dict(config_to_dict(cfg)) == cfg
-    d = config_to_dict(config_for("dp", 16, "ssm", "film"))
+    cfg = config_for(16)
+    assert config_to_dict(cfg)["instr"] == "filmg"
+    assert config_from_dict(config_to_dict(cfg)) == cfg
+    d = config_to_dict(cfg)
     with pytest.raises(TypeError):         # a missing instr key is refused
         config_from_dict({k: v for k, v in d.items() if k != "instr"})
-    for dead in ("none", "late", "early"):
+    for dead in ("none", "late", "early", "film"):
         with pytest.raises(ValueError):
             config_from_dict({**d, "instr": dead})
-        with pytest.raises(ValueError):
-            config_for("dp", 16, "ssm", dead)
     with pytest.raises(TypeError):         # still strict otherwise
         config_from_dict({**d, "stage_token": False})
     assert d["obs_px"] == OBS_PX
@@ -157,11 +153,10 @@ def _batch(n, seed):
             "instr": ids}
 
 
-@pytest.mark.parametrize("mode", ["film", "filmg"])
-def test_instr_loss_backprops_and_none_raises(mode):
+def test_instr_loss_backprops_and_none_raises():
     torch.manual_seed(0)
-    m = PolicyModel(config_for("dp", 16, "ssm_aux", mode))
-    assert m.aux_head[2].out_features == (22 if mode == "film" else 25)
+    m = PolicyModel(config_for(16))
+    assert m.aux_head[2].out_features == 25
     b = _batch(4, 1)
     b["aux_ground"] = torch.zeros(4, 3)
     loss = m.loss(b, torch.Generator().manual_seed(2))
@@ -173,14 +168,14 @@ def test_instr_loss_backprops_and_none_raises(mode):
                if p.grad is not None)
     with pytest.raises(ValueError, match="requires instruction ids"):
         m.sample_chunk(b["obs_t"], b["obs_tm1"], b["proprio"], None,
-                       torch.Generator(), "ddim10")
+                       torch.Generator())
     with pytest.raises(ValueError, match="requires instruction ids"):
         m.loss({**b, "instr": None}, torch.Generator())
 
 
 def test_film_trunk_blind_at_init_then_instruction_dependent():
     torch.manual_seed(0)
-    film = PolicyModel(config_for("dp", 16, "ssm_aux", "film")).eval()
+    film = PolicyModel(config_for(16)).eval()
     b = _batch(4, 3)
 
     def cond(ids):
@@ -205,8 +200,7 @@ def instr_corpus(tmp_path_factory):
     out = str(tmp_path_factory.mktemp("instr_corpus"))
     run_collection("demos", "", 3, "test/instr_corpus",
                    ["all"], "teacher:auto4_v2",
-                   0.0, out, "", "commanded", "ddpm100", "", 8, 1, None, None,
-                   None)
+                   0.0, out, "", "commanded", None, None, None)
     return out
 
 
@@ -226,42 +220,35 @@ def test_corpus_carries_instr(instr_corpus):
     assert val_ds.instr.tolist() == [list(ids[2])] * val_ds.n_samples
 
 
-@pytest.mark.parametrize("mode", ["film", "filmg"])
-def test_train_save_reload_rollout(mode, instr_corpus, tmp_path,
-                                   monkeypatch):
+def test_train_save_reload_rollout(instr_corpus, tmp_path, monkeypatch):
     from toy_wm.train import train as train_mod
     monkeypatch.setattr(train_mod, "eval_model_bundle",
                         lambda *args: {"suite": "stub", "successes": 0,
                                        "n": 0})
-    out = str(tmp_path / mode)
-    argv = ["train.py", "--arm", "dp", "--demos", f"0:{instr_corpus}",
+    out = str(tmp_path / "t")
+    argv = ["train.py", "--demos", f"0:{instr_corpus}",
             "--steps", "30", "--batch", "4", "--seed", "0", "--lr", "1e-4",
             "--device", "cpu", "--out", out, "--dev-suite",
             os.path.join(REPO, "suites", "suite_f5_dev_small_v1.json"),
-            "--val-episodes", "1", "--warmup", "5", "--horizon", "16",
-            "--trunk", "ssm_aux", "--instr", mode]
+            "--val-episodes", "1", "--warmup", "5", "--horizon", "16"]
     monkeypatch.setattr(sys, "argv", argv)
     train_mod.main()
     path = os.path.join(out, "ckpt_000030.pt")
     ck = torch.load(path, map_location="cpu", weights_only=False)
-    assert ck["config"]["instr"] == mode
+    assert ck["config"]["instr"] == "filmg"
     assert ck["config"]["obs_px"] == OBS_PX
     rows = [json.loads(ln) for ln in open(os.path.join(out, "log.jsonl"))]
-    assert rows[0]["run"]["config"]["instr"] == mode
+    assert rows[0]["run"]["config"]["instr"] == "filmg"
 
     with open(os.path.join(REPO, "suites", "suite_f5_heldout_v1.json")) as f:
         rec = json.load(f)["scenes"][0]
     scene = any_scene_from_dict(rec["scene"])
-    pol = CheckpointPolicy.from_file(path, "cpu", scene.seed_path, "ddim10",
-                                     "", instr_ids(rec["scene"]), 8, 1)
+    pol = CheckpointPolicy.from_file(path, "cpu", scene.seed_path,
+                                     instr_ids(rec["scene"]))
     assert pol.instr.tolist() == [instr_ids(rec["scene"]).tolist()]
     with pytest.raises(ValueError, match="needs the scene's instruction"):
-        CheckpointPolicy.from_file(path, "cpu", "x", "ddim10", "", None, 8, 1)
+        CheckpointPolicy.from_file(path, "cpu", "x", None)
     # the collect --mode suite path (make_policy reads the bound scene)
-    monkeypatch.setitem(_POLICY_SCENE, "sampler", "ddim10")
-    monkeypatch.setitem(_POLICY_SCENE, "noise_salt", "")
-    monkeypatch.setitem(_POLICY_SCENE, "exec_horizon", 8)
-    monkeypatch.setitem(_POLICY_SCENE, "coherent_k", 1)
     os.makedirs(tmp_path / "ev")
     ep, sh, res = collect_scene(scene, f"ckpt:{path}", 0.0,
                                 str(tmp_path / "ev"), False, "cpu", None,
@@ -301,14 +288,14 @@ def test_trainer_refuses_two_instruction_corpus(tmp_path):
     out = str(tmp_path / "x2")
     run_collection("demos", "", 3, "test/instr_x2", ["all"],
                    "teacher:auto4x2_v2", 0.0, out, "", "commanded2",
-                   "ddpm100", "", 8, 1, None, None, None)
+                   None, None, None)
     with pytest.raises(ValueError, match="one instruction"):
         load_corpus([(0, out)], 16, 1, "cpu")
 
 
 def test_filmg_loss_uses_grounded_targets():
     from toy_wm.train.dataset import AUX_DIM_GROUND, AUX_DIM_INSTR
-    cfg = config_for("dp", 16, "ssm_aux", "filmg")
+    cfg = config_for(16)
     m = PolicyModel(cfg)
     assert m.aux_head[-1].out_features == AUX_DIM_INSTR + AUX_DIM_GROUND
     g = torch.Generator().manual_seed(0)

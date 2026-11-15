@@ -23,7 +23,7 @@ from toy_wm.lang.vocab import (PREFIX_LEN, SPECIAL_TOKENS, Tokenizer,
 from toy_wm.world.constants import CONSTANTS as C
 
 MIX = {"grounding": 0.4, "done": 0.3, "question": 0.3}
-CFG = SampleCfg(0.5, 4.0, 2.0, 4.0, 300, None, False)
+CFG = SampleCfg(0.5, 4.0, 2.0, 4.0, 300, None)
 
 
 @pytest.fixture(scope="module")
@@ -39,7 +39,7 @@ def corpus_dirs(tmp_path_factory):
                                ("commanded2", 1, "teacher:auto4x2_v2", "c2")):
         d = str(root / name)
         run_collection("demos", None, n, f"lang_test_e2e/{name}", ["all"],
-                       pol, 0.0, d, "", task, "ddpm100", "", 8, 1, None,
+                       pol, 0.0, d, "", task, None,
                        None, None)
         dirs.append(d)
     return dirs
@@ -100,8 +100,7 @@ def test_whatnow_dataset_balance(corpus, tok):
     instruction episodes): every outcome class of one- and two-clause
     prompts, ~3% `none`, all four modes; two-clause grounding at its
     share; the contact stratum of done is reachable."""
-    cfg = SampleCfg(0.5, 4.0, 2.0, 4.0, 300, WhatnowCfg(30, 500, 750, 500),
-                    False)
+    cfg = SampleCfg(0.5, 4.0, 2.0, 4.0, 300, WhatnowCfg(30, 500, 750, 500))
     n = 1200
     ds = LangDataset(corpus, tok, {"whatnow": 1.0}, "train", "t/w", n, cfg)
     metas = [ds.draw(i)[1].meta for i in range(n)]
@@ -132,43 +131,18 @@ def test_whatnow_dataset_balance(corpus, tok):
     assert ds.whatnow is not None and dd.done.n_contact > 0
 
 
-def test_skip_never_trained_questions(corpus, tok):
-    """Flag on: no done / what-now draw asks a never-trained pair (the
-    `none` path included) and the index shrinks by exactly those
-    candidates / cells; flag off: the full, unchanged pool."""
-    wc = WhatnowCfg(100, 500, 0, 500)      # no own2: its one cell set is all
-    # never-trained in this 4-episode corpus (the build then fails loudly)
-    on = SampleCfg(0.5, 4.0, 2.0, 4.0, 300, wc, True)
-    off = SampleCfg(0.5, 4.0, 2.0, 4.0, 300, wc, False)
-    nt = corpus.done_never_trained()
-    assert 0 < nt.sum() < len(nt)
-    for k in range(0, len(nt), 97):
-        g, c = int(corpus.done_frame[k]), int(corpus.done_slot[k]) * 3 \
-            + int(corpus.done_dest[k])
-        assert nt[k] == T.pair_heldout(*corpus.cand_pair(g, c))
-    d_on = DoneSampler(corpus, 0.5, 4.0, 2.0, 4.0, True)
-    d_off = DoneSampler(corpus, 0.5, 4.0, 2.0, 4.0, False)
-    assert d_off.n_total == len(nt) and d_off.n_excluded == 0
-    assert d_off.n_pos + d_off.n_neg == len(nt)
-    assert d_on.n_excluded == nt.sum()
-    assert d_on.n_pos + d_on.n_neg == len(nt) - nt.sum()
-    with pytest.raises(ValueError, match="own2"):
-        WhatnowSampler(corpus, WhatnowCfg(100, 500, 500, 500), True)
-    w_on = WhatnowSampler(corpus, wc, True)
-    w_off = WhatnowSampler(corpus, wc, False)
-    assert all(v == 0 for v in w_off.cells_excluded.values())
-    assert w_off.cells_total == w_on.cells_total
-    assert sum(w_on.cells_excluded.values()) > 0
+def test_every_pair_is_asked(corpus, tok):
+    """Done and what-now draws ask never-trained pairs too (the option
+    that skipped them was stripped at R8 #23); the done pool is every
+    candidate of every frame."""
+    cfg = SampleCfg(0.5, 4.0, 2.0, 4.0, 300, WhatnowCfg(100, 500, 0, 500))
+    d = DoneSampler(corpus, 0.5, 4.0, 2.0, 4.0)
+    assert d.n_total == len(corpus.done_label) == d.n_pos + d.n_neg
+    assert WhatnowSampler(corpus, cfg.whatnow).composition()["frames_S1"] > 0
     n = 600
     for kind in ("done", "whatnow"):
-        ds_on = LangDataset(corpus, tok, {kind: 1.0}, "train", "t/nt", n, on)
-        ds_off = LangDataset(corpus, tok, {kind: 1.0}, "train", "t/nt", n, off)
-        assert not any(ds_on.draw(i)[1].meta["pair_heldout"]
-                       for i in range(n))
-        assert any(ds_off.draw(i)[1].meta["pair_heldout"] for i in range(n))
-    lab = [LangDataset(corpus, tok, {"done": 1.0}, "train", "t/nt", n,
-                       on).draw(i)[1].meta["label"] for i in range(n)]
-    assert 0.4 < np.mean(lab) < 0.6
+        ds = LangDataset(corpus, tok, {kind: 1.0}, "train", "t/nt", n, cfg)
+        assert any(ds.draw(i)[1].meta["pair_heldout"] for i in range(n))
 
 
 def test_model_forward_backward_shapes(corpus, tok):
@@ -240,8 +214,7 @@ def test_end_to_end_train_and_evaluate(corpus_dirs, tmp_path):
         "--eval-every", "15", "--eval-samples", "4", "--done-pos-frac", "0.5",
         "--done-near-weight", "4", "--done-near-band", "2",
         "--perception-warmup-steps", "5", "--num-workers", "0",
-        "--load-workers", "1", "--amp", "off", "--log-every", "10",
-        "--skip-never-trained-questions", "0"])
+        "--load-workers", "1", "--amp", "off", "--log-every", "10"])
     assert res["steps"] == 30
     logs = [json.loads(x) for x in open(os.path.join(out, "train_log.jsonl"))]
     tr = [r for r in logs if r["type"] == "train"]
