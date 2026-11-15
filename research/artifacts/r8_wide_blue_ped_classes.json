@@ -1,0 +1,33 @@
+{
+ "base_s0": {
+  "nothing touched": 10
+ },
+ "base_s1": {
+  "nothing touched": 48,
+  "other object lifted, put back": 3,
+  "target lifted, not delivered": 4,
+  "other object put on pedestal": 12
+ },
+ "base_s2": {
+  "nothing touched": 95,
+  "target lifted, not delivered": 4,
+  "other object lifted, put back": 1
+ },
+ "take_s0": {
+  "target lifted, not delivered": 4,
+  "nothing touched": 1,
+  "other object lifted, put back": 1
+ },
+ "take_s1": {
+  "nothing touched": 70,
+  "other object lifted, put back": 5,
+  "other object put on pedestal": 7,
+  "target lifted, not delivered": 4
+ },
+ "take_s2": {
+  "nothing touched": 69,
+  "target lifted, not delivered": 15,
+  "other object lifted, put back": 3,
+  "other object put on pedestal": 3
+ }
+}
