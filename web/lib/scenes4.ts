@@ -38,10 +38,8 @@ export const N_DESTS = DEST_NAMES.length;
 /** A colour pairing: [object colour id, destination id]. */
 export type Pairing = [number, number];
 
-/** The pairings that never enter training data (scenes4.NEVER_TRAINED):
- * one per object colour and one per tile colour; the pedestal is trained
- * with all four object colours. */
-export const NEVER_TRAINED: Pairing[] = [[1, 1], [0, 2], [2, 3], [3, 0]];
+/** The pairings that never enter training data (scenes4.NEVER_TRAINED). */
+export const NEVER_TRAINED: Pairing[] = [[1, 1], [0, 2], [2, DEST_PED], [3, 0]];
 
 export function pairLabel(p: Pairing): string {
   return `${OBJ_COLOR_NAMES[p[0]]}-${DEST_NAMES[p[1]]}`;

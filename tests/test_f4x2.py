@@ -83,10 +83,9 @@ def test_dict_roundtrip_and_hash_pinned():
     assert back == t
     assert any_scene_from_dict(d) == t and scene_dict_of(t) == d
     # re-pinned at world v5 (colour fields, v=5, band/heldout in the dict)
-    # and again when the retired `marker` key left scene dicts, and at
-    # R8 amendment #25 (held-out set changed; the heldout flag is hashed)
+    # and again when the retired `marker` key left scene dicts
     assert scene4_hash(t) == scene4_hash(back) == \
-        "ce2b2c0513354db098cb4934f56c6e6ba63aa7fa532a5948ad96a3ca89377cf0"
+        "d4f35520b171a41d11ae5c12f8565e73e2fb7ee871345e70e662c07881303b56"
     # order is meaningful: the reversed instruction is a different scene
     r = bind_instructions2(_base(), ((0, "tile_b"), (1, "ped")))
     assert scene4_hash(r) != scene4_hash(t)

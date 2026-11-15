@@ -1,10 +1,10 @@
-"""Box-side W-i gate and median policy seed for R8 Phase 4 (bars: amendment #25; rule: #8).
+"""Box-side W-i gate and median policy seed for R8 Phase 4 (bars and rule: amendment #8).
 usage: python3 -I p4_pick.py <runs/r8p4/wide> <out.json>.  exit 0 = W-i met, 3 = W-i missed, other = error.
 Counts raw census successes from index.json (the lab's success flag per row); the read of record is done locally."""
 import json, math, sys
 root, out = sys.argv[1], sys.argv[2]
 SEEDS = (0, 1, 2)
-N = {"f5": 896, "rec": 180}            # trained rows per seed under #25's split
+N = {"f5": 850, "rec": 174}            # trained rows per seed (#8)
 BAR = {"f5": 0.97, "rec": 0.92}
 per = {}
 for s in SEEDS:

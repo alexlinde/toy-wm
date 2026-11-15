@@ -33,11 +33,8 @@ SPEC = PerturbSpec(bursts=3, length=4, motion=0.8, grip_prob=0.5, window=60)
 # near-miss offsets), tol_success 5, --bands keywords; re-pinned
 # 2026-11-15 when the retired `marker` key left scene dicts (verified:
 # re-inserting "marker": false into each meta scene dict and its
-# scene_hash reproduces the previous golden 9b1b912f...); re-pinned
-# 2026-11-15 at R8 amendment #25 (blue -> pedestal trained, blue -> brown
-# held out: heldout flags and scene hashes in meta change; verified the
-# previous golden a840a7e0... reproduces with the old NEVER_TRAINED).
-HEAD_GOLDEN = "e82f1db8227d70a2d0da7ee50f8e63a7b5e2b8e3235389e8fb3b1d498ea1df7c"
+# scene_hash reproduces the previous golden 9b1b912f...).
+HEAD_GOLDEN = "a840a7e03f516879d4b011585a7eb4e3990a7fdf07d3340e525493656f15f4d9"
 
 
 def _scene(i=0):

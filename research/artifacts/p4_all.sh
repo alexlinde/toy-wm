@@ -1,5 +1,5 @@
 #!/bin/bash
-# Box-side R8 Phase 4 chain (amendments #23, #25): three policy seeds, W-i gate + median seed, System 2 x3, Phase 2 frames, Phase 3 arms.
+# Box-side R8 Phase 4 chain (amendment #23): three policy seeds, W-i gate + median seed, System 2 x3, Phase 2 frames, Phase 3 arms.
 # usage: p4_all.sh <collect-conc> <eval-conc per seed chain> <sys-conc>
 # ~/p4/status final line: P4_DONE | P4_FAILED <what> | P4_STOP W-i missed
 CC=$1; EC=$2; SC=$3; export PACE_MAX_H=14

@@ -27,7 +27,7 @@ export const LAB = {
   nearMissTrained: { k: 172, n: 174 } as Frac,
   /** this seed: a tile colour never paired with that object in training */
   neverTile: { k: 128, n: 129 } as Frac,
-  /** this seed: blue to the pedestal (blue is never lifted in training) */
+  /** this seed: blue to the pedestal (blue is never put on the pedestal in training) */
   neverBluePed: { k: 15, n: 101 } as Frac,
   /** this seed: shoved mid-episode, trained instructions */
   disturbedTrained: { k: 764, n: 850 } as Frac,
@@ -254,8 +254,10 @@ export const DETAILS = {
     + `with that object in training: ${fmtFrac(LAB.neverTile)} (three seeds `
     + `pooled: ${fmtFrac(LAB.pooledNeverTile)}). Blue to the pedestal, which `
     + `it does not manage: ${fmtFrac(LAB.neverBluePed)} (three seeds pooled: `
-    + `${fmtFrac(LAB.pooledNeverBluePed)}). Blue is never lifted in training; `
-    + "the policy mostly closes its gripper on nothing, and sometimes lifts "
+    + `${fmtFrac(LAB.pooledNeverBluePed)}). In training blue is picked up only to be `
+    + "carried to a tile past the other object (179 of its 717 "
+    + "demonstrations), never to be placed on the pedestal; the policy "
+    + "mostly closes its gripper on nothing, and sometimes lifts "
     + "the other object instead. A request like “move the blue one to the "
     + "pedestal” is a real weakness of this model.",
   robustTitle: "Disturbance.",

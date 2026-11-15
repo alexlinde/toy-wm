@@ -50,10 +50,9 @@ DEST_PED = N_TILE_COLORS                  # destination id of the pedestal
 DEST_NAMES = TILE_COLOR_NAMES + ("ped",)  # by destination id
 N_DESTS = len(DEST_NAMES)
 PAIRINGS = tuple((o, d) for o in range(N_OBJ_COLORS) for d in range(N_DESTS))
-# never-trained pairings (R8 amendment #25): one per object colour and
-# one per tile colour; the pedestal is trained with all four object
-# colours (green -> magenta is R7c's held-out pairing, kept)
-NEVER_TRAINED = ((1, 1), (0, 2), (2, 3), (3, 0))
+# never-trained pairings: one per object colour, on four different
+# destinations (green -> magenta is R7c's held-out pairing, kept)
+NEVER_TRAINED = ((1, 1), (0, 2), (2, DEST_PED), (3, 0))
 
 
 def pair_label(pair) -> str:

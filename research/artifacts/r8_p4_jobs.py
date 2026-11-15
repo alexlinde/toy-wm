@@ -1,4 +1,4 @@
-"""R8 Phase 4 (amendments #23, #25): every job of the from-scratch retrain, one generator.
+"""R8 Phase 4 (amendment #23): every job of the from-scratch retrain, one generator.
 usage: python3 -I r8_p4_jobs.py <repo root> <python exe> <stage> <seed | policy seed M> <out.json>
 stages (seed ignored unless noted):
   collect_teacher                      every teacher corpus (policy base corpora; System 2's x2, never-trained, validation, x2 test)
