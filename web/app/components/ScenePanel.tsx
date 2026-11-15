@@ -5,14 +5,19 @@ import { HI } from "../../lib/raster";
 import { UI } from "../content";
 import styles from "./viewer.module.css";
 
+/** waiting: no text yet (or text that was not run); thinking: a
+ * language-model call is in progress; declared: the language layer said
+ * done (the lab rule verdict is shown separately); refused: it did not
+ * start (or stopped) because it found nothing to act on. */
 export type Phase =
-  | "loading" | "ready" | "running" | "success" | "timeout" | "error";
+  | "loading" | "waiting" | "thinking" | "running" | "declared"
+  | "refused" | "timeout" | "answered" | "error";
 
 export interface PanelState {
   phase: Phase;
   t: number;
   tMax: number;
-  /** the object's distance to its goal centre, u (null before the scene) */
+  /** the current object's distance to its destination, u (null: none) */
   dist: number | null;
   ms: number;
   error?: string;
@@ -25,10 +30,13 @@ export function emptyPanel(): PanelState {
 export function badgeText(p: PanelState, paused: boolean): string {
   switch (p.phase) {
     case "loading": return UI.loadingModel;
-    case "ready": return UI.ready;
+    case "waiting": return UI.waiting;
+    case "thinking": return UI.thinking;
     case "running": return paused ? UI.paused : UI.running;
-    case "success": return UI.succeeded(p.t);
+    case "declared": return UI.declared(p.t);
+    case "refused": return UI.refused;
     case "timeout": return UI.timedOut;
+    case "answered": return UI.answered;
     case "error": return UI.failed;
   }
 }
@@ -47,8 +55,8 @@ export default function ScenePanel({
 }) {
   const badge = badgeText(panel, paused);
   const tfrac = panel.tMax > 0 ? Math.min(1, panel.t / panel.tMax) : 0;
-  const tone = panel.phase === "success" ? styles.toneOk
-    : panel.phase === "timeout" ? styles.toneWarn
+  const tone = panel.phase === "timeout" || panel.phase === "refused"
+    ? styles.toneWarn
     : panel.phase === "error" ? styles.toneErr : styles.toneInfo;
   const d = panel.dist;
   return (

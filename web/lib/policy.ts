@@ -119,6 +119,11 @@ export class PolicyRunner {
     return m;
   }
 
+  /** The adopted manifest (null before loadManifest / useManifest). */
+  get loadedManifest(): Manifest | null {
+    return this.manifest;
+  }
+
   /** Node/test entry: adopt an already-parsed manifest + base path. */
   useManifest(m: Manifest, baseUrl: string): void {
     if (m.obs_px !== OBS_PX) {
@@ -156,6 +161,15 @@ export class PolicyRunner {
     this.buffer = [];
     this.prevFrame = null;
     this.noise = new SceneRandom(NOISE_SEED);
+  }
+
+  /** An instruction switch mid-episode (loop.CheckpointLow.set_pair):
+   * the remaining chunk is dropped so the next act re-plans from the
+   * current observation; the previous-frame memory and the noise stream
+   * carry on. (This runner has no coherence reference to drop: coherent
+   * candidates are off in the viewer.) */
+  dropPlan(): void {
+    this.buffer = [];
   }
 
   /** Re-seed the browser noise stream (non-contract; lets a headless

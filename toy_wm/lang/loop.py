@@ -163,6 +163,8 @@ def instruction_clauses(c, scene, split: str) -> list:
 class LearnedSystem2:
     """A trained ToyVLM: greedy decoding on (frame, prompt words) only."""
 
+    pixel = True              # reads the observation frame
+
     def __init__(self, model, tok, max_trace: int):
         self.model = model
         self.tok = tok
@@ -181,6 +183,8 @@ class OracleSystem2:
     """TEST STAND-IN: answers every call from the TRUE frame facts of the
     live world with the task functions (tasks.oracle_grounding /
     oracle_whatnow / oracle_done); the frame argument is ignored."""
+
+    pixel = False             # answers from the world, not the frame
 
     def __init__(self, c):
         self.c = c
@@ -357,7 +361,10 @@ def run_episode(c, scene, low, s2, clauses: list, k_done: int,
           "tracker_t": -1, "grounded": None, "canonical": None}
 
     def observe():
-        frame = world.render_obs() if (record_obs or low.pixel) else None
+        # rendered whenever anything reads it: the recording, a pixel low
+        # level, or a System 2 that reads frames (`pixel` on both)
+        frame = world.render_obs() if (record_obs or low.pixel
+                                       or s2.pixel) else None
         if record_obs:
             obs.append(frame)
         props.append(world.proprio())

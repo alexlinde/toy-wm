@@ -2,16 +2,19 @@
  * Closed-loop episode driver on the BIT-EXACT engine (world v5):
  * TS engine twin + TS raster + ONNX policy, mirroring the Python
  * rollout loop (obs BEFORE step; success-hold terminator; T <= tMax).
- * One bound instruction per episode. Physics is bit-identical to the
- * lab; policy rollouts can diverge at NN-inference float level (ORT-wasm
- * vs torch, ~1e-6/call).
+ * World is the scene's physics + rendering, independent of any
+ * instruction (world.py World); Episode binds one instruction to a World
+ * (the policy-only runner the episodes harness uses); the language
+ * layer's loop (loop.ts) drives a World directly. Physics is
+ * bit-identical to the lab; policy rollouts can diverge at NN-inference
+ * float level (ORT-wasm vs torch, ~1e-6/call).
  */
 
 import { Engine } from "./engine";
 import { PolicyRunner } from "./policy";
 import { C, objectHalfWidth, restZ } from "./scenes";
 import { DrawObject, downsampleToObs, drawSceneHi, sceneTiles } from "./raster";
-import { Task4, instrIds } from "./scenes4";
+import { Scene4Spec, Task4, instrIds } from "./scenes4";
 
 export interface EpisodeStatus {
   t: number;
@@ -48,12 +51,43 @@ export class CommandTracker {
     return Math.abs(f32(eng.bodies[this.ti].x) - this.gx);
   }
 
-  update(eng: Engine): boolean {
+  /** This step's condition (no hold bookkeeping). */
+  ok(eng: Engine): boolean {
     const b = eng.bodies[this.ti];
     const speed = f32(Math.hypot(f32(b.vx), f32(b.vz)));
     let ok = this.dist(eng) <= C.tolSuccess && speed <= C.vSettle;
     if (this.minZ !== null) ok = ok && f32(b.z) >= this.minZ;
-    this.hold = ok ? this.hold + 1 : 0;
+    return ok;
+  }
+
+  update(eng: Engine): boolean {
+    this.hold = this.ok(eng) ? this.hold + 1 : 0;
+    return this.hold >= C.holdSteps;
+  }
+}
+
+/** One or two bound instructions on one scene (eval/truth.py
+ * Commanded2Tracker twin): every pair's own CommandTracker condition
+ * holds on the same step, for holdSteps consecutive steps. With one pair
+ * this is that pair's CommandTracker (make_tracker's single-instruction
+ * case). dist is the worst pair's. */
+export class PairsTracker {
+  private hold = 0;
+  private readonly parts: CommandTracker[];
+
+  constructor(bound: Task4[]) {
+    if (bound.length < 1) throw new Error("PairsTracker: no pairs");
+    this.parts = bound.map((t) => new CommandTracker(t));
+  }
+
+  dist(eng: Engine): number {
+    return Math.max(...this.parts.map((p) => p.dist(eng)));
+  }
+
+  update(eng: Engine): boolean {
+    let all = true;
+    for (const p of this.parts) all = p.ok(eng) && all;
+    this.hold = all ? this.hold + 1 : 0;
     return this.hold >= C.holdSteps;
   }
 }
@@ -63,38 +97,22 @@ export class CommandTracker {
 export const NUDGE_MIN = C.tolSuccess + 1.0;
 export const NUDGE_MAX = C.tolSuccess + 4.0;
 
-export class Episode {
+/** A scene's physics and rendering (world.py World): every body at
+ * ground rest height, the effector at its start, the grip command of the
+ * previous step. No instruction. */
+export class World {
+  readonly scene: Scene4Spec;
   engine: Engine;
-  tracker: CommandTracker;
-  status: EpisodeStatus;
-  readonly scene: Task4;
-  /** the policy's instruction ids [object colour, destination] */
-  readonly instr: number[];
-  private gripPrev = false;
-  private t = 0;
+  gripPrev = false;
 
-  constructor(scene: Task4) {
+  constructor(scene: Scene4Spec) {
     this.scene = scene;
-    this.instr = instrIds(scene);
-    // world.py: every body starts at ground rest height
     this.engine = new Engine(
       scene.objects.map((o) => [
         o.shape, objectHalfWidth(o.shape),
         o.shape === "ball" ? C.ballMass : C.blockMass, o.x0, restZ(o.shape),
       ] as [string, number, number, number, number]),
       scene.effX0, scene.effZ0, scene.pedX);
-    this.tracker = new CommandTracker(scene);
-    this.status = this.freshStatus();
-  }
-
-  private freshStatus(): EpisodeStatus {
-    return { t: 0, dist: this.tracker.dist(this.engine), done: false,
-             success: false };
-  }
-
-  /** Episode horizon in control steps (the timeout). */
-  get maxSteps(): number {
-    return C.tMax;
   }
 
   drawObjects(): DrawObject[] {
@@ -109,20 +127,40 @@ export class Episode {
       this.drawObjects(), this.scene.pedX, sceneTiles(this.scene));
   }
 
+  /** The OBS_PX observation (world.py render_obs). */
+  renderObs(): Uint8Array {
+    return downsampleToObs(this.renderHi());
+  }
+
+  proprio(): Float32Array {
+    return new Float32Array([
+      this.engine.effX, this.engine.effZ, this.gripPrev ? 1 : 0,
+      this.engine.latchedIdx !== null ? 1 : 0,
+    ]);
+  }
+
+  /** One control step (world.py World.step): dx, dz clipped to [-1, 1]
+   * and scaled by maxStep, grip = action[2] > 0.5. */
+  step(action: ArrayLike<number>): void {
+    const clip = (v: number) => Math.max(-1, Math.min(1, v));
+    const grip = action[2] > 0.5;
+    this.engine.controlStep(clip(action[0]) * C.maxStep,
+                            clip(action[1]) * C.maxStep, grip);
+    this.gripPrev = grip;
+  }
+
   /**
-   * Interactive "nudge" (no Python counterpart): put the target object
-   * `offset` world units (signed) from its GOAL centre (callers use
-   * |offset| in [NUDGE_MIN, NUDGE_MAX], beyond the success tolerance).
-   * Clamped inside the walls, never overlapping the other object or the
-   * pedestal body. An object resting on the pedestal that is still over
-   * its footprint stays on top; otherwise it is placed at ground rest
-   * height. Velocity is zeroed, any latch released, and the episode clock
-   * and success hold restart so the policy gets a fresh time budget.
-   * Returns the displacement actually applied.
+   * Interactive "nudge" (no Python counterpart): put object `slot`
+   * `offset` world units (signed) from `goalX` (callers use |offset| in
+   * [NUDGE_MIN, NUDGE_MAX], beyond the success tolerance). Clamped inside
+   * the walls, never overlapping the other object or the pedestal body.
+   * An object resting on the pedestal that is still over its footprint
+   * stays on top; otherwise it is placed at ground rest height. Velocity
+   * is zeroed and any latch released. Returns the displacement applied.
    */
-  nudge(offset: number): number {
-    const ti = this.scene.objSlot;
-    const tgx = this.scene.goalX;
+  nudgeObject(slot: number, goalX: number, offset: number): number {
+    const ti = slot;
+    const tgx = goalX;
     const eng = this.engine;
     const b = eng.bodies[ti];
     const pedX = eng.pedX;
@@ -160,28 +198,63 @@ export class Episode {
     b.vx = 0.0;
     b.vz = 0.0;
     eng.latchedIdx = null;
+    return x - x0;
+  }
+}
+
+/** One bound instruction on a World, run by the policy alone with the
+ * truth tracker as terminator (the episodes harness). */
+export class Episode {
+  readonly world: World;
+  tracker: CommandTracker;
+  status: EpisodeStatus;
+  readonly scene: Task4;
+  /** the policy's instruction ids [object colour, destination] */
+  readonly instr: number[];
+  private t = 0;
+
+  constructor(scene: Task4) {
+    this.scene = scene;
+    this.instr = instrIds(scene);
+    this.world = new World(scene);
+    this.tracker = new CommandTracker(scene);
+    this.status = this.freshStatus();
+  }
+
+  get engine(): Engine {
+    return this.world.engine;
+  }
+
+  private freshStatus(): EpisodeStatus {
+    return { t: 0, dist: this.tracker.dist(this.engine), done: false,
+             success: false };
+  }
+
+  /** Episode horizon in control steps (the timeout). */
+  get maxSteps(): number {
+    return C.tMax;
+  }
+
+  renderHi(): Uint8Array {
+    return this.world.renderHi();
+  }
+
+  /** World.nudgeObject on the target, from its GOAL centre; the episode
+   * clock and success hold restart so the policy gets a fresh budget. */
+  nudge(offset: number): number {
+    const d = this.world.nudgeObject(this.scene.objSlot, this.scene.goalX,
+                                     offset);
     this.t = 0;
     this.tracker = new CommandTracker(this.scene);
     this.status = this.freshStatus();
-    return x - x0;
-  }
-
-  proprio(): Float32Array {
-    return new Float32Array([
-      this.engine.effX, this.engine.effZ, this.gripPrev ? 1 : 0,
-      this.engine.latchedIdx !== null ? 1 : 0,
-    ]);
+    return d;
   }
 
   async tick(policy: PolicyRunner): Promise<EpisodeStatus> {
     if (this.status.done) return this.status;
-    const obs = downsampleToObs(this.renderHi());
-    const action = await policy.act(obs, this.proprio(), this.instr);
-    const clip = (v: number) => Math.max(-1, Math.min(1, v));
-    const grip = action[2] > 0.5;
-    this.engine.controlStep(clip(action[0]) * C.maxStep,
-                            clip(action[1]) * C.maxStep, grip);
-    this.gripPrev = grip;
+    const action = await policy.act(this.world.renderObs(),
+                                    this.world.proprio(), this.instr);
+    this.world.step(action);
     this.t += 1;
     const success = this.tracker.update(this.engine);
     this.status = {

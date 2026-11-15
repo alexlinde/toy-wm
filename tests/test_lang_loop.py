@@ -33,6 +33,8 @@ class FakeS2:
     """Scripted System 2: one grounding answer; what-now answers in order;
     done answers in order (the last one repeats). Records every prompt."""
 
+    pixel = False
+
     def __init__(self, grounding, whatnow, done):
         self.grounding = grounding
         self.whatnow, self.done = list(whatnow), list(done)
@@ -110,6 +112,36 @@ def test_true_pairs_and_words(row1):
         d != "pedestal" for _o, d in L.true_pairs(sc2)) else []
     assert all((cl[1], cl[4]) in T.HELDOUT_COMBOS for cl in ho)
     assert L.pair_ids(("pink", "pedestal")).tolist() == [3, 4]
+
+
+class FramedS2(FakeS2):
+    """A scripted System 2 that, like LearnedSystem2, reads frames."""
+
+    pixel = True
+
+
+def test_frames_reach_a_frame_reading_system2(row1):
+    """The frame is rendered for a System 2 that reads frames even when
+    nothing records observations and the low level is not a pixel policy
+    (a learned System 2 over a teacher, record_obs False): every call gets
+    the current observation, never None."""
+    assert L.LearnedSystem2.pixel and not L.OracleSystem2.pixel
+    sc, clauses = row1
+    s2 = FramedS2(" ".join(L.true_pairs(sc)[0]), [" ".join(
+        L.true_pairs(sc)[0]), "done"], ["no", "yes", "yes"])
+    low = FakeLow(0.0)
+    assert not low.pixel
+    rec, arrays = _run(sc, clauses, s2, low, 2)
+    assert arrays["obs"].size == 0           # nothing recorded
+    assert len(s2.frames) == rec["n_calls"] >= 4
+    for fr in s2.frames:
+        assert isinstance(fr, np.ndarray) and fr.dtype == np.uint8
+        assert fr.shape == (128, 128, 3)
+    # a System 2 that does not read frames still gets none rendered for it
+    s3 = FakeS2(" ".join(L.true_pairs(sc)[0]), [" ".join(
+        L.true_pairs(sc)[0]), "done"], ["yes"])
+    _run(sc, clauses, s3, FakeLow(0.0), 2)
+    assert all(fr is None for fr in s3.frames)
 
 
 @pytest.mark.parametrize("k, t_count", [(1, 8), (2, 32)])

@@ -1,7 +1,9 @@
-"""Web export (world v5): the viewer's one instruction model and every
-cross-language fixture the web tests read. The checkpoint is an argument
-(it may be swapped later); everything else is derived from the surviving
-lab code.
+"""Web export (world v5): the viewer's instruction policy and the world /
+policy cross-language fixtures the web tests read. The checkpoint is an
+argument (it may be swapped later); everything else is derived from the
+surviving lab code. The language layer (System 2) has its own exporter,
+scripts/export_lang_web.py (web/public/model/lang/, fixtures lang_io.json
+and lang_loop.json); this script does not touch those.
 
   uv run python scripts/export_web.py \\
       --ckpt runs/<arm>/ckpt_<step>.pt --arm-id <arm> \\
@@ -9,7 +11,8 @@ lab code.
       --n-batch 4 --out-model-dir web/public/model \\
       --out-fixtures-dir web/fixtures
 
-web/public/model/ (stale *.onnx there are removed first)
+web/public/model/ (stale *.onnx directly in it are removed first; the
+lang/ subdirectory is left alone)
   manifest.json        the arm, its task, the DDIM-10 schedule the TS
                        sampler needs, the instruction vocabulary (object
                        colour and destination names, NULL ids, the

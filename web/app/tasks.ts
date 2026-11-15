@@ -1,66 +1,43 @@
-/** Task wiring (scene, instruction, URL state). Copy lives in content.ts.
+/** Task wiring (scene, typed text, URL state). Copy lives in content.ts.
  *
- * URL: ?seed=<seed>&obj=<object colour>&dest=<tile colour|pedestal>[&nm=1]
- * e.g. ?seed=35&obj=red&dest=cyan. Colours name scene CONTENT, so a link
- * may name something the seed's scene does not contain (or a word that is
- * no colour at all): the scene then uses a fallback (object slot 0, the
- * scene's first tile) and reports what was missing, for the page to say
- * so. A missing parameter is no request: the same fallback, nothing to
- * report. */
+ * URL: ?seed=<seed>&say=<url-encoded text>[&nm=1]
+ * e.g. ?seed=35&say=put%20the%20pink%20ball%20on%20the%20cyan%20tile.
+ * The text is what the user typed: an instruction for the language layer
+ * to ground and carry out, or a question about the scene. No `say` shows
+ * the scene and waits for text. No seed opens the example. */
 
+import { Pair, preprocessText } from "../lib/lang";
+import { Facts, factsOf, slotsOf, truthPairs } from "../lib/phrases";
 import {
-  DEST_PED, Goal4, OBJ_COLOR_NAMES, RecoveryInfeasible, Scene4Spec, Task4,
-  TILE_COLOR_NAMES, bindInstruction, destId, generateScene4, goalOfDest,
-  recoveryScene4, slotOfColor,
+  RecoveryInfeasible, Scene4Spec, generateScene4, recoveryScene4,
 } from "../lib/scenes4";
 import { EXAMPLE } from "./content";
 
-export const PEDESTAL = "pedestal";
-/** URL / UI name of each destination id (tile colours, then pedestal). */
-export const DEST_URL_NAMES = [...TILE_COLOR_NAMES, PEDESTAL] as const;
-
 export interface Cfg {
   seed: string;
-  /** requested object colour name (null: none requested) */
-  obj: string | null;
-  /** requested destination name: a tile colour or "pedestal" (null: none) */
-  dest: string | null;
+  /** the typed text (null: nothing asked yet) */
+  say: string | null;
   /** near-miss start */
   nearMiss: boolean;
 }
 
 export const DEFAULT_CFG: Cfg = {
-  seed: EXAMPLE.seed, obj: EXAMPLE.obj, dest: EXAMPLE.dest, nearMiss: false,
+  seed: EXAMPLE.seed, say: EXAMPLE.say, nearMiss: false,
 };
 
-export function objIdOf(name: string | null): number | null {
-  const i = (OBJ_COLOR_NAMES as readonly string[]).indexOf(name ?? "");
-  return i < 0 ? null : i;
-}
-
-export function destIdOf(name: string | null): number | null {
-  const i = (DEST_URL_NAMES as readonly string[]).indexOf(name ?? "");
-  return i < 0 ? null : i;
-}
-
-/** ?seed=..&obj=..&dest=..[&nm=1]; anything else in the query (e.g. a
- * retired task id) is ignored. No seed opens the example scene. */
+/** ?seed=..&say=..[&nm=1]; anything else in the query (e.g. the retired
+ * obj / dest) is ignored. No seed opens the example scene. */
 export function cfgFromQuery(q: URLSearchParams): Cfg {
   const seed = (q.get("seed") ?? "").trim();
   if (!seed) return DEFAULT_CFG;
-  const name = (k: string) => {
-    const v = (q.get(k) ?? "").trim().toLowerCase();
-    return v === "" ? null : v;
-  };
-  return { seed, obj: name("obj"), dest: name("dest"),
-           nearMiss: q.get("nm") === "1" };
+  const say = (q.get("say") ?? "").trim();
+  return { seed, say: say === "" ? null : say, nearMiss: q.get("nm") === "1" };
 }
 
 export function queryFromCfg(c: Cfg): string {
   const q = new URLSearchParams();
   q.set("seed", c.seed);
-  if (c.obj !== null) q.set("obj", c.obj);
-  if (c.dest !== null) q.set("dest", c.dest);
+  if (c.say !== null) q.set("say", c.say);
   if (c.nearMiss) q.set("nm", "1");
   return q.toString();
 }
@@ -74,64 +51,54 @@ export function seedPathFor(seed: string): string {
   return `web/${seed}/F4/0`;
 }
 
-export interface Resolved {
-  objSlot: number;
-  goalSlot: Goal4;
-  /** requested names this scene does not contain (null: honoured) */
-  missingObj: string | null;
-  missingDest: string | null;
-}
-
-/** The slot instruction a Cfg asks for in this scene, with fallbacks
- * (object slot 0; tile_a) for names the scene does not contain. */
-export function resolve(s: Scene4Spec, c: Cfg): Resolved {
-  const oid = objIdOf(c.obj);
-  const slot = oid === null ? null : slotOfColor(s, oid);
-  const did = destIdOf(c.dest);
-  const goal = did === null ? null : goalOfDest(s, did);
-  return { objSlot: slot ?? 0, goalSlot: goal ?? "tile_a",
-           missingObj: slot === null ? c.obj : null,
-           missingDest: goal === null ? c.dest : null };
-}
-
-/** UI name of a bound task's object colour and destination. */
-export function namesOf(t: Task4): { obj: string; dest: string } {
-  return { obj: OBJ_COLOR_NAMES[t.objects[t.objSlot].colorIdx],
-           dest: DEST_URL_NAMES[destId(t, t.goalSlot)] };
+/** Typed text -> the words System 2 reads: vocab.preprocess_text, then a
+ * trailing '.' dropped (the generators' prompts never end in one; the
+ * page shows the words it ran). */
+export function wordsOf(text: string): string[] {
+  const w = preprocessText(text).split(" ").filter((x) => x !== "");
+  while (w.length && w[w.length - 1] === ".") w.pop();
+  return w;
 }
 
 export interface MadeScene {
-  scene: Task4;
-  missingObj: string | null;
-  missingDest: string | null;
-  /** near-miss requested but this seed/instruction has none */
+  scene: Scene4Spec;
+  /** facts of the start frame (positions as the grammar reads them) */
+  facts: Facts;
+  /** what the typed words mean in this start frame (tasks.py grammar);
+   * null: not an instruction in the grammar, or it does not resolve */
+  truth: Pair[] | null;
+  /** near-miss requested but not possible here (no instruction the
+   * grammar resolves, or no legal start for it) */
   nearMissUnavailable: boolean;
 }
 
+/**
+ * The scene for a Cfg. A near-miss start needs an instruction: the typed
+ * words' first pair, resolved on the base scene, gets the lab's recovery
+ * start (recovery_scene4). The truth pairs are then read again on the
+ * scene actually shown (position words can change meaning when an
+ * object moves), which is the frame System 2 grounds on.
+ */
 export async function makeScene(c: Cfg): Promise<MadeScene> {
   const sp = seedPathFor(c.seed);
   const plain = await generateScene4(sp);
-  const r = resolve(plain, c);
-  let base: Scene4Spec = plain;
+  const words = c.say === null ? [] : wordsOf(c.say);
+  let scene = plain;
   let unavailable = false;
   if (c.nearMiss) {
-    try {
-      base = await recoveryScene4(sp, r.objSlot, r.goalSlot);
-    } catch (e) {
-      if (!(e instanceof RecoveryInfeasible)) throw e;
-      unavailable = true;
+    const first = truthPairs(factsOf(plain, null), words)?.[0] ?? null;
+    const sl = first ? slotsOf(plain, first) : null;
+    if (sl === null) unavailable = true;
+    else {
+      try {
+        scene = await recoveryScene4(sp, sl.objSlot, sl.goalSlot);
+      } catch (e) {
+        if (!(e instanceof RecoveryInfeasible)) throw e;
+        unavailable = true;
+      }
     }
   }
-  return { scene: bindInstruction(base, r.objSlot, r.goalSlot),
-           missingObj: r.missingObj, missingDest: r.missingDest,
+  const facts = factsOf(scene, null);
+  return { scene, facts, truth: truthPairs(facts, words),
            nearMissUnavailable: unavailable };
-}
-
-/** The destination choices a scene offers, left to right along the
- * ground: its two tiles and the pedestal (destination ids). */
-export function destChoices(s: Scene4Spec): number[] {
-  const at: [number, number][] = [[s.tileXa, s.tileColors[0]],
-                                  [s.tileXb, s.tileColors[1]],
-                                  [s.pedX, DEST_PED]];
-  return at.sort((a, b) => a[0] - b[0]).map(([, d]) => d);
 }

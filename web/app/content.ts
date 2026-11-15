@@ -32,6 +32,26 @@ export const LAB = {
   disturbedTrained: null as Frac | null,
   /** one sentence on which checkpoint the page shows and its own totals */
   pageModel: null as string | null,
+  // ---- System 2, the language layer (R8 amendments #9, #11-#13) --------
+  /** grounding exact match, trained reference combinations (G-i) */
+  groundingTrained: null as Frac | null,
+  /** grounding exact match, held-out reference combinations (G-ii) */
+  groundingHeldout: null as Frac | null,
+  /** done accuracy (D-i) */
+  doneAcc: null as Frac | null,
+  /** question exact match (Q-i) */
+  questionAcc: null as Frac | null,
+  /** the system (language layer driving the policy), single instructions,
+   * trained pairings (SYS-2, K = 2) */
+  systemSingle: null as Frac | null,
+  /** the same rows run by the policy alone with the instruction tokens */
+  systemTok: null as Frac | null,
+  /** two-step instructions, trained cells (S-iv) */
+  systemTwo: null as Frac | null,
+  /** episodes that ended on "done" without the lab's rule holding (S-ii) */
+  systemFalseDone: null as Frac | null,
+  /** one sentence on which System 2 checkpoint the page shows */
+  langModel: null as string | null,
 };
 
 export function fmtFrac(f: Frac | null): string {
@@ -42,26 +62,26 @@ export const SITE = {
   title: "toy-wm — policy viewer",
   heading: "toy-wm policy viewer",
   description:
-    "Watch a learned robot policy follow an instruction in a tiny 2D "
-    + "world, running live in your browser: put an object on a "
-    + "destination.",
+    "Type an instruction and watch a learned robot policy carry it out "
+    + "in a tiny 2D world, with a small language model deciding what you "
+    + "meant and when the job is done, all running in your browser.",
   intro:
-    "A small learned controller moves a gripper in a tiny 2D world, "
-    + "running live in your browser. You pick which object goes where; it "
-    + "pushes, carries and places the object to carry that out. It "
-    + "learned by imitating demonstrations. Nudge the object to see how "
-    + "it copes.",
+    "Two small learned models run live in your browser. A language model "
+    + "reads one camera frame and your words: it works out which object "
+    + "and which destination you mean, and later checks whether the job "
+    + "is done. A controller then pushes, carries or places the object. "
+    + "You can also ask questions about the scene. Nudge the object to "
+    + "see how they cope.",
 };
 
 /** The scene the page opens on: an EXAMPLE, labelled as such. Seed 35
  * (green block, pink ball; yellow and cyan tiles), pink -> cyan tile: a
  * pairing seen in training, in two of the colours world v5 added. Chosen
- * for its colours only — no model has run it yet; re-pick it (and say
- * why here) once the world-v5 model is trained. */
+ * for its colours only — re-pick it (and say why here) once the deployed
+ * models are trained. */
 export const EXAMPLE = {
   seed: "35",
-  obj: "pink",
-  dest: "cyan",
+  say: "put the pink ball on the cyan tile",
   note: "Example scene. Press New scene for a random one. Outcomes vary "
     + "from scene to scene; Details has the lab’s totals.",
 };
@@ -69,58 +89,109 @@ export const EXAMPLE = {
 export const TASK = {
   name: "Follow an instruction",
   code: "F4",
-  goalLab: "carry out one bound instruction (object × destination), "
-    + "given to the policy as two instruction tokens [object colour, "
-    + `destination]; success = the object within ${C.tolSuccess} u of the `
-    + "destination’s centre, settled (and resting on top, for the "
-    + `pedestal), held for ${C.holdSteps} steps; budget ${C.tMax} steps`,
+  goalLab: "System 2 grounds the words once (one or two clauses) into "
+    + "(object colour, destination) pairs and writes them as a canonical "
+    + "instruction; it names the next pair (the policy’s two instruction "
+    + "tokens) and checks `is <colour> on <destination>` every 8 steps; "
+    + "two yes answers in a row count, then it names the next pair or "
+    + "`done`. After `done` the gripper holds still; success = the lab’s "
+    + `tracker fires within ${2 * C.holdSteps} still steps (object within `
+    + `${C.tolSuccess} u of the destination’s centre, settled, on top for `
+    + `the pedestal, held ${C.holdSteps} steps; both pairs for two `
+    + `clauses); budget ${C.tMax} steps (${C.tMaxTwoStage} for two)`,
 };
 
-const pairText = ([o, d]: Pairing) => `${OBJ_COLOR_NAMES[o]} → `
-  + (d < TILE_COLOR_NAMES.length ? TILE_COLOR_NAMES[d] : "pedestal");
-const NEVER_TRAINED_TEXT = NEVER_TRAINED.map(pairText).join(", ");
+/** A pair as the page writes it: `red → cyan`, `green → pedestal`. */
+export const pairText = (oc: string, dw: string) => `${oc} → ${dw}`;
+const pairingText = ([o, d]: Pairing) => pairText(OBJ_COLOR_NAMES[o],
+  d < TILE_COLOR_NAMES.length ? TILE_COLOR_NAMES[d] : "pedestal");
+const NEVER_TRAINED_TEXT = NEVER_TRAINED.map(pairingText).join(", ");
 
-/** Instruction vocabulary. The pickers list only what the current scene
- * contains: its two objects, its two tiles and the pedestal. */
-export const INSTR = {
-  objLegend: "Object",
-  goalLegend: "Destination",
-  objLabel: (colour: string, shape: string) => `${colour} ${shape}`,
-  tileLabel: (colour: string) => `${colour} tile`,
-  pedLabel: "pedestal",
+/** The text box, the chips and the language-layer panel. */
+export const LANG = {
+  boxLabel: "Tell the robot what to do, or ask about the scene",
+  boxPlaceholder: "put the red block on the cyan tile",
+  run: "Run",
+  chipsLabel: "Examples for this scene",
+  chipKinds: { instruction: "Do", two: "Two steps", question: "Ask" },
+  readAs: "Read as",
+  unknownWords: (ws: string[]) => ws.length === 1
+    ? `The language model does not know the word “${ws[0]}”. It only `
+      + "knows the words of this world (about 130: colours, shapes, "
+      + "tile, pedestal, left, right, put, move, place, push, and a few "
+      + "question words), so nothing was run. Try one of the examples."
+    : `The language model does not know these words: ${ws.map((w) =>
+        `“${w}”`).join(", ")}. It only knows the words of this world, so `
+      + "nothing was run. Try one of the examples.",
+  unrouted: "Start an instruction with put, move, place or push, or a "
+    + "question with is, can, what, where, how or which. Nothing was run.",
+  routingNote: "An instruction starts with put, move, place or push; a "
+    + "question with is, can, what, where, how or which. The language model has no separate switch for this: "
+    + "the form of the sentence is the signal it was trained on.",
+  panelTitle: "Language layer",
+  understood: "Understood",
+  understoodNone: "Nothing it can act on",
+  trace: "Its working (the scene as it read it, step by step)",
+  working: (p: string) => `Working on ${p}`,
+  thinking: "Reading the scene…",
+  doneChecks: "Done checks (every 8 steps)",
+  doneCheckYes: "yes",
+  doneCheckNo: "no",
+  doneCheckHint: "Each mark is one check of “is it there yet?”. Two yes "
+    + "answers in a row count; then it decides the next step.",
+  endDone: "Done",
+  endNone: "I can’t find that in this scene",
+  endMalformed: "I could not make sense of that",
+  endTimeout: "Ran out of time",
+  truthTitle: "Lab rule check",
+  truthDelivered: (yes: boolean) => yes
+    ? "Delivered by the lab’s rule: yes"
+    : "Delivered by the lab’s rule: no",
+  truthTimeoutDone: "The lab’s rule held at some point during the run, "
+    + "but the language layer never said done.",
+  truthHint: "Computed from the simulator, not by either model: each "
+    + `object within ${C.tolSuccess} u of its destination, settled (on top, `
+    + `for the pedestal), for ${C.holdSteps} steps after it said done.`,
+  truthAgainst: (p: string) => `Checked against what your words mean in `
+    + `this scene: ${p}.`,
+  truthAgainstGrounded: "Your words are outside the phrasings this page "
+    + "can check by itself, so this checks what the model understood.",
+  truthMismatch: (meant: string, got: string) => `Your words mean ${meant} `
+    + `in this scene; the language model understood ${got}.`,
+  truthNoCheck: "Nothing to check: it named something this scene does "
+    + "not contain.",
+  answer: "Answer",
+  questionNoRun: "Questions are answered from the current frame; the "
+    + "robot does not move.",
   heldout: "Never demonstrated in training",
   heldoutHint: "Training never included this pairing of object colour and "
     + `destination. The lab holds out four (${NEVER_TRAINED_TEXT}) to test `
-    + "whether the model can combine what it learned. See Details for how "
+    + "whether the policy can combine what it learned. See Details for how "
     + "often it manages.",
-  missingObj: (asked: string, used: string) =>
-    `This scene has no “${asked}” object, so the ${used} one is used.`,
-  missingDest: (asked: string, used: string) =>
-    `This scene has no “${asked}” destination, so the ${used} is used.`,
-  tokensLine: "The policy is given the instruction as tokens (which "
-    + "colour of object, which destination), not as a picture: no goal "
-    + "marker is drawn, so it has to find both in the scene itself.",
   nearMiss: "Start from a near miss",
-  nearMissHint: "The object starts 7 to 12 units from its destination "
-    + "(beside the pedestal, for the pedestal) instead of far away.",
-  nearMissNone: "This seed has no legal near-miss start for this "
-    + "instruction, so the normal scene is shown.",
+  nearMissHint: "The object of the first instruction starts 7 to 12 units "
+    + "from its destination (beside the pedestal, for the pedestal) "
+    + "instead of far away.",
+  nearMissNone: "No near-miss start here (it needs an instruction this "
+    + "page can read in this scene, with a legal start), so the normal "
+    + "scene is shown.",
+  waiting: "Type an instruction or a question, or pick an example.",
+  s2ms: (ms: number) => `last language call ${ms.toFixed(0)} ms`,
 };
-
-/** The instruction as a sentence (the Goal box). */
-export function instructionSentence(obj: string, dest: string): string {
-  return `Put the ${obj} object on the ${dest}.`;
-}
 
 export const UI = {
   loadingModel: "Loading model…",
   loadingFiles: (done: number, total: number) =>
     `Loading model files (${done} of ${total})`,
+  loadingLang: "Loading the language model…",
   running: "Running",
   paused: "Paused",
-  ready: "Ready",
-  succeeded: (n: number) => `Succeeded in ${n} steps`,
   timedOut: "Timed out",
+  thinking: "Language model working",
+  declared: (n: number) => `Said done at step ${n}`,
+  refused: "Did not start",
+  answered: "Answered",
+  waiting: "Waiting for text",
   failed: "Error",
   retry: "Retry",
   newScene: "New scene",
@@ -128,9 +199,10 @@ export const UI = {
   pause: "Pause",
   resume: "Resume",
   nudge: "Nudge it",
-  nudgeHint: (lo: number, hi: number) => `Moves the object ${lo} to ${hi} `
-    + `units off its destination (success needs it within ${C.tolSuccess}), `
-    + "then the model carries on from there with a fresh time budget.",
+  nudgeHint: (lo: number, hi: number) => `Moves the object it is working `
+    + `on ${lo} to ${hi} units off its destination (success needs it within `
+    + `${C.tolSuccess}); the language layer then asks what to do next, `
+    + "with the same instruction and a fresh time budget.",
   timeBar: "Time used",
   timeText: (t: number, max: number) => `step ${t} of ${max}`,
   advanced: "Advanced",
@@ -185,6 +257,39 @@ export const DETAILS = {
     + "version of the same test.",
   seedTitle: "This page’s model.",
   seed: LAB.pageModel ?? PENDING,
+  langTitle: "The language layer.",
+  lang: "A small vision-language model (about 5 million parameters, "
+    + "trained from scratch in the lab) reads one 128-pixel frame and a "
+    + "short prompt, writes out its working (the objects, tiles and "
+    + "pedestal it sees, with positions in whole units) and then an "
+    + "answer. It knows only this world’s words. It is asked four kinds "
+    + "of thing: which object and destination your words mean (once, at "
+    + "the start), what to do next, whether an object is on its "
+    + "destination yet, and your questions.",
+  langResultsTitle: "How often it is right.",
+  langResults: "On the lab’s held-out frames: words to object and "
+    + `destination ${fmtFrac(LAB.groundingTrained)} (phrasings like those `
+    + `in training), ${fmtFrac(LAB.groundingHeldout)} (combinations of `
+    + `phrasings never trained); done checks ${fmtFrac(LAB.doneAcc)}; `
+    + `questions ${fmtFrac(LAB.questionAcc)}.`,
+  systemTitle: "The two together.",
+  system: "The lab’s held-out scenes, single instructions on trained "
+    + `pairings: ${fmtFrac(LAB.systemSingle)} with the language layer in `
+    + `charge, against ${fmtFrac(LAB.systemTok)} for the policy alone `
+    + "given the instruction tokens directly. Two-step instructions: "
+    + `${fmtFrac(LAB.systemTwo)}. Said done when the lab’s rule did not `
+    + `hold: ${fmtFrac(LAB.systemFalseDone)}.`,
+  langModel: LAB.langModel ?? PENDING,
+  routingTitle: "Instruction or question?",
+  langCompute: "Browser compute: the language model writes one word per "
+    + "pass and keeps what it has already read in a cache, so a done "
+    + "check (three short passes) is quick; understanding an instruction "
+    + "writes out the whole scene first and takes longer.",
+  langHonest: "The lab rule check under the language panel comes from "
+    + "the simulator, not from either model, so a wrong “done” shows up "
+    + "as such. For instructions the page reads your words itself with "
+    + "the same phrasing rules the training data used; words outside "
+    + "them are checked against what the model understood.",
   tokens: "The instruction reaches the policy only as two token ids (the "
     + "object’s colour; the destination, a tile colour or the pedestal). "
     + "They steer the image encoder and the action decoder; nothing about "
@@ -193,11 +298,15 @@ export const DETAILS = {
     + "denoising passes (expect a short pause on phones). The sampling "
     + "noise uses the browser’s own random stream, so per-scene outcomes "
     + "differ from the lab census; the numbers above are the lab’s.",
-  interactive: "“Nudge it” and the near-miss start are interactive "
-    + "features of this page. Near-miss scenes use the lab’s "
-    + "recovery-start construction (twinned and tested), but nudges and "
-    + "this page’s random seeds are not part of any lab census.",
+  interactive: "“Nudge it”, the near-miss start and typed text are "
+    + "interactive features of this page. Near-miss scenes use the lab’s "
+    + "recovery-start construction (twinned and tested), but nudges, "
+    + "this page’s random seeds and your own words are not part of any "
+    + "lab census. After a nudge the language layer does not re-read "
+    + "your words; it asks what to do next with the instruction it "
+    + "already understood.",
   goalLab: "Lab wording of the task",
   provenance: "Checkpoint",
+  langProvenance: "Language model",
   liveReadout: "Live readout",
 };
