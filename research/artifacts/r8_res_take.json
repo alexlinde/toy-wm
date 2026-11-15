@@ -1,0 +1,245 @@
+{
+ "stage": "take",
+ "seeds": [
+  0,
+  1,
+  2
+ ],
+ "table": {
+  "f4": {
+   "res": {
+    "trained": [
+     536,
+     540
+    ],
+    "never_trained": [
+     82,
+     108
+    ]
+   },
+   "ref": {
+    "trained": [
+     531,
+     540
+    ],
+    "never_trained": [
+     76,
+     108
+    ]
+   }
+  },
+  "rec": {
+   "res": {
+    "trained": [
+     487,
+     516
+    ],
+    "never_trained": [
+     76,
+     108
+    ]
+   },
+   "ref": {
+    "trained": [
+     484,
+     516
+    ],
+    "never_trained": [
+     76,
+     108
+    ]
+   }
+  },
+  "x2": {
+   "res": {
+    "trained": [
+     819,
+     864
+    ],
+    "never_trained": [
+     196,
+     432
+    ]
+   },
+   "ref": {
+    "trained": [
+     802,
+     864
+    ],
+    "never_trained": [
+     142,
+     432
+    ]
+   }
+  },
+  "f4_both": {
+   "res": {
+    "trained": [
+     443,
+     540
+    ],
+    "never_trained": [
+     69,
+     108
+    ]
+   },
+   "ref": {
+    "trained": [
+     427,
+     540
+    ],
+    "never_trained": [
+     67,
+     108
+    ]
+   }
+  },
+  "unperturbed": {
+   "res": {
+    "trained": [
+     1842,
+     1920
+    ],
+    "never_trained": [
+     354,
+     648
+    ]
+   },
+   "ref": {
+    "trained": [
+     1817,
+     1920
+    ],
+    "never_trained": [
+     294,
+     648
+    ]
+   }
+  }
+ },
+ "vs_ref": {
+  "f4": {
+   "n": 540,
+   "s_arm": 536,
+   "s_ref": 531,
+   "arm_only": 7,
+   "ref_only": 2,
+   "p": 0.1796875,
+   "delta": 5,
+   "regress": false
+  },
+  "f4_never_trained": {
+   "n": 108,
+   "s_arm": 82,
+   "s_ref": 76,
+   "arm_only": 17,
+   "ref_only": 11,
+   "p": 0.34492845088243484,
+   "delta": 6
+  },
+  "rec": {
+   "n": 516,
+   "s_arm": 487,
+   "s_ref": 484,
+   "arm_only": 23,
+   "ref_only": 20,
+   "p": 0.7607916425613439,
+   "delta": 3,
+   "regress": false
+  },
+  "rec_never_trained": {
+   "n": 108,
+   "s_arm": 76,
+   "s_ref": 76,
+   "arm_only": 17,
+   "ref_only": 17,
+   "p": 1.0,
+   "delta": 0
+  },
+  "x2": {
+   "n": 864,
+   "s_arm": 819,
+   "s_ref": 802,
+   "arm_only": 49,
+   "ref_only": 32,
+   "p": 0.07478815428283367,
+   "delta": 17,
+   "regress": false
+  },
+  "x2_never_trained": {
+   "n": 432,
+   "s_arm": 196,
+   "s_ref": 142,
+   "arm_only": 121,
+   "ref_only": 67,
+   "p": 0.00010023481098260338,
+   "delta": 54
+  },
+  "f4_both": {
+   "n": 540,
+   "s_arm": 443,
+   "s_ref": 427,
+   "arm_only": 71,
+   "ref_only": 55,
+   "p": 0.18122406088142373,
+   "delta": 16,
+   "regress": false
+  },
+  "f4_both_never_trained": {
+   "n": 108,
+   "s_arm": 69,
+   "s_ref": 67,
+   "arm_only": 18,
+   "ref_only": 16,
+   "p": 0.8641662404406816,
+   "delta": 2
+  },
+  "unperturbed": {
+   "n": 1920,
+   "s_arm": 1842,
+   "s_ref": 1817,
+   "arm_only": 79,
+   "ref_only": 54,
+   "p": 0.037028510064148625,
+   "delta": 25,
+   "regress": false
+  },
+  "unperturbed_never_trained": {
+   "n": 648,
+   "s_arm": 354,
+   "s_ref": 294,
+   "arm_only": 155,
+   "ref_only": 95,
+   "p": 0.00017832511915060923,
+   "delta": 60
+  }
+ },
+ "exploits": 0,
+ "R_i": "LEVER",
+ "R_ii": {
+  "regress": {
+   "f4": false,
+   "rec": false,
+   "x2": false,
+   "f4_both": false
+  },
+  "held": true
+ },
+ "classes": {
+  "res": {
+   "failed": 78,
+   "stall": 45,
+   "overshoot": 25,
+   "both": 13,
+   "rest_within_5u": 21
+  },
+  "ref": {
+   "failed": 103,
+   "stall": 76,
+   "overshoot": 19,
+   "both": 12,
+   "rest_within_5u": 31
+  }
+ },
+ "H_contact": "NOT SUPPORTED"
+}
