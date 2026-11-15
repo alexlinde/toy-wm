@@ -60,7 +60,7 @@ web/fixtures/ (committed)
                      level): per call t, kind, prompt, trace, answer; the
                      actions taken (float32, base64), the termination, the
                      tracker verdict and when the episode tracker fired.
-                     The rows above were picked so the prelim checkpoint
+                     The rows above were picked so the checkpoints (prelim, then r8_lang_s1)
                      covers single and two-clause success, a refusal, a
                      false done and a timeout (the last two are the
                      teacher's own two-instruction failures, amendment

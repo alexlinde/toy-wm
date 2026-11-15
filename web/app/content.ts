@@ -9,54 +9,56 @@ import { NEVER_TRAINED, OBJ_COLOR_NAMES, Pairing, TILE_COLOR_NAMES }
   from "../lib/scenes4";
 
 /* =========================================================================
- * LAB NUMBERS — PLACEHOLDERS (world v5).
- *
- * No world-v5 model has been trained yet: web/public/model holds a
- * throwaway smoke checkpoint that only pins the I/O contract. When the
- * deployed checkpoint has its census, fill every `null` below (k of n
- * from suite_f5_heldout_v1 / suite_f5_recovery_v1, 10-step sampler) and
- * the sentences in DETAILS pick them up. A `null` renders as PENDING.
+ * LAB NUMBERS — the shipped pair (R8): the widened-instruction policy,
+ * seed 1 of 3 (the median), and System 2 language seed 1 (the median by
+ * SYS-2 trained rows). 128 px world. Every figure below is the lab's
+ * measurement (RESULTS.md / R8 amendments #19-#21); the sentences in
+ * DETAILS quote them. Nothing here is computed by the page.
  * ======================================================================= */
 export interface Frac { k: number; n: number }
-export const PENDING = "[pending]";
+export const fmtFrac = (f: Frac): string =>
+  `${f.k.toLocaleString("en-US")} of ${f.n.toLocaleString("en-US")}`;
+const pct = (f: Frac): string => `${(100 * f.k / f.n).toFixed(1)}%`;
 export const LAB = {
-  /** one instruction, pairings seen in training (held-out census) */
-  singleTrained: null as Frac | null,
-  /** one instruction, the four never-trained pairings */
-  singleHeldout: null as Frac | null,
-  /** near-miss starts, pairings seen in training (recovery census) */
-  nearMissTrained: null as Frac | null,
-  /** near-miss starts, never-trained pairings */
-  nearMissHeldout: null as Frac | null,
-  /** one instruction under deliberate disturbance, trained pairings */
-  disturbedTrained: null as Frac | null,
-  /** one sentence on which checkpoint the page shows and its own totals */
-  pageModel: null as string | null,
-  // ---- System 2, the language layer (R8 amendments #9, #11-#13) --------
-  /** grounding exact match, trained reference combinations (G-i) */
-  groundingTrained: null as Frac | null,
-  /** grounding exact match, held-out reference combinations (G-ii) */
-  groundingHeldout: null as Frac | null,
-  /** done accuracy (D-i) */
-  doneAcc: null as Frac | null,
-  /** question exact match (Q-i) */
-  questionAcc: null as Frac | null,
-  /** the system (language layer driving the policy), single instructions,
-   * trained pairings (SYS-2, K = 2) */
-  systemSingle: null as Frac | null,
-  /** the same rows run by the policy alone with the instruction tokens */
-  systemTok: null as Frac | null,
-  /** two-step instructions, trained cells (S-iv) */
-  systemTwo: null as Frac | null,
-  /** episodes that ended on "done" without the lab's rule holding (S-ii) */
-  systemFalseDone: null as Frac | null,
-  /** one sentence on which System 2 checkpoint the page shows */
-  langModel: null as string | null,
+  // ---- the policy alone, instruction ids given directly ----------------
+  /** this seed: trained instructions, 850 fresh scenes */
+  singleTrained: { k: 850, n: 850 } as Frac,
+  /** this seed: near-miss starts, trained instructions */
+  nearMissTrained: { k: 172, n: 174 } as Frac,
+  /** this seed: a tile colour never paired with that object in training */
+  neverTile: { k: 128, n: 129 } as Frac,
+  /** this seed: blue to the pedestal (blue is never lifted in training) */
+  neverBluePed: { k: 15, n: 101 } as Frac,
+  /** this seed: shoved mid-episode, trained instructions */
+  disturbedTrained: { k: 764, n: 850 } as Frac,
+  /** three policy seeds pooled */
+  pooledTrained: { k: 2546, n: 2550 } as Frac,
+  pooledNearMiss: { k: 519, n: 522 } as Frac,
+  pooledNeverTile: { k: 386, n: 387 } as Frac,
+  pooledNeverBluePed: { k: 121, n: 303 } as Frac,
+  // ---- the whole system (typed words -> System 2 -> policy) ------------
+  /** shipped pair: trained instructions, fresh scenes + near-miss starts */
+  systemSingle: { k: 1022, n: 1024 } as Frac,
+  /** the same rows, the policy given the instruction ids directly */
+  systemTok: { k: 1022, n: 1024 } as Frac,
+  /** two instructions in one sentence */
+  systemTwo: { k: 248, n: 272 } as Frac,
+  /** phrasings built from reference combinations never seen in training */
+  systemNewPhrasing: { k: 688, n: 694 } as Frac,
+  /** three language seeds pooled */
+  pooledSystem: { k: 3062, n: 3072 } as Frac,
+  pooledSystemTok: { k: 3066, n: 3072 } as Frac,
+  pooledFalseDone: { k: 4, n: 3072 } as Frac,
+  pooledTwo: { k: 739, n: 816 } as Frac,
+  // ---- the language layer alone (shipped seed) -------------------------
+  groundingTrained: { k: 1999, n: 2000 } as Frac,
+  groundingHeldout: { k: 1918, n: 2000 } as Frac,
+  /** done checks: 99.2% of 8,000 frames */
+  doneAcc: "99.2%",
+  doneN: 8000,
+  questionAcc: { k: 2986, n: 3000 } as Frac,
+  whatNow: { k: 2987, n: 3000 } as Frac,
 };
-
-export function fmtFrac(f: Frac | null): string {
-  return f === null ? PENDING : `${f.k} of ${f.n}`;
-}
 
 export const SITE = {
   title: "toy-wm — policy viewer",
@@ -76,9 +78,7 @@ export const SITE = {
 
 /** The scene the page opens on: an EXAMPLE, labelled as such. Seed 35
  * (green block, pink ball; yellow and cyan tiles), pink -> cyan tile: a
- * pairing seen in training, in two of the colours world v5 added. Chosen
- * for its colours only — re-pick it (and say why here) once the deployed
- * models are trained. */
+ * pairing seen in training. Chosen for its colours only. */
 export const EXAMPLE = {
   seed: "35",
   say: "put the pink ball on the cyan tile",
@@ -242,21 +242,31 @@ export const DETAILS = {
     + "(~1e-6 per call) at contact bifurcations — physics replay of "
     + "identical actions cannot.",
   resultsTitle: "How often it succeeds.",
-  results: "The lab’s held-out scenes, 10-step sampler. One instruction, "
-    + `on pairings seen in training: ${fmtFrac(LAB.singleTrained)}; from a `
-    + `near-miss start: ${fmtFrac(LAB.nearMissTrained)}.`,
+  results: "The policy alone, given the instruction directly, is the "
+    + "widened-instruction policy, seed 1 of 3 (the median). On "
+    + `${LAB.singleTrained.n} fresh scenes with trained instructions it `
+    + `succeeds ${fmtFrac(LAB.singleTrained)}; from near-miss starts `
+    + `${fmtFrac(LAB.nearMissTrained)}. Pooled over the three seeds: `
+    + `${fmtFrac(LAB.pooledTrained)} and ${fmtFrac(LAB.pooledNearMiss)} `
+    + "near-miss.",
   heldoutTitle: "The never-demonstrated pairings",
-  heldoutResults: `(${NEVER_TRAINED_TEXT}): ${fmtFrac(LAB.singleHeldout)} `
-    + `as a single instruction, ${fmtFrac(LAB.nearMissHeldout)} from a near `
-    + "miss.",
+  heldoutResults: ` (${NEVER_TRAINED_TEXT}). A tile colour never paired `
+    + `with that object in training: ${fmtFrac(LAB.neverTile)} (three seeds `
+    + `pooled: ${fmtFrac(LAB.pooledNeverTile)}). Blue to the pedestal, which `
+    + `it does not manage: ${fmtFrac(LAB.neverBluePed)} (three seeds pooled: `
+    + `${fmtFrac(LAB.pooledNeverBluePed)}). Blue is never lifted in training; `
+    + "the policy mostly closes its gripper on nothing, and sometimes lifts "
+    + "the other object instead. A request like “move the blue one to the "
+    + "pedestal” is a real weakness of this model.",
   robustTitle: "Disturbance.",
-  robust: "Under deliberate disturbance (objects shaken and the "
-    + "gripper’s actions briefly overridden), one instruction on trained "
-    + `pairings: ${fmtFrac(LAB.disturbedTrained)}, against `
-    + `${fmtFrac(LAB.singleTrained)} undisturbed. “Nudge it” is a milder `
-    + "version of the same test.",
+  robust: "Shoved mid-episode (objects shaken and the gripper’s actions "
+    + "briefly overridden), trained instructions: "
+    + `${fmtFrac(LAB.disturbedTrained)}, against ${fmtFrac(LAB.singleTrained)} `
+    + "undisturbed. “Nudge it” is a milder version of the same test.",
   seedTitle: "This page’s model.",
-  seed: LAB.pageModel ?? PENDING,
+  seed: "The policy is the widened-instruction policy, seed 1 of 3 (the "
+    + "median), on 128-pixel observations; the numbers above are that "
+    + "seed’s.",
   langTitle: "The language layer.",
   lang: "A small vision-language model (about 5 million parameters, "
     + "trained from scratch in the lab) reads one 128-pixel frame and a "
@@ -267,19 +277,33 @@ export const DETAILS = {
     + "the start), what to do next, whether an object is on its "
     + "destination yet, and your questions.",
   langResultsTitle: "How often it is right.",
-  langResults: "On the lab’s held-out frames: words to object and "
-    + `destination ${fmtFrac(LAB.groundingTrained)} (phrasings like those `
-    + `in training), ${fmtFrac(LAB.groundingHeldout)} (combinations of `
-    + `phrasings never trained); done checks ${fmtFrac(LAB.doneAcc)}; `
-    + `questions ${fmtFrac(LAB.questionAcc)}.`,
+  langResults: "On frames from the policy’s own evaluation episodes "
+    + "(shipped language seed): words to object and destination "
+    + `${fmtFrac(LAB.groundingTrained)} (phrasings like those in training), `
+    + `${fmtFrac(LAB.groundingHeldout)} (combinations of phrasings never `
+    + `trained); “is it done?” correct on ${LAB.doneAcc} of `
+    + `${LAB.doneN.toLocaleString("en-US")} frames; questions about the `
+    + `scene ${fmtFrac(LAB.questionAcc)}; “what now?” `
+    + `${fmtFrac(LAB.whatNow)}.`,
   systemTitle: "The two together.",
-  system: "The lab’s held-out scenes, single instructions on trained "
-    + `pairings: ${fmtFrac(LAB.systemSingle)} with the language layer in `
-    + `charge, against ${fmtFrac(LAB.systemTok)} for the policy alone `
-    + "given the instruction tokens directly. Two-step instructions: "
-    + `${fmtFrac(LAB.systemTwo)}. Said done when the lab’s rule did not `
-    + `hold: ${fmtFrac(LAB.systemFalseDone)}.`,
-  langModel: LAB.langModel ?? PENDING,
+  system: "The shipped pair, typed instruction to language layer to "
+    + "policy, with the language layer also deciding when to stop. "
+    + `Trained instructions, fresh scenes plus near-miss starts: `
+    + `${fmtFrac(LAB.systemSingle)}, the same as feeding the policy the `
+    + `instruction ids directly (${fmtFrac(LAB.systemTok)}). Said done when `
+    + "the lab’s rule did not hold: 0; never said done when it held: 0; "
+    + "wrong object or destination: 0. Two instructions in one sentence "
+    + `(“… then …”): ${fmtFrac(LAB.systemTwo)} (${pct(LAB.systemTwo)}). `
+    + "Phrasings built from reference combinations never seen in training: "
+    + `${fmtFrac(LAB.systemNewPhrasing)}. Pooled over three language `
+    + `seeds: ${fmtFrac(LAB.pooledSystem)} against `
+    + `${fmtFrac(LAB.pooledSystemTok)} for direct instruction ids; false `
+    + `done ${fmtFrac(LAB.pooledFalseDone)}, missed done 0 of `
+    + `${LAB.pooledFalseDone.n.toLocaleString("en-US")}, wrong pair 0 of `
+    + `${LAB.pooledFalseDone.n.toLocaleString("en-US")}; two instructions `
+    + `${fmtFrac(LAB.pooledTwo)} (${pct(LAB.pooledTwo)}).`,
+  langModel: "The language layer is language seed 1 of 3, the median by "
+    + "trained rows of the whole-system test, final checkpoint.",
   routingTitle: "Instruction or question?",
   langCompute: "Browser compute: the language model writes one word per "
     + "pass and keeps what it has already read in a cache, so a done "
