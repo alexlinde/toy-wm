@@ -641,12 +641,14 @@ def whatnow_from_pairs(c: PhysicsConstants, facts: Facts, pairs) -> Sample:
 
 
 def gen_whatnow(c: PhysicsConstants, facts: Facts, rng, targets,
-                bad_clause: int) -> Sample:
+                bad_clause: int, avoid_never_trained: bool) -> Sample:
     """A canonical what-now sample on `targets` (1 or 2 (object colour,
     destination word) pairs, in order); bad_clause = -1, or the index of
     the clause whose object colour or tile colour (uniform among the
     colours of that kind absent from this frame) is replaced so that the
-    answer is `none`. Which targets to ask about (and so the outcome
+    answer is `none` (avoid_never_trained: the replacement pair is then
+    never a never-trained pairing, so a `none` prompt cannot carry one).
+    Which targets to ask about (and so the outcome
     class) is the caller's draw: data.py stratifies over the corpus."""
     targets = [tuple(t) for t in targets]
     if not 1 <= len(targets) <= MAX_CLAUSES:
@@ -660,6 +662,8 @@ def gen_whatnow(c: PhysicsConstants, facts: Facts, rng, targets,
         present_t = {t.colour for t in facts.tiles}
         swaps = [(x, dw) for x in OBJ_COLOURS if x not in present_o] + \
             [(oc, x) for x in TILE_COLOURS if x not in present_t]
+        if avoid_never_trained:
+            swaps = [s for s in swaps if not pair_heldout(*s)]
         targets[bad_clause] = _pick(rng, swaps)
     return whatnow_from_pairs(c, facts, targets)
 

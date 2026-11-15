@@ -334,7 +334,8 @@ def draw_state(corpus, g: int) -> dict:
 # ---------------------------------------------------------------- samples
 
 def sample_cfg_from(ck: dict) -> SampleCfg:
-    """The checkpoint's own training draw settings (fails if absent)."""
+    """The checkpoint's own training draw settings (fails if absent), with
+    never-trained questions kept: fixtures cover every asked pair."""
     a = ck["args"]
     return SampleCfg(a["done_pos_frac"], a["done_near_weight"],
                      a["done_near_band"], a["done_contact_weight"],
@@ -342,7 +343,8 @@ def sample_cfg_from(ck: dict) -> SampleCfg:
                      WhatnowCfg(a["whatnow_none_permille"],
                                 a["whatnow_x2_permille"],
                                 a["whatnow_x2_own_permille"],
-                                a["whatnow_s1_two_permille"]))
+                                a["whatnow_s1_two_permille"]),
+                     False)
 
 
 def category(kind: str, s) -> str:

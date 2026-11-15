@@ -384,7 +384,8 @@ def test_learned_plumbing(policy_ckpt, tmp_path):
         "300", "--eval-every", "3", "--eval-samples", "2",
         "--done-pos-frac", "0.5", "--done-near-weight", "4",
         "--done-near-band", "2", "--perception-warmup-steps", "0",
-        "--num-workers", "0", "--load-workers", "1", "--amp", "off"])
+        "--num-workers", "0", "--load-workers", "1", "--amp", "off",
+        "--skip-never-trained-questions", "0"])
     out = str(tmp_path / "sys")
     res = S.main(_sys_args(SUITE2, "0:1", out, policy_ckpt,
                            os.path.join(lo, "ckpt.pt"), 2, 3))

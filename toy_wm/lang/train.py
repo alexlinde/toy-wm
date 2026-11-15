@@ -19,7 +19,11 @@ grounding draws only the trained reference combinations).
       --eval-every 500 \\
       --eval-samples 512 --done-pos-frac 0.5 --done-near-weight 4 \\
       --done-near-band 2 --perception-warmup-steps 0 --num-workers 4 \\
-      --load-workers 4 --amp off
+      --load-workers 4 --amp off --skip-never-trained-questions 0
+
+--skip-never-trained-questions 1 drops done / what-now questions that ask a
+never-trained pair from the TRAINING sampler only (data.py docstring); the
+validation sets (--eval-corpus) always ask every pair.
 
 Outputs in OUT: ckpt.pt (last; carries config, vocabulary, args, step),
 best.pt, train_log.jsonl, composition.json.
@@ -38,8 +42,8 @@ import torch
 
 from toy_wm.world.constants import CONSTANTS
 from toy_wm.lang import tasks
-from toy_wm.lang.data import (AUX_NAMES, Corpus, LangDataset, WhatnowSampler,
-                              collate, parse_mixture)
+from toy_wm.lang.data import (AUX_NAMES, Corpus, DoneSampler, LangDataset,
+                              WhatnowSampler, collate, parse_mixture)
 from toy_wm.lang.evaluate import add_sampling_args, sample_cfg
 from toy_wm.lang.model import (ToyVLM, compute_weighted_loss, norm_frames,
                                save_checkpoint, standard_config)
@@ -140,6 +144,12 @@ def composition(corpus: Corpus) -> dict:
             "memory_bytes": corpus.memory_bytes()}
 
 
+def _done_comp(corpus: Corpus, cfg) -> dict:
+    return DoneSampler(corpus, cfg.done_pos_frac, cfg.done_near_weight,
+                       cfg.done_near_band, cfg.done_contact_weight,
+                       cfg.skip_never_trained).composition()
+
+
 def main(argv: list) -> dict:
     p = argparse.ArgumentParser(description="toy-wm System 2 trainer")
     p.add_argument("--corpus", required=True,
@@ -166,6 +176,11 @@ def main(argv: list) -> dict:
     p.add_argument("--num-workers", type=int, required=True)
     p.add_argument("--load-workers", type=int, required=True)
     p.add_argument("--amp", required=True, choices=["off", "bf16"])
+    p.add_argument("--skip-never-trained-questions", type=int, required=True,
+                   choices=[0, 1],
+                   help="1 = the training sampler never asks a done / "
+                        "what-now question about a never-trained pair "
+                        "(validation always asks all pairs)")
     p.add_argument("--compile", action="store_true",
                    help="torch.compile the model (cuda)")
     p.add_argument("--log-every", type=int, default=50)
@@ -179,7 +194,9 @@ def main(argv: list) -> dict:
     torch.manual_seed(a.seed)
     os.makedirs(a.out, exist_ok=True)
     mix = parse_mixture(a.mix)
-    cfg = sample_cfg(a, mix.get("whatnow", 0) > 0)
+    with_wn = mix.get("whatnow", 0) > 0
+    cfg = sample_cfg(a, with_wn, bool(a.skip_never_trained_questions))
+    vcfg = sample_cfg(a, with_wn, False)       # validation asks every pair
     wcfg = cfg.whatnow
     tok = Tokenizer.from_words(tasks.declared_words())
     t0 = time.time()
@@ -190,9 +207,16 @@ def main(argv: list) -> dict:
             "vocab_size": tok.get_vocab_size(), "mix": mix,
             "aux_heads": list(AUX_NAMES),
             "whatnow_cfg": vars(wcfg) if wcfg else None,
-            "whatnow_train": (WhatnowSampler(corpus, wcfg).composition()
+            "skip_never_trained_questions": a.skip_never_trained_questions,
+            "done_train": _done_comp(corpus, cfg) if "done" in mix else None,
+            "done_eval": _done_comp(ecorpus, vcfg) if "done" in mix else None,
+            "whatnow_train": (WhatnowSampler(corpus, wcfg,
+                                             cfg.skip_never_trained
+                                             ).composition()
                               if wcfg else None),
-            "whatnow_eval": (WhatnowSampler(ecorpus, wcfg).composition()
+            "whatnow_eval": (WhatnowSampler(ecorpus, wcfg,
+                                            vcfg.skip_never_trained
+                                            ).composition()
                              if wcfg else None)}
     with open(os.path.join(a.out, "composition.json"), "w") as f:
         json.dump(comp, f, indent=1)
@@ -207,7 +231,7 @@ def main(argv: list) -> dict:
         if not any(mix.get(k, 0) > 0 for k in m):
             continue
         ds = LangDataset(ecorpus, tok, m, split, f"val/{name}",
-                         a.eval_samples, cfg)
+                         a.eval_samples, vcfg)
         items = [ds[i] for i in range(len(ds))]
         val[name] = [col(items[k:k + a.batch])
                      for k in range(0, len(items), a.batch)]

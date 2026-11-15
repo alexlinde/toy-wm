@@ -45,7 +45,7 @@ def main():
     out["done_delivered"] = int(corpus.done_label.sum())
     mix = {"grounding": 0.4, "done": 0.3, "question": 0.3}
     ds = LangDataset(corpus, tok, mix, "train", "bench/0", a.n_samples,
-                     SampleCfg(0.5, 4.0, 2.0, 1.0, 0, None))
+                     SampleCfg(0.5, 4.0, 2.0, 1.0, 0, None, False))
     t0 = time.time()
     items = [ds[i] for i in range(a.n_samples)]
     out["dataset_samples_per_s_1proc"] = round(
