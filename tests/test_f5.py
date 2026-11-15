@@ -121,19 +121,20 @@ def test_generator_objects_clear_tiles_by_7():
 def test_pairings_and_never_trained():
     assert len(PAIRINGS) == 20 and len(set(PAIR_LABELS)) == 20
     assert {pair_label(p) for p in NEVER_TRAINED} == \
-        {"green-magenta", "red-cyan", "blue-ped", "pink-yellow"}
-    # one per object colour, on four different destinations; brown (3)
+        {"green-magenta", "red-cyan", "blue-brown", "pink-yellow"}
+    # one per object colour, on the four tile colours; the pedestal is
     # never held out; every object colour trained on 4 destinations and
-    # every destination with 3 object colours
+    # every destination with 3 object colours (the pedestal with 4)
     assert sorted(o for o, _ in NEVER_TRAINED) == [0, 1, 2, 3]
     assert len({d for _, d in NEVER_TRAINED}) == 4
-    assert 3 not in {d for _, d in NEVER_TRAINED}
+    assert DEST_PED not in {d for _, d in NEVER_TRAINED}
+    assert {d for _, d in NEVER_TRAINED} == {0, 1, 2, 3}
     for o in range(4):
         assert sum(1 for p in PAIRINGS if p[0] == o and not is_heldout(p)) \
             == 4
     for d in range(5):
         assert sum(1 for p in PAIRINGS if p[1] == d and not is_heldout(p)) \
-            == (4 if d == 3 else 3)
+            == (4 if d == DEST_PED else 3)
     for p in PAIRINGS:
         assert pair_from_label(pair_label(p)) == p
         assert all(ch.isalnum() or ch == "-" for ch in pair_label(p))

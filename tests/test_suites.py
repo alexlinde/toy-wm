@@ -24,12 +24,12 @@ def test_build_suite_deterministic():
 # the retired `marker` key left scene dicts and suite headers (scenes,
 # ids, order and every other field unchanged; scene hashes move).
 KEPT_SUITE_SHA = {
-    "suite_f5_dev_small_v1.json": "d6b5e4149c0e97869fe41ca8a03ab2d13908d6e371c96aa8a4c33e15c33a97ee",
-    "suite_f5_dev_v1.json": "f8a993c839bedf8b258c08f6eb24007552b1b7f9a394a500bf0b6b63d5b3ffa1",
-    "suite_f5_heldout_v1.json": "37f05cb35141c0a0e506eafe6604b59621da342aa57c94279df5a8ee3fd0b946",
-    "suite_f5_recovery_v1.json": "41d1051c17a55bd3bba1d0a572f3108d79dcc14df2b3fe39993576844d231974",
-    "suite_f5x2_dev_v1.json": "ddb2b17d18c09a2077326826582d2afad13f291e73eea7e7ac1f8255a700259d",
-    "suite_f5x2_heldout_v1.json": "b218cb1564fcce2cc2314c9b558c31c77be1f8eb613868c28c4cb02bb4c34192",
+    "suite_f5_dev_small_v1.json": "021793f6642d13445caa14bf8a05fdb050624791af9efcc08defa0032d567a75",
+    "suite_f5_dev_v1.json": "89d922d7622288b3f65741249c104045bda5cdefb2da1d333b9e57a17b7a779d",
+    "suite_f5_heldout_v1.json": "b2e4f3c1a98e80343e8f2548b3a2025b6ec3a0f263bfe659c668c4067f8721e7",
+    "suite_f5_recovery_v1.json": "0124d60d0e7fe21578087e784b556f100fe7c1bf95ff5a45e0ee6668b767427e",
+    "suite_f5x2_dev_v1.json": "d3560607e1360cbc7a8908c1e874cd73ecbbf77c17fba3e207b3c552c17433fe",
+    "suite_f5x2_heldout_v1.json": "e87293fd6cbbcfa240d62466d1ce9fa88d29a465687da0d42cc29c80c84e2969",
 }
 
 
@@ -130,7 +130,7 @@ def test_suite_rows_carry_pairing_and_heldout():
         assert rec["scene"]["heldout"] is is_heldout(t.pair)
         per[t.pair] = per.get(t.pair, 0) + 1
     assert len(per) == 20 and min(per.values()) >= 25
-    assert sum(n for p, n in per.items() if is_heldout(p)) == 230
+    assert sum(n for p, n in per.items() if is_heldout(p)) == 184
 
 
 @pytest.mark.parametrize("name", ["r4_corpus_channel_xl",

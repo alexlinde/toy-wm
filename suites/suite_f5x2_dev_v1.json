@@ -7,7 +7,7 @@
  "never_trained": [
   "green-magenta",
   "red-cyan",
-  "blue-ped",
+  "blue-brown",
   "pink-yellow"
  ],
  "cells": [
@@ -211,9 +211,9 @@
     ],
     "v": 5,
     "band": "blue-brown+red-ped",
-    "heldout": false
+    "heldout": true
    },
-   "scene_hash": "9499f33f0eac92ab949a4f3f7f62e70b5f71531b9894b1f7e00ed9e6814f4f8c"
+   "scene_hash": "b6938df13945124e6efe1997a98a9602b6616a1254e0b44dd425344327ccba7d"
   },
   {
    "scene": {
@@ -334,9 +334,9 @@
     ],
     "v": 5,
     "band": "blue-ped+red-brown",
-    "heldout": true
+    "heldout": false
    },
-   "scene_hash": "1dd39ce013e9f853a8f885cfeace6b3cf32c18b823bba48e956a0dbc0f82a1e4"
+   "scene_hash": "ae663b1284ea5420ff1949dac3eb4df0ef3ac72c7803f03654e1d6cbf13dd662"
   },
   {
    "scene": {
@@ -457,9 +457,9 @@
     ],
     "v": 5,
     "band": "red-brown+blue-ped",
-    "heldout": true
+    "heldout": false
    },
-   "scene_hash": "572eef31d27d89846267cada037bdbd07bcd960f752d498a907c79dec6a4e4b2"
+   "scene_hash": "533589de92681e1f592e8aca685bbd54face1e47a7575ec9a3c304d731374fd6"
   },
   {
    "scene": {
@@ -580,9 +580,9 @@
     ],
     "v": 5,
     "band": "red-ped+blue-brown",
-    "heldout": false
+    "heldout": true
    },
-   "scene_hash": "5fa4c13b38082ea810f22e89540f89356a420dcc75b0f2f2f841de9264d1877e"
+   "scene_hash": "4ee47caa73b6371b9eee111056146a498a63198517b45f37d3eac6152f9aff80"
   },
   {
    "scene": {
@@ -867,9 +867,9 @@
     ],
     "v": 5,
     "band": "blue-ped+red-yellow",
-    "heldout": true
+    "heldout": false
    },
-   "scene_hash": "88120fe48c7e237c9c74d7087cf15f8a609f7429bc29efe5d60dc660e8b5cf11"
+   "scene_hash": "2b08e73cb257f82e30838a57cb07c1a78f1f026e5a7d2e738e2ea4e108ef3d67"
   },
   {
    "scene": {
@@ -1031,9 +1031,9 @@
     ],
     "v": 5,
     "band": "red-yellow+blue-ped",
-    "heldout": true
+    "heldout": false
    },
-   "scene_hash": "9da84b2d2e854e01f474000bcadffde378708a7eebf96f37db773f0eb184e4ac"
+   "scene_hash": "f093bf95294e671864d6b22c73111bbc5b9931a666585b761293a47b6bb01a61"
   },
   {
    "scene": {
@@ -4147,9 +4147,9 @@
     ],
     "v": 5,
     "band": "blue-brown+green-ped",
-    "heldout": false
+    "heldout": true
    },
-   "scene_hash": "8821c36f9529b9a757756a6907f539121da9a08d21a63ace31e47f720515d677"
+   "scene_hash": "16e1f48147dfc66ea8ed547127aa8a6601f40cb550d6c30a9757b132a9d8b4ec"
   },
   {
    "scene": {
@@ -4270,9 +4270,9 @@
     ],
     "v": 5,
     "band": "blue-ped+green-brown",
-    "heldout": true
+    "heldout": false
    },
-   "scene_hash": "501c01148bf5e80e8ea736db4d10969e5aac435ddb93ee0bd4108d3b38812ec4"
+   "scene_hash": "75cb7fef23359b8cd67411a2bc9118a2ff9da74ed96a6a8e1f9226872ad30e89"
   },
   {
    "scene": {
@@ -4393,9 +4393,9 @@
     ],
     "v": 5,
     "band": "green-brown+blue-ped",
-    "heldout": true
+    "heldout": false
    },
-   "scene_hash": "c449dfd41b2bbf956b6e92191ef93c77adec3098b8b48f65e0aeb95bbbb2640f"
+   "scene_hash": "d0f82cb0bcf7456a6114bb6f31cc5398eee652511e095002be61a7f693bb8abe"
   },
   {
    "scene": {
@@ -4516,9 +4516,9 @@
     ],
     "v": 5,
     "band": "green-ped+blue-brown",
-    "heldout": false
+    "heldout": true
    },
-   "scene_hash": "8db86e1ce87132877f9320322257e21ded35f53bb37be32029ad53867405aff7"
+   "scene_hash": "722c7a53c9ae2ad6f4cf50e2ad162741bb2528c82c1345474e0bc7243b1a5c80"
   },
   {
    "scene": {
@@ -5131,9 +5131,9 @@
     ],
     "v": 5,
     "band": "red-brown+blue-ped",
-    "heldout": true
+    "heldout": false
    },
-   "scene_hash": "f6b4bb7ea0a575b461fc46c0cf776ff80f18a9457c2dda608bda59905787470f"
+   "scene_hash": "07517452cd0cf4b3ad1f731bfbe8fedb04254d4922dbd9ee0244a08446178df5"
   },
   {
    "scene": {
@@ -5172,9 +5172,9 @@
     ],
     "v": 5,
     "band": "red-magenta+blue-brown",
-    "heldout": false
+    "heldout": true
    },
-   "scene_hash": "23d6fa7a47f3172514290f28954cb7ada00e42cdce44e12942973e211f4431f6"
+   "scene_hash": "89efa17eed89a3308e8718246be3c40afe91893d6fa8dd2876a108d9cc04189e"
   },
   {
    "scene": {
@@ -5213,9 +5213,9 @@
     ],
     "v": 5,
     "band": "red-magenta+blue-ped",
-    "heldout": true
+    "heldout": false
    },
-   "scene_hash": "edfdda7843cba6dc9bbf93de0b9456e27a28d5fb7ef2c00909e8fe8ddf3afe1b"
+   "scene_hash": "dfd2296abf9918c8315f060d1a7554657ca7ef917e4f36bd714c9693438c3067"
   },
   {
    "scene": {
@@ -5254,9 +5254,9 @@
     ],
     "v": 5,
     "band": "red-ped+blue-brown",
-    "heldout": false
+    "heldout": true
    },
-   "scene_hash": "4e37d1ef1ca48112e35e99d9ef3339396a79e867e1c1fa91eb61006b22bf6213"
+   "scene_hash": "ac7d1f769d8d2c9e87b2ca9287f44e263768b48092c42807738401edc96e7530"
   },
   {
    "scene": {
@@ -5336,9 +5336,9 @@
     ],
     "v": 5,
     "band": "blue-brown+red-magenta",
-    "heldout": false
+    "heldout": true
    },
-   "scene_hash": "8b66b10e1a3dce478a2336075bd1134614b3d5ab8f4c6337e8e0d99d10c5575d"
+   "scene_hash": "834688af2275031789d97f8f8972f3bab677d7fa2c08ed608fa8224c70e84d8a"
   },
   {
    "scene": {
@@ -5377,9 +5377,9 @@
     ],
     "v": 5,
     "band": "blue-brown+red-ped",
-    "heldout": false
+    "heldout": true
    },
-   "scene_hash": "50cd91472a2e791bf4e9055cda50142839649594a267f5a6b42c6bc4bc117409"
+   "scene_hash": "204f7a322642807b087e45a4e25b41cec9f18bed26efbf33fc75f967ae7baffe"
   },
   {
    "scene": {
@@ -5500,9 +5500,9 @@
     ],
     "v": 5,
     "band": "blue-ped+red-brown",
-    "heldout": true
+    "heldout": false
    },
-   "scene_hash": "47abd01a6c5f7a39e1b58880d733d656a31b1e92026e8418e1079326e68b537e"
+   "scene_hash": "1313f9e4cb56f736d78130441c9719c0d993dbe5d7a6ba3fe651d6b48fb6e69e"
   },
   {
    "scene": {
@@ -5541,9 +5541,9 @@
     ],
     "v": 5,
     "band": "blue-ped+red-magenta",
-    "heldout": true
+    "heldout": false
    },
-   "scene_hash": "a8ca8e10a6733129b0a3f9194a33b6ccdff65de401b6ac0c29585813dab11e2f"
+   "scene_hash": "56cd24de673049874eb15e16dc648a6f33ce5df200a8bcd69cb8e6a552bd8c90"
   },
   {
    "scene": {
@@ -5705,9 +5705,9 @@
     ],
     "v": 5,
     "band": "blue-brown+green-ped",
-    "heldout": false
+    "heldout": true
    },
-   "scene_hash": "e79b355cb5df615b96eeef5f916fe9e26bcf77d694dc9c96c321e9d1be1f2453"
+   "scene_hash": "7e5f1ec3f684552571e98b6c56d6250466d1ccb645628df1ba39b91044a507e8"
   },
   {
    "scene": {
@@ -5787,9 +5787,9 @@
     ],
     "v": 5,
     "band": "blue-ped+green-brown",
-    "heldout": true
+    "heldout": false
    },
-   "scene_hash": "938f02a9a152699a3bc2b6a1092ed47acd1ac23cbfbf2d3c0d398ee9397852ba"
+   "scene_hash": "209aeb3dadf60f12617acb4f3f349d6fa7d501ca47ea077bce4aba1a4e0f67fc"
   },
   {
    "scene": {
@@ -5951,9 +5951,9 @@
     ],
     "v": 5,
     "band": "green-brown+blue-ped",
-    "heldout": true
+    "heldout": false
    },
-   "scene_hash": "c85df4eeead7a48e1f4b13a91f7feae124aae7244168677e2f16d4172f337c24"
+   "scene_hash": "478de4b77787e0beeb8659d7215753c5975af5a044fd36154b2d535242d05a8b"
   },
   {
    "scene": {
@@ -6033,10 +6033,10 @@
     ],
     "v": 5,
     "band": "green-ped+blue-brown",
-    "heldout": false
+    "heldout": true
    },
-   "scene_hash": "0e6292e33c1424645765e76990d00d13582d33c9ddc2991302885f2131e4a15c"
+   "scene_hash": "553de030f48fedf980a3b9c76e4f7b930a0f3d6291fee5da958c67d049dd4694"
   }
  ],
- "suite_hash": "7a7c4640882173071dbca1008c370abe3d38f7b416d2f33e4d830d7c2064f080"
+ "suite_hash": "d7690b74408b33a5bd31141f4e08fe24c86debf9852337b4d36dccb91500d83d"
 }

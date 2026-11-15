@@ -7,7 +7,7 @@
  "never_trained": [
   "green-magenta",
   "red-cyan",
-  "blue-ped",
+  "blue-brown",
   "pink-yellow"
  ],
  "instructions": [
@@ -363,9 +363,9 @@
     "goal_slot": "tile_a",
     "v": 5,
     "band": "blue-brown",
-    "heldout": false
+    "heldout": true
    },
-   "scene_hash": "c30ebb934df1a8f75eab616f7fe213129ed0d05628ea251c5fa08a9c14558ad8"
+   "scene_hash": "fd747e3a1aa88382b2f355d84ed0a6269a5cdb11a5064092458180995ac4b89b"
   },
   {
    "scene": {
@@ -429,9 +429,9 @@
     "goal_slot": "ped",
     "v": 5,
     "band": "blue-ped",
-    "heldout": true
+    "heldout": false
    },
-   "scene_hash": "b1015f671d485f8614adf0b497738447370c4601993d7d1a1e288a5a620e91a7"
+   "scene_hash": "96f8715d1cf39f626db2e06e060a04ca6ccbdac0a53d4286ba574aa5722a3e43"
   },
   {
    "scene": {
@@ -830,5 +830,5 @@
    "scene_hash": "b12b69d1217958d915717b5730a22b9b776af38d37c963136424b07633f88726"
   }
  ],
- "suite_hash": "b79eadb7ea7c33c4314bfbf85114852dd397020e398a0d71ef22acbd627d0262"
+ "suite_hash": "a8d1ad41109ab23242fa7aec47738833586be92ad682461b487cc943422215d9"
 }
