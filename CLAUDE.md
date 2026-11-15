@@ -21,7 +21,7 @@ Grep research/ before designing anything (LEARNINGS B11).
 ## Commands
 
 ```bash
-uv run python -m pytest                       # <60 s, must stay green
+uv run python -m pytest                       # ~80 s, must stay green
 uv run python scripts/make_suites.py --out-dir suites
 # demos (world v5). --task commanded|commanded_rec|commanded2; --bands is
 # trained | heldout | all, or pairing labels like red-cyan,green-ped
