@@ -1,15 +1,19 @@
 /**
  * Rasterizer: TS half of the contract with toy_wm/world/raster.py.
- * Same 256x256 supersampled grid, same painter order, same colors; the
- * 64x64 obs downsample uses round-half-to-even to match numpy exactly.
+ * Same named constants (ARENA_U units, OBS_PX obs side, SS supersample,
+ * HI = OBS_PX * SS hi-res grid), same painter order, same colors; the
+ * SS x SS obs downsample uses round-half-to-even to match numpy exactly.
  * No goal marker is drawn (retired with the marker-based tasks).
  * Golden fixtures: web/fixtures/frames4.json (byte-exact obs).
  */
 
 import { C, Shape } from "./scenes";
 
-export const SCALE = 4;
-export const HI = 64 * SCALE;
+export const ARENA_U = 64;              // arena width and height, units
+export const OBS_PX = 128;              // observation side, px (world v4)
+export const SS = 2;                    // supersample factor
+export const HI = OBS_PX * SS;          // hi-res side, px
+export const HI_PER_U = HI / ARENA_U;   // hi-res px per unit
 
 export const COLOR_BG = [18, 18, 24] as const;
 export const COLOR_GROUND = [70, 70, 78] as const;
@@ -31,20 +35,20 @@ export interface DrawObject {
 
 // world coords of supersampled pixel centers (row 0 = top)
 function worldX(col: number): number {
-  return (col + 0.5) / SCALE;
+  return (col + 0.5) / HI_PER_U;
 }
 function worldZ(row: number): number {
-  return 64.0 - (row + 0.5) / SCALE;
+  return ARENA_U - (row + 0.5) / HI_PER_U;
 }
 
 function paintCircle(
   img: Uint8Array, cx: number, cz: number, r: number, color: readonly number[],
 ): void {
   const r2 = r * r;
-  const rowLo = Math.max(0, Math.floor((64 - cz - r) * SCALE) - 1);
-  const rowHi = Math.min(HI - 1, Math.ceil((64 - cz + r) * SCALE) + 1);
-  const colLo = Math.max(0, Math.floor((cx - r) * SCALE) - 1);
-  const colHi = Math.min(HI - 1, Math.ceil((cx + r) * SCALE) + 1);
+  const rowLo = Math.max(0, Math.floor((ARENA_U - cz - r) * HI_PER_U) - 1);
+  const rowHi = Math.min(HI - 1, Math.ceil((ARENA_U - cz + r) * HI_PER_U) + 1);
+  const colLo = Math.max(0, Math.floor((cx - r) * HI_PER_U) - 1);
+  const colHi = Math.min(HI - 1, Math.ceil((cx + r) * HI_PER_U) + 1);
   for (let row = rowLo; row <= rowHi; row++) {
     const dz = worldZ(row) - cz;
     for (let col = colLo; col <= colHi; col++) {
@@ -71,10 +75,10 @@ function paintBox(
 ): void {
   const rad = half * Math.SQRT2 + 0.5;
   const ca = Math.cos(angle), sa = Math.sin(angle);
-  const rowLo = Math.max(0, Math.floor((64 - cz - rad) * SCALE) - 1);
-  const rowHi = Math.min(HI - 1, Math.ceil((64 - cz + rad) * SCALE) + 1);
-  const colLo = Math.max(0, Math.floor((cx - rad) * SCALE) - 1);
-  const colHi = Math.min(HI - 1, Math.ceil((cx + rad) * SCALE) + 1);
+  const rowLo = Math.max(0, Math.floor((ARENA_U - cz - rad) * HI_PER_U) - 1);
+  const rowHi = Math.min(HI - 1, Math.ceil((ARENA_U - cz + rad) * HI_PER_U) + 1);
+  const colLo = Math.max(0, Math.floor((cx - rad) * HI_PER_U) - 1);
+  const colHi = Math.min(HI - 1, Math.ceil((cx + rad) * HI_PER_U) + 1);
   for (let row = rowLo; row <= rowHi; row++) {
     const dz = worldZ(row) - cz;
     for (let col = colLo; col <= colHi; col++) {
@@ -87,8 +91,8 @@ function paintBox(
   }
 }
 
-/** Render one frame at 256x256 RGB (Uint8Array length HI*HI*3). */
-export function drawScene256(
+/** Render one frame at HI x HI RGB (Uint8Array length HI*HI*3). */
+export function drawSceneHi(
   effectorX: number, effectorZ: number, gripClosed: boolean,
   objects: DrawObject[], pedX: number | null,
   tiles: [number, readonly number[]][] | null,
@@ -143,19 +147,20 @@ function roundHalfEven(x: number): number {
   return f % 2 === 0 ? f : f + 1;
 }
 
-/** Box-downsample 256 -> 64x64x3 uint8, matching raster.py exactly. */
-export function downsampleToObs(img256: Uint8Array): Uint8Array {
-  const out = new Uint8Array(64 * 64 * 3);
-  for (let r = 0; r < 64; r++) {
-    for (let c = 0; c < 64; c++) {
+/** Box-downsample HI -> OBS_PX x OBS_PX x 3 uint8 (SS x SS mean),
+ * matching raster.py exactly. */
+export function downsampleToObs(imgHi: Uint8Array): Uint8Array {
+  const out = new Uint8Array(OBS_PX * OBS_PX * 3);
+  for (let r = 0; r < OBS_PX; r++) {
+    for (let c = 0; c < OBS_PX; c++) {
       for (let ch = 0; ch < 3; ch++) {
         let sum = 0;
-        for (let dr = 0; dr < SCALE; dr++) {
-          for (let dc = 0; dc < SCALE; dc++) {
-            sum += img256[((r * SCALE + dr) * HI + (c * SCALE + dc)) * 3 + ch];
+        for (let dr = 0; dr < SS; dr++) {
+          for (let dc = 0; dc < SS; dc++) {
+            sum += imgHi[((r * SS + dr) * HI + (c * SS + dc)) * 3 + ch];
           }
         }
-        out[(r * 64 + c) * 3 + ch] = roundHalfEven(sum / 16.0);
+        out[(r * OBS_PX + c) * 3 + ch] = roundHalfEven(sum / (SS * SS));
       }
     }
   }

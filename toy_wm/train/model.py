@@ -12,9 +12,14 @@ Instruction tokens (ModelConfig.instr): the instruction ids
 [obj1, goal1, obj2, goal2] are embedded (obj table 3x16, goal table 4x16,
 shared by both pairs) into a 64-d vector that is concatenated to the
 trunk's cond before the diffusion head AND drives FiLM of the trunk's
-three conv blocks (zero-init). "film" uses the instruction-independent
+four conv blocks (zero-init). "film" uses the instruction-independent
 aux target (aux_targets_instr); "filmg" adds the instruction-grounded
-aux target (aux_targets_ground)."""
+aux target (aux_targets_ground).
+
+ModelConfig.obs_px records the observation resolution the model was built
+for (world v4: raster.OBS_PX = 128); config_from_dict refuses a config
+without it or with another value, so a pre-v4 (64 px) checkpoint fails
+loudly at load."""
 
 from dataclasses import asdict, dataclass
 
@@ -25,6 +30,7 @@ from toy_wm.train.dataset import (AUX_DIM_GROUND, AUX_DIM_INSTR, INSTR_LEN,
                                   N_GOAL_IDS, N_OBJ_IDS)
 from toy_wm.train.heads.dp import DPHead
 from toy_wm.train.trunk import Trunk
+from toy_wm.world.raster import OBS_PX
 
 ACT_DIM = 3
 EXEC_HORIZON = 8   # T_a (diff D3)
@@ -50,6 +56,7 @@ class ModelConfig:
     dp_kernel: int
     dp_time_dim: int
     instr: str                 # INSTR_MODES
+    obs_px: int                # observation side the model was built for
 
 
 def config_for(arm: str, horizon: int, trunk: str, instr: str) -> ModelConfig:
@@ -62,7 +69,7 @@ def config_for(arm: str, horizon: int, trunk: str, instr: str) -> ModelConfig:
     return ModelConfig(
         arm=arm, trunk=trunk, horizon=horizon, act_dim=ACT_DIM, num_kp=32,
         cond_dim=128, dp_steps=100, dp_kernel=5, dp_time_dim=64,
-        instr=instr,
+        instr=instr, obs_px=OBS_PX,
     )
 
 
@@ -91,8 +98,11 @@ class PolicyModel(nn.Module):
         self.cfg = cfg
         if cfg.instr not in INSTR_MODES:
             raise ValueError(f"unknown instr mode {cfg.instr!r}")
+        if cfg.obs_px != OBS_PX:
+            raise ValueError(f"model config obs_px {cfg.obs_px} != this "
+                             f"world's OBS_PX {OBS_PX}")
         self.trunk = Trunk(num_kp=cfg.num_kp, cond_dim=cfg.cond_dim,
-                           film_dim=INSTR_VEC)
+                           film_dim=INSTR_VEC, ssm_grid=cfg.obs_px // 8)
         # ssm_aux (R4.5 B10 candidate b): attribute-reconstruction head
         # on the cond vector, trained jointly (weight AUX_W), discarded
         # at deploy. Layout: aux_targets_instr (12); "filmg" adds the
@@ -168,7 +178,16 @@ def config_to_dict(cfg: ModelConfig) -> dict:
 def config_from_dict(d: dict) -> ModelConfig:
     """Strict load: the dict must carry exactly the ModelConfig fields
     (unknown or missing fields raise TypeError) with a live arm/trunk/
-    instr."""
+    instr, made for this world's observation size (no obs_px: the
+    checkpoint predates world v4 and is refused; there is no
+    compatibility path)."""
+    if "obs_px" not in d:
+        raise ValueError("checkpoint config has no obs_px: it predates "
+                         f"world v4 ({OBS_PX} px observations) and cannot "
+                         "be loaded; retrain at world v4")
+    if d["obs_px"] != OBS_PX:
+        raise ValueError(f"checkpoint was made for {d['obs_px']} px "
+                         f"observations; this world renders {OBS_PX} px")
     cfg = ModelConfig(**d)
     if cfg.arm not in ARMS:
         raise ValueError(f"unknown arm {cfg.arm!r}")

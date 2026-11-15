@@ -13,11 +13,13 @@ torch = pytest.importorskip("torch")
 
 from toy_wm.data.collect import CELLS4, run_collection, scene_dict_of  # noqa: E402
 from toy_wm.data.rollout import rollout  # noqa: E402
+from toy_wm.data.schema import read_episode  # noqa: E402
 from toy_wm.train.dataset import (instr_ids, load_corpus,  # noqa: E402
                                   load_corpus_ext, norm_pixels, norm_proprio)
 from toy_wm.train.model import EXEC_HORIZON, PolicyModel, config_for  # noqa: E402
 from toy_wm.train.policy import CheckpointPolicy  # noqa: E402
 from toy_wm.world.constants import CONSTANTS  # noqa: E402
+from toy_wm.world.raster import OBS_PX  # noqa: E402
 from toy_wm.world.scenes4 import (bind_instruction,  # noqa: E402
                                   generate_scene4)
 
@@ -37,7 +39,7 @@ def test_dataset_shapes_padding_mask(corpus):
     assert report["success_only_filter"]["excluded"] == 0
     idx = torch.arange(min(8, train_ds.n_samples))
     b = train_ds.batch(idx)
-    assert b["obs_t"].shape[1:] == (3, 64, 64)
+    assert b["obs_t"].shape[1:] == (3, OBS_PX, OBS_PX)
     assert b["chunks"].shape[1:] == (16, 3)
     assert b["sup"].dtype == torch.bool
     # tail sample: padding repeats last action and stays supervised
@@ -48,8 +50,8 @@ def test_dataset_shapes_padding_mask(corpus):
 
 
 def test_norms():
-    px = norm_pixels(torch.full((2, 64, 64, 3), 255, dtype=torch.uint8))
-    assert px.shape == (2, 3, 64, 64) and float(px.max()) == 1.0
+    px = norm_pixels(torch.full((2, OBS_PX, OBS_PX, 3), 255, dtype=torch.uint8))
+    assert px.shape == (2, 3, OBS_PX, OBS_PX) and float(px.max()) == 1.0
     pr = norm_proprio(torch.tensor([[32.0, 64.0, 1.0, 0.0]]))
     assert torch.allclose(pr, torch.tensor([[0.0, 1.0, 1.0, 0.0]]))
 
@@ -90,6 +92,43 @@ def test_checkpoint_roundtrip_and_rollout(tmp_path):
     assert res.T > 0 and res.actions.shape[1] == 3
     # replan cadence: T steps should need ceil(T/8) replans
     assert policy.replan_count == (res.T + EXEC_HORIZON - 1) // EXEC_HORIZON
+
+
+def test_loader_refuses_pre_v4_frames(corpus, tmp_path):
+    """A corpus recorded at 64 px (before world v4) fails loudly at load."""
+    import shutil
+    old = str(tmp_path / "v3")
+    shutil.copytree(corpus, old)
+    for p in glob.glob(os.path.join(old, "*.npz")):
+        arrays, meta = read_episode(p)
+        arrays["obs"] = np.ascontiguousarray(arrays["obs"][:, ::2, ::2])
+        meta["world_version"] = 3
+        np.savez_compressed(p, meta=np.array(json.dumps(meta, sort_keys=True)),
+                            **arrays)
+    with pytest.raises(ValueError, match="re-collected"):
+        load_corpus([(0, old)], 16, 2, "cpu")
+
+
+def test_checkpoint_guard_refuses_pre_v4(tmp_path):
+    """No obs_px in the saved config (pre-v4) or another resolution: the
+    deploy loader refuses; no compatibility path."""
+    from toy_wm.train.model import config_to_dict
+    model = PolicyModel(config_for("dp", 16, "ssm", "film"))
+    d = config_to_dict(model.cfg)
+    assert d["obs_px"] == OBS_PX
+    ids = instr_ids(scene_dict_of(bind_instruction(
+        generate_scene4("test/ckpt_guard/0", CONSTANTS), 0, "tile_a")))
+    for name, cfg, msg in (
+            ("v3", {k: v for k, v in d.items() if k != "obs_px"},
+             "predates world v4"),
+            ("px64", {**d, "obs_px": 64}, "made for 64 px")):
+        path = str(tmp_path / f"{name}.pt")
+        torch.save({"arm": "dp", "config": cfg,
+                    "model_state": model.state_dict(), "ema_state": None},
+                   path)
+        with pytest.raises(ValueError, match=msg):
+            CheckpointPolicy.from_file(path, "cpu", "x", "ddim10", "", ids,
+                                       8, 1)
 
 
 def test_config_dict_roundtrip_strict():
@@ -147,9 +186,10 @@ def _psum(ck):
 
 
 # one-step ssm_aux trainings on the "test_selfsft_corpus" F4 corpus (batch
-# 4, seed 0), computed at 7951a64 before the model modes were removed
-GOLDEN_STEP = {"loss": 1.253186821937561, "psum": 1630.1363510012088}
-GOLDEN_STEP_FILMG = {"loss": 1.4524052143096924, "psum": 1603.2549911379722}
+# 4, seed 0); re-pinned at world v4 (2026-11-14: 128 px obs, four-block
+# trunk)
+GOLDEN_STEP = {"loss": 1.3265769481658936, "psum": 1706.167184310345}
+GOLDEN_STEP_FILMG = {"loss": 1.4875943660736084, "psum": 1709.8895916116328}
 
 
 @pytest.fixture(scope="module")

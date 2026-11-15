@@ -16,14 +16,16 @@ def test_build_suite_deterministic():
     assert a["suite_hash"] == b["suite_hash"]
 
 
-# ---- the kept F4 / F4x2 suites: stored results are keyed to these files
+# ---- the kept F4 / F4x2 suites: stored results are keyed to these files.
+# Re-pinned at world v4 (2026-11-14): only world_version / constants_hash
+# changed; scenes, scene ids, order and suite_hash are as at v3.
 KEPT_SUITE_SHA = {
-    "suite_f4_dev_v1.json": "e52098079dfcc5d2b12ce7026c0ea9abd0346c3d7ec0dbfd0b9483bc284ef271",
-    "suite_f4_dev_small_v1.json": "22347ee03b625af0d4bbe3b97f4299a8ccf937bb24668b48fce1774b4be4e463",
-    "suite_f4_heldout_v1.json": "e94b9f89933b7caaf8929ab823219a96b55bb057a65c2c000453490107f851ad",
-    "suite_f4_recovery_v1.json": "9f77ba7c5860bc646a32d7ba6d64824daf2e446ccbd41fa6e02c0609927f0329",
-    "suite_f4x2_dev_v1.json": "4e0553a813cb94e9206ddc86a73e496347cea2a231d90fb9a571c77f1506b8ac",
-    "suite_f4x2_heldout_v1.json": "894df0fecd7ce0c6d2ade76528c10b228337cc6542299d293bdc2751f73035eb",
+    "suite_f4_dev_v1.json": "fec9fdaae8a503c94a89e4a2705c43ff0f1d4cbb2e9e47698dfe0705fa598e1a",
+    "suite_f4_dev_small_v1.json": "988d48a52ba43600e67703acc6f583301f59880d0219e8aee0a2221c48ac02ce",
+    "suite_f4_heldout_v1.json": "3b8ad6b38e0210885d96f35a1f97c5c855c13cefdcfa6165302b62ebc91d99d3",
+    "suite_f4_recovery_v1.json": "1a8a7ed6819be169fbd1c915df1013ac3806e9daa67648b5be08468761fee262",
+    "suite_f4x2_dev_v1.json": "cbd26b1d4c8f650e44141497d4fca1371ff8a6edd31b76a2f963d00c0c8c3ce3",
+    "suite_f4x2_heldout_v1.json": "4495425be625c63dd8941db3d5edac24b4dfd0367ff1a574170928de32285c45",
 }
 
 

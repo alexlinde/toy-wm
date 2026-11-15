@@ -1,9 +1,8 @@
 """Instruction conditioning (ModelConfig.instr film | filmg): instr_ids /
-aux targets, FiLM behaviour, strict config load, a pinned existing
-checkpoint, and a commanded corpus -> train -> checkpoint -> collect
+aux targets, FiLM behaviour, strict config load, the pre-v4
+checkpoint refusal, and a commanded corpus -> train -> checkpoint -> collect
 round-trip."""
 
-import hashlib
 import json
 import os
 import sys
@@ -22,39 +21,23 @@ from toy_wm.train.model import (PolicyModel, config_for,  # noqa: E402
                                 config_from_dict, config_to_dict)
 from toy_wm.train.policy import CheckpointPolicy  # noqa: E402
 from toy_wm.world.constants import CONSTANTS as C  # noqa: E402
+from toy_wm.world.raster import OBS_PX  # noqa: E402
 from toy_wm.world.scenes4 import (INSTRUCTIONS4, bind_instruction,  # noqa: E402
                                   generate_scene4, scene4_to_dict)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# the deployed R7c Phase 0b checkpoint (filmg, ssm_aux); runs/ is not in
-# git, so this one skips when the file is absent. The sha is of a
-# ddim10 sample on synthetic inputs, computed at 7951a64 (before the model
-# modes were removed) and unchanged by that removal.
+# the deployed R7c Phase 0b checkpoint (filmg, ssm_aux, 64 px, world v3);
+# runs/ is not in git, so this one skips when the file is absent.
 P0B_CKPT = os.path.join(REPO, "runs/r7c/p0b/filmg_j_s0/ckpt_285000.pt")
-P0B_SHA = "e64557e22397d250ab7167b3645e27084d6d29fe5ee336054c7c821c951338ca"
-
-
-def _sha(x: torch.Tensor) -> str:
-    return hashlib.sha256(x.numpy().tobytes()).hexdigest()
 
 
 @pytest.mark.skipif(not os.path.exists(P0B_CKPT), reason="P0b ckpt absent")
-def test_existing_filmg_checkpoint_loads_and_samples_identically():
-    ck = torch.load(P0B_CKPT, map_location="cpu", weights_only=False)
-    assert ck["config"]["instr"] == "filmg"
-    m = PolicyModel(config_from_dict(ck["config"]))
-    m.load_state_dict(ck["ema_state"])
-    m.eval()
-    g = torch.Generator().manual_seed(1234)
-    obs_t = torch.rand(3, 3, 64, 64, generator=g)
-    obs_tm1 = torch.rand(3, 3, 64, 64, generator=g)
-    prop = torch.rand(3, 4, generator=g)
-    ids = torch.tensor([[0, 0, 2, 3], [1, 2, 2, 3], [0, 2, 1, 0]])
-    with torch.no_grad():
-        x = m.sample_chunk(obs_t, obs_tm1, prop, ids,
-                           torch.Generator().manual_seed(42), "ddim10")
-    assert _sha(x) == P0B_SHA
+def test_pre_v4_deployed_checkpoint_refused():
+    with pytest.raises(ValueError, match="predates world v4"):
+        CheckpointPolicy.from_file(P0B_CKPT, "cpu", "x", "ddim10", "",
+                                   np.array([0, 0, 2, 3], dtype=np.int64),
+                                   8, 1)
 
 
 def test_config_instr_key():
@@ -72,6 +55,11 @@ def test_config_instr_key():
             config_for("dp", 16, "ssm", dead)
     with pytest.raises(TypeError):         # still strict otherwise
         config_from_dict({**d, "stage_token": False})
+    assert d["obs_px"] == OBS_PX
+    with pytest.raises(ValueError, match="predates world v4"):
+        config_from_dict({k: v for k, v in d.items() if k != "obs_px"})
+    with pytest.raises(ValueError, match="made for 64 px"):
+        config_from_dict({**d, "obs_px": 64})
 
 
 # ------------------------------------------------------------ instr_ids
@@ -134,8 +122,8 @@ def _batch(n, seed):
     g = torch.Generator().manual_seed(seed)
     ids = torch.tensor([[0, 0, 2, 3], [1, 2, 2, 3], [0, 1, 2, 3],
                         [1, 0, 2, 3]] * ((n + 3) // 4))[:n]
-    return {"obs_t": torch.rand(n, 3, 64, 64, generator=g),
-            "obs_tm1": torch.rand(n, 3, 64, 64, generator=g),
+    return {"obs_t": torch.rand(n, 3, OBS_PX, OBS_PX, generator=g),
+            "obs_tm1": torch.rand(n, 3, OBS_PX, OBS_PX, generator=g),
             "proprio": torch.rand(n, 4, generator=g) * 2 - 1,
             "chunks": torch.rand(n, 16, 3, generator=g) * 2 - 1,
             "sup": torch.ones(n, 16, dtype=torch.bool),
@@ -227,6 +215,7 @@ def test_train_save_reload_rollout(mode, instr_corpus, tmp_path,
     path = os.path.join(out, "ckpt_000030.pt")
     ck = torch.load(path, map_location="cpu", weights_only=False)
     assert ck["config"]["instr"] == mode
+    assert ck["config"]["obs_px"] == OBS_PX
     rows = [json.loads(ln) for ln in open(os.path.join(out, "log.jsonl"))]
     assert rows[0]["run"]["config"]["instr"] == mode
 
@@ -283,7 +272,8 @@ def test_filmg_loss_uses_grounded_targets():
     assert m.aux_head[-1].out_features == AUX_DIM_INSTR + AUX_DIM_GROUND
     g = torch.Generator().manual_seed(0)
     B = 4
-    batch = {"obs_t": torch.rand(B, 3, 64, 64), "obs_tm1": torch.rand(B, 3, 64, 64),
+    batch = {"obs_t": torch.rand(B, 3, OBS_PX, OBS_PX),
+             "obs_tm1": torch.rand(B, 3, OBS_PX, OBS_PX),
              "proprio": torch.rand(B, 4), "chunks": torch.rand(B, 16, 3),
              "sup": torch.ones(B, 16, dtype=torch.bool),
              "aux_instr": torch.zeros(B, AUX_DIM_INSTR),

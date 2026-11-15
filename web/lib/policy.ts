@@ -11,6 +11,7 @@
  */
 
 import * as ort from "onnxruntime-web";
+import { OBS_PX } from "./raster";
 import { SceneRandom } from "./rng";
 
 export const HORIZON = 16;
@@ -41,6 +42,7 @@ export interface Manifest {
   heldout: string;
   world_version: number;
   constants_hash: string;
+  obs_px: number;
 }
 
 const yieldToUI = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -115,6 +117,10 @@ export class PolicyRunner {
 
   /** Node/test entry: adopt an already-parsed manifest + base path. */
   useManifest(m: Manifest, baseUrl: string): void {
+    if (m.obs_px !== OBS_PX) {
+      throw new Error(`model expects ${m.obs_px} px observations; this ` +
+                      `viewer renders ${OBS_PX} px`);
+    }
     this.manifest = m;
     this.baseUrl = baseUrl;
   }
@@ -159,8 +165,8 @@ export class PolicyRunner {
       return out;
     };
     return {
-      obs_t: new ort.Tensor("float32", f32(frame), [1, 64, 64, 3]),
-      obs_tm1: new ort.Tensor("float32", f32(prev), [1, 64, 64, 3]),
+      obs_t: new ort.Tensor("float32", f32(frame), [1, OBS_PX, OBS_PX, 3]),
+      obs_tm1: new ort.Tensor("float32", f32(prev), [1, OBS_PX, OBS_PX, 3]),
       proprio: new ort.Tensor("float32", proprio, [1, 4]),
       instr: new ort.Tensor("int64",
         BigInt64Array.from(instr.map((v) => BigInt(v))), [1, 4]),

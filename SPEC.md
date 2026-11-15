@@ -227,3 +227,15 @@ project.) Consequences:
    the archived R5-recipe ckpts against the committed per-scene reads
    (`research/artifacts/r4*_read.json`, `r3_read.json`) at the current
    code version before any RL. This is not a retrain.
+
+## 8. Amendment 2026-11-14 — observations 128 × 128 px (user, R8)
+
+**Decision (user, 2026-11-14):** "include the pixel resize to address
+the done detection issue". From world version 4 the observation is
+128 × 128 px, 2 px per unit; the arena, physics and truth are
+unchanged (§1's "64×64 px" and §3's "64px" describe R0–R7c). Why: at
+1 px per unit the distances that decide contact and finish (latch gap
+0.5 u, push stop radius 1 u) were at or below one pixel. Design of
+record: `research/2026-11-14_r8_design.md`. Corpora and checkpoints
+from before world v4 are refused at load; there is no compatibility
+path.

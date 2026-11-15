@@ -13,7 +13,8 @@ web/public/model/ (stale *.onnx there are removed first)
                        sampler needs, the instruction vocabulary,
                        checkpoint provenance (path, step, sha256, weights)
                        and the parity gate results
-  <arm>_cond.onnx      obs_t, obs_tm1 float32 [1,64,64,3] (raw 0-255),
+  <arm>_cond.onnx      obs_t, obs_tm1 float32 [1,OBS_PX,OBS_PX,3] (raw
+                       0-255; OBS_PX = 128 at world v4),
                        proprio float32 [1,4] (raw), instr int64 [1,4]
                        ([obj1, goal1, obj2, goal2]) -> cond [1, 192]: the
                        diffusion head's conditioning vector
@@ -29,7 +30,8 @@ web/fixtures/
                        (dataset.instr_ids), and the legal ordered
                        two-instruction cells (INSTRUCTIONS4X2)
   scenes4_rec.json     near-miss starts, incl. infeasible triples
-  frames4.json         byte-exact 64x64 obs: t=0 and mid-episode frames
+  frames4.json         byte-exact OBS_PX x OBS_PX obs: t=0 and mid-episode
+                       frames
   engine_goldens.json  teacher episodes at the engine interface (exact
                        doubles; bit-exact contract) + the truth tracker's
                        outcome per episode (eval/truth.py make_tracker:
@@ -65,6 +67,7 @@ from toy_wm.train.dataset import (GOAL_NULL, OBJ_NULL, instr_ids,
 from toy_wm.train.model import EXEC_HORIZON, PolicyModel, config_from_dict
 from toy_wm.train.policy import MASK63
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION
+from toy_wm.world.raster import OBS_PX
 from toy_wm.world.rng import SceneRandom, rng_for, seed_from_path
 from toy_wm.world.scenes4 import (GOALS4, HELDOUT_COMBO, INSTRUCTIONS4,
                                   INSTRUCTIONS4X2, REC4_PED_MODES,
@@ -561,6 +564,7 @@ def main():
                  "weights": weights},
         "heldout": a.heldout_note,
         "world_version": WORLD_VERSION, "constants_hash": CONSTANTS_HASH,
+        "obs_px": OBS_PX,
         "torch": torch.__version__,
         "parity": {**gate, "ddim_chunk": ddim_worst},
     }

@@ -96,7 +96,7 @@ export default function Viewer() {
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
-    const rgb = ep.render256();
+    const rgb = ep.renderHi();
     const img = ctx.createImageData(HI, HI);
     for (let k = 0; k < HI * HI; k++) {
       img.data[k * 4] = rgb[k * 3];

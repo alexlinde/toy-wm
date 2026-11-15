@@ -21,6 +21,7 @@ import torch
 
 from toy_wm.data.rollout import _burst_at
 from toy_wm.data.schema import read_episode
+from toy_wm.world.raster import OBS_PX
 from toy_wm.world.scenes4 import GOALS4
 
 # Instruction token ids. An instruction is up to
@@ -35,7 +36,8 @@ NULL_INSTR = (OBJ_NULL, GOAL_NULL, OBJ_NULL, GOAL_NULL)
 
 
 def norm_pixels(frames: torch.Tensor) -> torch.Tensor:
-    """uint8 [..., 64, 64, 3] -> float32 [..., 3, 64, 64] in [0, 1]."""
+    """uint8 [..., OBS_PX, OBS_PX, 3] -> float32 [..., 3, OBS_PX, OBS_PX]
+    in [0, 1]."""
     x = frames.to(torch.float32) / 255.0
     return x.permute(*range(frames.dim() - 3), -1, -3, -2).contiguous()
 
@@ -144,7 +146,7 @@ def aux_targets_ground(sc: dict) -> np.ndarray:
 
 @dataclass
 class ChunkDataset:
-    frames: torch.Tensor     # [F, 64, 64, 3] uint8 (device)
+    frames: torch.Tensor     # [F, OBS_PX, OBS_PX, 3] uint8 (device)
     frame_t: torch.Tensor    # [S] long
     frame_tm1: torch.Tensor  # [S] long
     proprio: torch.Tensor    # [S, 4] float32 raw (normalize at batch time)
@@ -214,7 +216,7 @@ def disturbed_steps(meta: dict, T: int) -> np.ndarray:
 
 def _episode_samples(arrays: dict, horizon: int, meta: dict) -> tuple:
     T = arrays["actions"].shape[0]
-    obs = arrays["obs"]                      # [T+1, 64, 64, 3]
+    obs = arrays["obs"]                      # [T+1, OBS_PX, OBS_PX, 3]
     chunks = np.zeros((T, horizon, 3), dtype=np.float32)
     sup = np.ones((T, horizon), dtype=bool)
     dist = disturbed_steps(meta, T)
@@ -300,8 +302,14 @@ def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
         auxi_l, auxg_l, ins_l = [], [], []
         offset = 0
         for r in split_rows:
-            arrays, meta = read_episode(
-                os.path.join(r["_dir"], f"{r['episode_id']}.npz"))
+            path = os.path.join(r["_dir"], f"{r['episode_id']}.npz")
+            arrays, meta = read_episode(path)
+            if arrays["obs"].shape[1:] != (OBS_PX, OBS_PX, 3):
+                raise ValueError(
+                    f"{path}: frames {arrays['obs'].shape[1:]} are not "
+                    f"{OBS_PX}x{OBS_PX}x3 (world_version "
+                    f"{meta['world_version']}); corpora made before world "
+                    "v4 must be re-collected")
             obs, ft, ftm1, prop, ch, va, nm = _episode_samples(
                 arrays, horizon, meta)
             masked[r["_dir"]] = masked.get(r["_dir"], 0) + nm

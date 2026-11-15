@@ -16,6 +16,7 @@ from toy_wm.data.rollout import PerturbSpec, ShakeSpec
 from toy_wm.data.schema import read_episode
 from toy_wm.train.dataset import (_episode_samples, disturbed_steps,
                                   load_corpus)
+from toy_wm.world.raster import OBS_PX
 
 T, H = 30, 16
 BURST = {"start": 5, "length": 4, "dir": 0, "dx": 0.8, "dz": 0.0,
@@ -164,7 +165,8 @@ def test_head_gradient_zero_at_masked_positions():
 def _disturbed_arrays(actions, T=30):
     rng = np.random.default_rng(0)
     return {"actions": actions.astype(np.float32),
-            "obs": rng.integers(0, 255, (T + 1, 64, 64, 3), dtype=np.uint8),
+            "obs": rng.integers(0, 255, (T + 1, OBS_PX, OBS_PX, 3),
+                                dtype=np.uint8),
             "proprio": np.zeros((T, 4), np.float32)}
 
 

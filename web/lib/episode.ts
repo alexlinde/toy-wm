@@ -10,7 +10,7 @@
 import { Engine } from "./engine";
 import { PolicyRunner } from "./policy";
 import { C, TILE_COLOR_A, TILE_COLOR_B, objectHalfWidth, restZ } from "./scenes";
-import { DrawObject, downsampleToObs, drawScene256 } from "./raster";
+import { DrawObject, downsampleToObs, drawSceneHi } from "./raster";
 import { Task4, instrIds } from "./scenes4";
 
 export interface EpisodeStatus {
@@ -129,8 +129,8 @@ export class Episode {
     }));
   }
 
-  render256(): Uint8Array {
-    return drawScene256(this.engine.effX, this.engine.effZ, this.gripPrev,
+  renderHi(): Uint8Array {
+    return drawSceneHi(this.engine.effX, this.engine.effZ, this.gripPrev,
       this.drawObjects(), this.scene.pedX,
       [[this.scene.tileXa, TILE_COLOR_A], [this.scene.tileXb, TILE_COLOR_B]]);
   }
@@ -209,7 +209,7 @@ export class Episode {
 
   async tick(policy: PolicyRunner): Promise<EpisodeStatus> {
     if (this.status.done) return this.status;
-    const obs = downsampleToObs(this.render256());
+    const obs = downsampleToObs(this.renderHi());
     const action = await policy.act(obs, this.proprio(), this.instr);
     const clip = (v: number) => Math.max(-1, Math.min(1, v));
     const grip = action[2] > 0.5;

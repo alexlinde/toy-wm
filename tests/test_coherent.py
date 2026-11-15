@@ -13,6 +13,7 @@ from toy_wm.train.dataset import (instr_ids, norm_pixels,  # noqa: E402
 from toy_wm.train.model import PolicyModel, config_for  # noqa: E402
 from toy_wm.train.policy import MASK63, CheckpointPolicy  # noqa: E402
 from toy_wm.world.constants import CONSTANTS  # noqa: E402
+from toy_wm.world.raster import OBS_PX  # noqa: E402
 from toy_wm.world.rng import seed_from_path  # noqa: E402
 from toy_wm.world.scenes4 import (bind_instruction,  # noqa: E402
                                   generate_scene4)
@@ -47,7 +48,7 @@ def _instr():
     return instr_ids(scene_dict_of(sc))
 
 
-FRAME = np.zeros((64, 64, 3), dtype=np.uint8)
+FRAME = np.zeros((OBS_PX, OBS_PX, 3), dtype=np.uint8)
 PROP = np.array([32.0, 32.0, 0.0, 0.0], dtype=np.float32)
 
 

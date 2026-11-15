@@ -11,7 +11,9 @@ import hashlib
 import json
 from dataclasses import asdict, dataclass
 
-WORLD_VERSION = 3
+# v4 (2026-11-14, R8 design §3, v4a): observation 128 px (2 px per unit,
+# toy_wm/world/raster.py OBS_PX); physics and truth unchanged.
+WORLD_VERSION = 4
 
 
 @dataclass(frozen=True)
@@ -46,7 +48,7 @@ class PhysicsConstants:
     tile_color_a: tuple       # RGB, tile A ("yellow")
     tile_color_b: tuple       # RGB, tile B ("magenta")
     # -- arena --
-    arena_size: int           # units == render px (64)
+    arena_size: int           # arena side, units (obs px: raster.OBS_PX)
     ground_z: float           # top of ground slab
     wall_x_lo: float          # inner face of left wall
     wall_x_hi: float          # inner face of right wall

@@ -1,7 +1,7 @@
 {
  "suite_name": "f4_heldout_v1",
- "world_version": 3,
- "constants_hash": "dbd36da99bb91044899f05489e29fb4e595ad85842a4303005c22f6f58dc942d",
+ "world_version": 4,
+ "constants_hash": "ff8755556fbbbb5b93ba9f1f738a1de28026710b3d9a1d1fe15d057cbd9fd920",
  "task_family": "commanded_v1",
  "marker": false,
  "n_scenes": 36,

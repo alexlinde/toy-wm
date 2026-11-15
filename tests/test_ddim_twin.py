@@ -10,6 +10,7 @@ import pytest
 import torch
 
 from toy_wm.train.heads.dp import DPHead
+from toy_wm.world.raster import OBS_PX
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -68,7 +69,7 @@ def test_ddim_deterministic_and_same_xT_as_ddpm():
 def test_sample_chunk_rejects_unknown_sampler():
     from toy_wm.train.model import PolicyModel, config_for
     m = PolicyModel(config_for("dp", 16, "ssm", "film"))
-    z = torch.zeros(1, 64, 64, 3)
+    z = torch.zeros(1, 3, OBS_PX, OBS_PX)
     with pytest.raises(ValueError):
         m.sample_chunk(z, z, torch.zeros(1, 4),
                        torch.zeros(1, 4, dtype=torch.long),

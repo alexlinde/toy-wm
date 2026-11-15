@@ -5,6 +5,8 @@ import random
 
 import numpy as np
 
+from toy_wm.world.raster import OBS_PX
+
 _s = importlib.util.spec_from_file_location(
     "r6_sheets", os.path.join(os.path.dirname(__file__), "..", "scripts",
                               "r6_sheets.py"))
@@ -71,7 +73,7 @@ def test_integration(tmp_path, monkeypatch):
         for i in range(3):
             h = f"h{i}"
             np.savez(d / f"e{i}.npz",
-                     obs=np.random.randint(0, 255, (8, 64, 64, 3), np.uint8))
+                     obs=np.random.randint(0, 255, (8, OBS_PX, OBS_PX, 3), np.uint8))
             eps.append({"episode_id": f"e{i}", "scene_hash": h})
             rows.append({"scene_id": f"s{i}", "scene_hash": h, "band": "A",
                          "success": succ[i], "termination": "x",

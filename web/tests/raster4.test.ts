@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { Episode } from "../lib/episode";
-import { downsampleToObs, drawScene256 } from "../lib/raster";
+import { downsampleToObs, drawSceneHi } from "../lib/raster";
 import { TILE_COLOR_A, TILE_COLOR_B } from "../lib/scenes";
 import { sceneOf } from "./helpers";
 
@@ -14,11 +14,11 @@ const diffCount = (a: Uint8Array, b: Uint8Array) => {
 };
 
 describe("marker-free rasterizer (byte-exact obs)", () => {
-  it("t=0 frames via Episode.render256", async () => {
+  it("t=0 frames via Episode.renderHi", async () => {
     const rows = fx.filter((r: { t: number }) => r.t === 0);
     expect(rows.length).toBeGreaterThanOrEqual(9);
     for (const row of rows) {
-      const obs = downsampleToObs(new Episode(await sceneOf(row)).render256());
+      const obs = downsampleToObs(new Episode(await sceneOf(row)).renderHi());
       const golden = new Uint8Array(Buffer.from(row.obs_b64, "base64"));
       expect(obs.length).toBe(golden.length);
       expect(diffCount(obs, golden)).toBe(0);
@@ -34,7 +34,7 @@ describe("marker-free rasterizer (byte-exact obs)", () => {
     for (const row of rows) {
       const s = await sceneOf(row);
       const st = row.state;
-      const img = drawScene256(st.eff_x, st.eff_z, st.grip,
+      const img = drawSceneHi(st.eff_x, st.eff_z, st.grip,
         s.objects.map((o, i) => ({ shape: o.shape, colorIdx: o.colorIdx,
           x: st.bodies[i][0], z: st.bodies[i][1], angle: 0 })),
         s.pedX, [[s.tileXa, TILE_COLOR_A], [s.tileXb, TILE_COLOR_B]]);

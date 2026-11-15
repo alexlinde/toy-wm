@@ -3,11 +3,12 @@ import pytest
 
 from toy_wm.data.schema import (SCHEMA_VERSION, content_hash, read_episode,
                                 write_episode)
+from toy_wm.world.raster import OBS_PX
 
 
 def _tiny(tmp_path):
     arrays = {
-        "obs": np.zeros((3, 64, 64, 3), dtype=np.uint8),
+        "obs": np.zeros((3, OBS_PX, OBS_PX, 3), dtype=np.uint8),
         "proprio": np.zeros((3, 4), dtype=np.float32),
         "actions": np.zeros((2, 3), dtype=np.float32),
         "phase": np.zeros(2, dtype=np.uint8),

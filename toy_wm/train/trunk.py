@@ -1,7 +1,9 @@
 """Shared visual trunk (R1 design §4; fidelity diff D1).
 
-Per-frame shared small CNN (GroupNorm) -> spatial-softmax over 32 learned
-keypoints -> 64-d per frame; concat 2 frames + proprio MLP -> cond vector.
+Per-frame shared small CNN (GroupNorm; three stride-2 blocks then one
+stride-1 block: an OBS_PX/8 feature map, receptive field 31 px = 15.5 u at
+world v4's 2 px/u) -> spatial-softmax over 32 learned keypoints -> 64-d
+per frame; concat 2 frames + proprio MLP -> cond vector.
 From scratch, trained end-to-end (DP verified: e2e 94% vs frozen 58%).
 """
 
@@ -34,7 +36,8 @@ class SpatialSoftmax(nn.Module):
         return torch.stack([ex, ey], dim=-1), attn   # [B, K, 2], [B,K,H,W]
 
 
-CONV_CHANNELS = (32, 64, 64)   # the three conv blocks (FiLM targets)
+CONV_CHANNELS = (32, 64, 64, 64)   # the four conv blocks (FiLM targets)
+CONV_STRIDES = (2, 2, 2, 1)        # 3x3 kernels, padding 1
 FILM_HIDDEN = 128
 
 
@@ -44,20 +47,24 @@ class Trunk(nn.Module):
     in PolicyModel). Returns the cond vector and the proprio features.
 
     A FiLM generator maps the film_dim instruction vector to per-channel
-    (dgamma, beta) for each of the three conv blocks, applied after
+    (dgamma, beta) for each of the four conv blocks, applied after
     GroupNorm and before ReLU as x * (1 + dgamma) + beta, the same for
     both frames. Its last layer is zero-initialised, so at init the trunk
-    is blind to the instruction."""
+    is blind to the instruction.
 
-    def __init__(self, num_kp: int, cond_dim: int, film_dim: int):
+    ssm_grid: side of the final feature map (OBS_PX // 8), which the
+    spatial softmax's coordinate buffers must match."""
+
+    def __init__(self, num_kp: int, cond_dim: int, film_dim: int,
+                 ssm_grid: int):
         super().__init__()
-        c1, c2, c3 = CONV_CHANNELS
-        self.conv = nn.Sequential(
-            nn.Conv2d(3, c1, 3, stride=2, padding=1), nn.GroupNorm(8, c1), nn.ReLU(),
-            nn.Conv2d(c1, c2, 3, stride=2, padding=1), nn.GroupNorm(8, c2), nn.ReLU(),
-            nn.Conv2d(c2, c3, 3, stride=2, padding=1), nn.GroupNorm(8, c3), nn.ReLU(),
-        )
-        self.ssm = SpatialSoftmax(64, num_kp, 8)
+        layers, c_in = [], 3
+        for ch, stride in zip(CONV_CHANNELS, CONV_STRIDES):
+            layers += [nn.Conv2d(c_in, ch, 3, stride=stride, padding=1),
+                       nn.GroupNorm(8, ch), nn.ReLU()]
+            c_in = ch
+        self.conv = nn.Sequential(*layers)
+        self.ssm = SpatialSoftmax(CONV_CHANNELS[-1], num_kp, ssm_grid)
         self.proprio_mlp = nn.Sequential(nn.Linear(4, 32), nn.ReLU(), nn.Linear(32, 32))
         self.cond_mlp = nn.Sequential(
             nn.Linear(2 * num_kp * 2 + 32, 256), nn.ReLU(),

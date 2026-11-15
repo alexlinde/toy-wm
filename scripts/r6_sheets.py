@@ -22,9 +22,11 @@ import imageio.v2 as imageio
 import numpy as np
 from PIL import Image, ImageDraw
 
-UP = 3
+# nearest-neighbour upsample of the recorded obs (world v4: 128 px);
+# sheet frames 256 px, video frames 256 px
+UP = 2
 HUD_H = 32
-MP4_UP = 4
+MP4_UP = 2
 
 
 def _round_robin(rows, n, rng):

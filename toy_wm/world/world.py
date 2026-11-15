@@ -7,7 +7,7 @@ import numpy as np
 
 from toy_wm.world.constants import PhysicsConstants
 from toy_wm.world.engine import Engine
-from toy_wm.world.raster import downsample_to_obs, draw_scene_256
+from toy_wm.world.raster import downsample_to_obs, draw_scene_hi
 from toy_wm.world.scenes import object_half_width, rest_z
 
 
@@ -150,7 +150,7 @@ class World:
             out.extend([b.x, b.z, 0.0, b.vx, b.vz])
         return np.array(out, dtype=np.float32)
 
-    def render256(self) -> np.ndarray:
+    def render_hi(self) -> np.ndarray:
         ped_x = getattr(self.scene, "ped_x", None)
         objects = []
         for i, spec in enumerate(self.scene.objects):
@@ -167,9 +167,9 @@ class World:
                      if tx is not None]
             if not tiles:
                 tiles = None
-        return draw_scene_256(self.c, (self.engine.eff_x, self.engine.eff_z),
-                              self.grip_cmd_prev > 0.5, objects, ped_x,
-                              tiles)
+        return draw_scene_hi(self.c, (self.engine.eff_x, self.engine.eff_z),
+                             self.grip_cmd_prev > 0.5, objects, ped_x,
+                             tiles)
 
     def render_obs(self) -> np.ndarray:
-        return downsample_to_obs(self.render256())
+        return downsample_to_obs(self.render_hi())
