@@ -63,7 +63,7 @@ def load_tok(r6, tokroot, S, seeds):
         for arm in S:
             for L in seeds:
                 sy = S[arm][suite][L]
-                assert set(sy) == set(T[suite]), (f"scene ids differ: TOK {d} ({len(T[suite])}) vs {arm} l{L} {suite} ({len(sy)}); "
+                assert (set(sy) <= set(T[suite])) if arm == "sys2h" else (set(sy) == set(T[suite])), (f"scene ids differ: TOK {d} ({len(T[suite])}) vs {arm} l{L} {suite} ({len(sy)}); "
                     f"only-TOK {sorted(set(T[suite]) - set(sy))[:3]} only-sys {sorted(set(sy) - set(T[suite]))[:3]}")
                 assert all(bool(sy[s]["heldout"]) == bool(T[suite][s][1]["heldout"]) for s in sy), f"heldout flag mismatch {suite} {arm} l{L}"
     return T
@@ -126,7 +126,8 @@ def main(out, scripts, sysroot, tokroot, seeds, notok):
     R["reported"] = {}
     s2 = sysbool(S, "sys2", SINGLE, seeds, False)
     for a in ("sys1", "sys2h"):
-        c = r6.compare(sysbool(S, a, SINGLE, seeds, False), s2); pa = R["tables"]
+        ab = sysbool(S, a, SINGLE, seeds, False)      # sys2h drops rows with no held-out phrasing: compare on its rows
+        c = r6.compare(ab, {k: s2[k] for k in ab}); pa = R["tables"]
         c["arm_false_done"] = sum(pa[f"{a}/{su}/trained"]["pooled"]["false_done"] for su in SINGLE)
         c["arm_missed_done"] = sum(pa[f"{a}/{su}/trained"]["pooled"]["missed_done"] for su in SINGLE)
         R["reported"][f"{a}_vs_sys2"] = c
