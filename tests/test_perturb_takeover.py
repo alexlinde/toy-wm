@@ -30,8 +30,11 @@ SPEC = PerturbSpec(bursts=3, length=4, motion=0.8, grip_prob=0.5, window=60)
 # re-pinned at world v4 (2026-11-14, 128 px obs): every non-obs array and
 # every meta field but world_version / constants_hash verified unchanged;
 # re-pinned at world v5 (2026-11-15): new scenes (colours, OBJ_TILE_CLEAR,
-# near-miss offsets), tol_success 5, --bands keywords.
-HEAD_GOLDEN = "9b1b912f38aae57a78c0e8429082dfd05d70e6ba9508e4ab32d0168a8fc03676"
+# near-miss offsets), tol_success 5, --bands keywords; re-pinned
+# 2026-11-15 when the retired `marker` key left scene dicts (verified:
+# re-inserting "marker": false into each meta scene dict and its
+# scene_hash reproduces the previous golden 9b1b912f...).
+HEAD_GOLDEN = "a840a7e03f516879d4b011585a7eb4e3990a7fdf07d3340e525493656f15f4d9"
 
 
 def _scene(i=0):

@@ -12,14 +12,14 @@ export interface PanelState {
   phase: Phase;
   t: number;
   tMax: number;
-  /** per-instruction distance (null before the scene exists) */
-  dists: number[] | null;
+  /** the object's distance to its goal centre, u (null before the scene) */
+  dist: number | null;
   ms: number;
   error?: string;
 }
 
 export function emptyPanel(): PanelState {
-  return { phase: "loading", t: 0, tMax: 0, dists: null, ms: 0 };
+  return { phase: "loading", t: 0, tMax: 0, dist: null, ms: 0 };
 }
 
 export function badgeText(p: PanelState, paused: boolean): string {
@@ -50,7 +50,7 @@ export default function ScenePanel({
   const tone = panel.phase === "success" ? styles.toneOk
     : panel.phase === "timeout" ? styles.toneWarn
     : panel.phase === "error" ? styles.toneErr : styles.toneInfo;
-  const d = panel.dists;
+  const d = panel.dist;
   return (
     <figure className={styles.panel}>
       <canvas ref={canvasRef} width={HI} height={HI} className={styles.canvas}
@@ -59,8 +59,7 @@ export default function ScenePanel({
         <span className={`${styles.badge} ${tone}`} role="status"
           aria-live="polite">{badge}</span>
         <span className={styles.mono}>
-          {d !== null && (<>{UI.distance}: {d.length > 1 ? UI.distances(d)
-            : `${d[0].toFixed(1)} u`}</>)}
+          {d !== null && (<>{UI.distance}: {d.toFixed(1)} u</>)}
         </span>
       </div>
       {panel.phase === "loading" && progress && (

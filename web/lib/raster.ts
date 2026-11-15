@@ -3,14 +3,15 @@
  * Same named constants (ARENA_U units, OBS_PX obs side, SS supersample,
  * HI = OBS_PX * SS hi-res grid), same painter order, same colors; the
  * SS x SS obs downsample uses round-half-to-even to match numpy exactly.
- * No goal marker is drawn (retired with the marker-based tasks).
+ * No goal marker is drawn (retired with the marker-based tasks). Tiles
+ * are painted in the scene's two tile colours (world v5: sceneTiles).
  * Golden fixtures: web/fixtures/frames4.json (byte-exact obs).
  */
 
-import { C, Shape } from "./scenes";
+import { C, Shape, TILE_COLORS } from "./scenes";
 
 export const ARENA_U = 64;              // arena width and height, units
-export const OBS_PX = 128;              // observation side, px (world v4)
+export const OBS_PX = 128;              // observation side, px (world v4+)
 export const SS = 2;                    // supersample factor
 export const HI = OBS_PX * SS;          // hi-res side, px
 export const HI_PER_U = HI / ARENA_U;   // hi-res px per unit
@@ -19,10 +20,12 @@ export const COLOR_BG = [18, 18, 24] as const;
 export const COLOR_GROUND = [70, 70, 78] as const;
 export const COLOR_EFFECTOR = [240, 240, 240] as const;
 export const COLOR_EFFECTOR_GRIP = [250, 150, 60] as const;
+/** by object colour id: 0 red, 1 green, 2 blue, 3 pink */
 export const OBJECT_COLORS = [
   [220, 60, 60],
   [60, 200, 90],
   [80, 120, 240],
+  [255, 160, 200],
 ] as const;
 
 export interface DrawObject {
@@ -31,6 +34,15 @@ export interface DrawObject {
   x: number;
   z: number;
   angle: number;
+}
+
+/** The ground-paint columns of an F4 scene, each in its scene colour
+ * (world.py render_hi: (tile_xa, colour of tile_colors[0]), then tile_xb). */
+export function sceneTiles(s: { tileXa: number; tileXb: number;
+                                tileColors: readonly number[] }):
+    [number, readonly number[]][] {
+  return [[s.tileXa, TILE_COLORS[s.tileColors[0]]],
+          [s.tileXb, TILE_COLORS[s.tileColors[1]]]];
 }
 
 // world coords of supersampled pixel centers (row 0 = top)

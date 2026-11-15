@@ -1,70 +1,105 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  GOALS4, Goal4, HELDOUT_COMBO, INSTRUCTIONS4, INSTRUCTIONS4X2, Pair,
-  bindInstruction, bindInstructions2, generateScene4, instrIds,
+  DEST_PED, Goal4, INSTRUCTIONS4, NEVER_TRAINED, PAIR_LABELS, Scene4Spec,
+  bindInstruction, destId, generateScene4, goalOfDest, instrIds, isHeldout,
+  slotOfColor,
 } from "../lib/scenes4";
 
 const fx = JSON.parse(readFileSync("fixtures/scenes4.json", "utf8"));
 
+interface Row {
+  seed_path: string; obj_slot: number; goal_slot: Goal4;
+  high_attempts: boolean; instr_ids: number[]; pair: number[];
+  band: string; heldout: boolean;
+  scene: { scene_id: string; tile_xa: number; tile_xb: number;
+           tile_colors: number[]; ped_x: number; eff_x0: number;
+           eff_z0: number;
+           objects: { shape: string; color_idx: number; x0: number }[] };
+}
+
+function sameScene(s: Scene4Spec, g: Row["scene"]) {
+  expect(s.effX0).toBe(g.eff_x0);
+  expect(s.effZ0).toBe(g.eff_z0);
+  expect(s.tileXa).toBe(g.tile_xa);
+  expect(s.tileXb).toBe(g.tile_xb);
+  expect(s.tileColors).toEqual(g.tile_colors);
+  expect(s.pedX).toBe(g.ped_x);
+  for (let i = 0; i < 2; i++) {
+    expect(s.objects[i].shape).toBe(g.objects[i].shape);
+    expect(s.objects[i].colorIdx).toBe(g.objects[i].color_idx);
+    expect(s.objects[i].x0).toBe(g.objects[i].x0);
+  }
+}
+
 describe("scene4 generation + instruction binding contract (exact)", () => {
-  it("covers every single instruction and every ordered two-instruction cell",
-     () => {
-    const key = (r: { pairs: Pair[] }) => JSON.stringify(r.pairs);
-    const singles = new Set(fx.rows.filter(
-      (r: { pairs: Pair[] }) => r.pairs.length === 1).map(key));
-    const doubles = new Set(fx.rows.filter(
-      (r: { pairs: Pair[] }) => r.pairs.length === 2).map(key));
-    expect(singles.size).toBe(6);
-    expect(doubles.size).toBe(12);
+  const rows: Row[] = fx.rows;
+
+  it("fixture covers every colour, both shapes, both pedestal sides, "
+     + "held-out pairings and the attempt cap", () => {
+    const obj = new Set(rows.flatMap((r) => r.scene.objects.map(
+      (o) => o.color_idx)));
+    const tile = new Set(rows.flatMap((r) => r.scene.tile_colors));
+    const shapes = new Set(rows.flatMap((r) => r.scene.objects.map(
+      (o) => o.shape)));
+    const sides = new Set(rows.map((r) => r.scene.ped_x < 32));
+    expect([...obj].sort()).toEqual([0, 1, 2, 3]);
+    expect([...tile].sort()).toEqual([0, 1, 2, 3]);
+    expect([...shapes].sort()).toEqual(["ball", "block"]);
+    expect(sides.size).toBe(2);
+    expect(rows.some((r) => r.heldout)).toBe(true);
+    expect(rows.some((r) => r.high_attempts)).toBe(true);
+    const cells = new Set(rows.map((r) => `${r.obj_slot}_${r.goal_slot}`));
+    expect(cells.size).toBe(INSTRUCTIONS4.length);
   });
 
-  it("reproduces every golden scene, id and instruction ids", async () => {
-    for (const row of fx.rows) {
-      const base = await generateScene4(row.seed_path);
-      const s = row.pairs.length === 1
-        ? bindInstruction(base, row.pairs[0][0], row.pairs[0][1])
-        : bindInstructions2(base, row.pairs);
-      const g = row.scene;
-      expect(s.sceneId).toBe(g.scene_id);
-      expect(s.effX0).toBe(g.eff_x0);
-      expect(s.effZ0).toBe(g.eff_z0);
-      expect(s.tileXa).toBe(g.tile_xa);
-      expect(s.tileXb).toBe(g.tile_xb);
-      expect(s.pedX).toBe(g.ped_x);
-      for (let i = 0; i < 2; i++) {
-        expect(s.objects[i].shape).toBe(g.objects[i].shape);
-        expect(s.objects[i].x0).toBe(g.objects[i].x0);
-      }
-      expect(s.pairs).toEqual(row.pairs);
-      expect(instrIds(s)).toEqual(row.instr_ids);
+  it("reproduces every golden scene, id, pairing and instruction ids",
+     async () => {
+    for (const row of rows) {
+      const t = bindInstruction(await generateScene4(row.seed_path),
+                                row.obj_slot, row.goal_slot);
+      sameScene(t, row.scene);
+      expect(t.sceneId).toBe(row.scene.scene_id);
+      expect(t.pair).toEqual(row.pair);
+      expect(t.band).toBe(row.band);
+      expect(t.heldout).toBe(row.heldout);
+      expect(instrIds(t)).toEqual(row.instr_ids);
     }
   });
 
-  it("vocabulary and held-out pairing match the lab", () => {
-    expect([...GOALS4]).toEqual(fx.goals);
-    expect(HELDOUT_COMBO).toEqual(fx.heldout_combo);
-    expect(INSTRUCTIONS4.length).toBe(6);
-    expect(INSTRUCTIONS4X2).toEqual(fx.cells2);
+  it("colour lookups invert the binding", async () => {
+    for (const row of rows) {
+      const s = await generateScene4(row.seed_path);
+      const [oc, d] = row.pair;
+      expect(slotOfColor(s, oc)).toBe(row.obj_slot);
+      expect(goalOfDest(s, d)).toBe(row.goal_slot);
+      expect(destId(s, row.goal_slot)).toBe(d);
+    }
+    const s = await generateScene4(rows[0].seed_path);
+    const absentObj = [0, 1, 2, 3].find(
+      (c) => !s.objects.some((o) => o.colorIdx === c)) as number;
+    const absentTile = [0, 1, 2, 3].find(
+      (c) => !s.tileColors.includes(c)) as number;
+    expect(slotOfColor(s, absentObj)).toBeNull();
+    expect(goalOfDest(s, absentTile)).toBeNull();
+    expect(goalOfDest(s, DEST_PED)).toBe("ped");
   });
 
-  it("bindInstructions2 accepts exactly the lab's ordered cells", async () => {
-    const base = await generateScene4("webfix4x2/0");
-    const legal = new Set(fx.cells2.map((c: Pair[]) => JSON.stringify(c)));
-    let accepted = 0;
-    for (const o1 of [0, 1]) for (const g1 of GOALS4) {
-      for (const o2 of [0, 1]) for (const g2 of GOALS4) {
-        const pairs: Pair[] = [[o1, g1 as Goal4], [o2, g2 as Goal4]];
-        const ok = legal.has(JSON.stringify(pairs));
-        if (ok) {
-          bindInstructions2(base, pairs);
-          accepted += 1;
-        } else {
-          expect(() => bindInstructions2(base, pairs)).toThrow();
-        }
-      }
+  it("held-out rule: exactly the four never-trained pairings", () => {
+    expect(NEVER_TRAINED.length).toBe(4);
+    expect(PAIR_LABELS.length).toBe(20);
+    let n = 0;
+    for (let o = 0; o < 4; o++) for (let d = 0; d < 5; d++) {
+      if (isHeldout([o, d])) n++;
     }
-    expect(accepted).toBe(12);
+    expect(n).toBe(4);
+    expect(() => isHeldout([4, 0])).toThrow();
+    expect(() => isHeldout([0, 5])).toThrow();
+  });
+
+  it("refuses an out-of-range instruction", async () => {
+    const base = await generateScene4(rows[0].seed_path);
     expect(() => bindInstruction(base, 2, "ped")).toThrow();
+    expect(() => bindInstruction(base, 0, "floor" as Goal4)).toThrow();
   });
 });

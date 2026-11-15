@@ -83,8 +83,9 @@ def test_dict_roundtrip_and_hash_pinned():
     assert back == t
     assert any_scene_from_dict(d) == t and scene_dict_of(t) == d
     # re-pinned at world v5 (colour fields, v=5, band/heldout in the dict)
+    # and again when the retired `marker` key left scene dicts
     assert scene4_hash(t) == scene4_hash(back) == \
-        "ee133686557c48b28348fa9dc082a0949a3121a8d11f3d0d41635a2c308bed21"
+        "d4f35520b171a41d11ae5c12f8565e73e2fb7ee871345e70e662c07881303b56"
     # order is meaningful: the reversed instruction is a different scene
     r = bind_instructions2(_base(), ((0, "tile_b"), (1, "ped")))
     assert scene4_hash(r) != scene4_hash(t)
@@ -294,7 +295,7 @@ def test_f5x2_suites_shape():
     for name, n in (("f5x2_dev_v1", 12), ("f5x2_heldout_v1", 36)):
         with open(os.path.join(REPO, "suites", f"suite_{name}.json")) as f:
             suite = json.load(f)
-        assert suite["marker"] is False and len(suite["scenes"]) == 12 * n
+        assert "marker" not in suite and len(suite["scenes"]) == 12 * n
         cells = {}
         for i, rec in enumerate(suite["scenes"]):
             sc = scene4_from_dict(rec["scene"])

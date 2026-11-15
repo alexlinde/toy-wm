@@ -1,42 +1,54 @@
-"""Web export: the viewer's one instruction model and every cross-language
-fixture the web tests read. The checkpoint is an argument (it may be
-swapped later); everything else is derived from the surviving lab code.
+"""Web export (world v5): the viewer's one instruction model and every
+cross-language fixture the web tests read. The checkpoint is an argument
+(it may be swapped later); everything else is derived from the surviving
+lab code.
 
   uv run python scripts/export_web.py \\
-      --ckpt runs/r7c/p0b/filmg_j_s0/ckpt_285000.pt --arm-id filmg_j_s0 \\
+      --ckpt runs/<arm>/ckpt_<step>.pt --arm-id <arm> \\
       --heldout-note "<one line on what the lab measured for this arm>" \\
       --n-batch 4 --out-model-dir web/public/model \\
       --out-fixtures-dir web/fixtures
 
 web/public/model/ (stale *.onnx there are removed first)
-  manifest.json        the arm, its tasks, the DDIM-10 schedule the TS
-                       sampler needs, the instruction vocabulary,
-                       checkpoint provenance (path, step, sha256, weights)
-                       and the parity gate results
+  manifest.json        the arm, its task, the DDIM-10 schedule the TS
+                       sampler needs, the instruction vocabulary (object
+                       colour and destination names, NULL ids, the
+                       never-trained pairings), checkpoint provenance
+                       (path, step, sha256, weights) and the parity gate
+                       results
   <arm>_cond.onnx      obs_t, obs_tm1 float32 [1,OBS_PX,OBS_PX,3] (raw
-                       0-255; OBS_PX = 128 at world v4),
-                       proprio float32 [1,4] (raw), instr int64 [1,4]
-                       ([obj1, goal1, obj2, goal2]) -> cond [1, 192]: the
-                       diffusion head's conditioning vector
+                       0-255; OBS_PX = 128), proprio float32 [1,4] (raw),
+                       instr int64 [1,2] ([object colour id, destination
+                       id], train/dataset.py instr_ids) -> cond [1, D]:
+                       the diffusion head's conditioning vector
                        (PolicyModel.encode(...)["head_cond"]),
                        normalisation inside
-  <arm>_eps.onnx       x [B,3,16], t int64 [B], cond [B,192] -> eps
+  <arm>_eps.onnx       x [B,3,16], t int64 [B], cond [B,D] -> eps
                        (dynamic batch axis B)
 
 web/fixtures/
+  constants.json       every Python constant the TS twin mirrors (physics
+                       and truth constants, palette, raster geometry, the
+                       scene generator's constants, the colour vocabulary
+                       and never-trained pairings, instruction ids);
+                       web/tests/constants.test.ts compares them
   rng.json             PCG32 u32 vectors + seed-path hashes
-  scenes4.json         F4 generation + instruction binding (one and two
-                       instructions), the instruction ids the policy gets
-                       (dataset.instr_ids), and the legal ordered
-                       two-instruction cells (INSTRUCTIONS4X2)
-  scenes4_rec.json     near-miss starts, incl. infeasible triples
-  frames4.json         byte-exact OBS_PX x OBS_PX obs: t=0 and mid-episode
-                       frames
+  scenes4.json         generate_scene4 + bind_instruction on scenes that
+                       together show all 4 object colours, all 4 tile
+                       colours, both shapes and the pedestal on either
+                       side (all 6 slot instructions each, with the
+                       policy's instruction ids, pairing label and
+                       held-out flag), plus a seed that needs more than
+                       v4's 300 attempts (the 2,000 attempt cap)
+  scenes4_rec.json     near-miss starts (tile and pedestal goals) and
+                       infeasible (scene, instruction) pairs
+  frames4.json         byte-exact OBS_PX x OBS_PX obs: t=0 frames of the
+                       scenes4.json coverage scenes and mid-episode frames
   engine_goldens.json  teacher episodes at the engine interface (exact
                        doubles; bit-exact contract) + the truth tracker's
                        outcome per episode (eval/truth.py make_tracker:
-                       success step, per-instruction completion step,
-                       distances at checkpoints)
+                       success step, distances at checkpoints), incl. one
+                       accepted only by the 5 u finish rule
   policy_io.json       cond + batched eps goldens, and pinned-noise DDIM-10
                        chunks from the lab's own sampler
 
@@ -49,6 +61,7 @@ not rollout parity.
 
 import argparse
 import base64
+import dataclasses
 import glob
 import hashlib
 import json
@@ -58,28 +71,31 @@ import os
 import numpy as np
 import torch
 
+import toy_wm.world.scenes4 as scenes4
 from toy_wm.data.collect import _POLICY_SCENE, make_policy
 from toy_wm.data.rollout import rollout
 from toy_wm.eval.truth import make_tracker
 from toy_wm.teachers.seq4x2 import auto4_corridor_blocked
-from toy_wm.train.dataset import (DEST_NULL, OBJ_NULL, instr_ids,
+from toy_wm.train.dataset import (DEST_NULL, INSTR_LEN, OBJ_NULL, instr_ids,
                                   norm_pixels, norm_proprio)
 from toy_wm.train.model import EXEC_HORIZON, PolicyModel, config_from_dict
 from toy_wm.train.policy import MASK63
+from toy_wm.world import raster
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION
 from toy_wm.world.raster import OBS_PX
-from toy_wm.world.rng import SceneRandom, rng_for, seed_from_path
-from toy_wm.world.scenes4 import (GOALS4, INSTRUCTIONS4, NEVER_TRAINED,
-                                  INSTRUCTIONS4X2,
-                                  RecoveryInfeasible, bind_instruction,
-                                  bind_instructions2, cell2_label,
-                                  generate_scene4, recovery_scene4,
+from toy_wm.world.rng import SceneRandom, seed_from_path
+from toy_wm.world.scenes4 import (DEST_NAMES, DEST_PED, GOALS4,
+                                  INSTRUCTIONS4, NEVER_TRAINED,
+                                  OBJ_COLOR_NAMES, PAIR_LABELS,
+                                  TILE_COLOR_NAMES, RecoveryInfeasible,
+                                  bind_instruction, generate_scene4,
+                                  pair_label, recovery_scene4,
                                   scene4_to_dict)
 from toy_wm.world.world import World
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 N_DDIM = 10
-TASKS = ("commanded", "commanded2")
+TASKS = ("commanded",)
 C = CONSTANTS
 
 
@@ -147,28 +163,26 @@ def feeds_of(row: tuple) -> dict:
 # --------------------------------------------------------------- scenes
 
 def teacher_for(scene):
-    """The lab's v2 demonstrators, bound to the scene (collect.make_policy)."""
+    """The lab's v2 demonstrator, bound to the scene (collect.make_policy)."""
     _POLICY_SCENE["scene"] = scene
-    name = "teacher:auto4x2_v2" if hasattr(scene, "pairs") \
-        else "teacher:auto4_v2"
-    return make_policy(name, scene.seed_path, "")
+    return make_policy("teacher:auto4_v2", scene.seed_path, "")
 
 
-def bind(base, pairs: tuple):
-    if len(pairs) == 1:
-        return bind_instruction(base, pairs[0][0], pairs[0][1])
-    return bind_instructions2(base, pairs)
+def ref_of(t, near_miss: bool) -> dict:
+    """How the web tests rebuild a bound task (web/tests/helpers.ts)."""
+    return {"seed_path": t.seed_path, "obj_slot": t.obj_slot,
+            "goal_slot": t.goal_slot, "near_miss": near_miss}
 
 
 def policy_inputs() -> list:
     """Mid-episode (obs_t, obs_tm1, proprio, instr ids) rows from teacher
-    episodes: two single-instruction and two two-instruction scenes."""
-    picks = [(((0, "tile_a"),), 31), (((1, "ped"),), 47),
-             (((0, "ped"), (1, "tile_b")), 63),
-             (((1, "tile_a"), (0, "tile_b")), 140)]
+    episodes on four single-instruction scenes (a tile and a pedestal goal
+    among them)."""
+    picks = [((0, "tile_a"), 31), ((1, "ped"), 47), ((0, "tile_b"), 63),
+             ((1, "tile_a"), 20)]
     out = []
-    for i, (pairs, t_want) in enumerate(picks):
-        sc = bind(generate_scene4(f"webio/{i}", C), pairs)
+    for i, ((o, g), t_want) in enumerate(picks):
+        sc = bind_instruction(generate_scene4(f"webio/{i}", C), o, g)
         res = rollout(sc, teacher_for(sc), C, 0.0, sc.seed_path, True, None,
                       None)
         t = min(t_want, res.T - 1)
@@ -294,6 +308,47 @@ def ddim_golden(model, sc, se, ex: list) -> tuple:
 
 # ------------------------------------------------------------- fixtures
 
+def fixture_constants(out_dir: str) -> None:
+    """Every Python constant the TS twin mirrors, read from the modules
+    themselves (web/tests/constants.test.ts compares them)."""
+    out = {
+        "world_version": WORLD_VERSION,
+        "constants_hash": CONSTANTS_HASH,
+        "physics": {k: (list(map(list, v)) if k == "tile_colors" else v)
+                    for k, v in dataclasses.asdict(C).items()},
+        "raster": {"arena_u": raster.ARENA_U, "obs_px": raster.OBS_PX,
+                   "ss": raster.SS, "hi": raster.HI,
+                   "color_bg": list(raster.COLOR_BG),
+                   "color_ground": list(raster.COLOR_GROUND),
+                   "color_effector": list(raster.COLOR_EFFECTOR),
+                   "color_effector_grip": list(raster.COLOR_EFFECTOR_GRIP),
+                   "object_colors": [list(c) for c in raster.OBJECT_COLORS]},
+        "scenes4": {
+            "tile_min_sep": scenes4.TILE_MIN_SEP,
+            "tile_ped_sep": scenes4.TILE_PED_SEP,
+            "ped_flank": list(scenes4.PED_FLANK),
+            "obj_x_lo": scenes4.OBJ_X_LO, "obj_x_hi": scenes4.OBJ_X_HI,
+            "obj_tile_clear": scenes4.OBJ_TILE_CLEAR,
+            "obj_ped_clear": scenes4.OBJ_PED_CLEAR,
+            "obj_mutual_gap": scenes4.OBJ_MUTUAL_GAP,
+            "gen4_max_attempts": scenes4.GEN4_MAX_ATTEMPTS,
+            "rec4_offset": list(scenes4.REC4_OFFSET),
+            "scene_dict_v": scenes4.SCENE_DICT_V,
+            "goals": list(GOALS4),
+            "instructions": [[o, g] for o, g in INSTRUCTIONS4],
+            "obj_color_names": list(OBJ_COLOR_NAMES),
+            "tile_color_names": list(TILE_COLOR_NAMES),
+            "dest_ped": DEST_PED, "dest_names": list(DEST_NAMES),
+            "never_trained": [list(p) for p in NEVER_TRAINED],
+            "pair_labels": list(PAIR_LABELS)},
+        "instr": {"len": INSTR_LEN, "obj_null": OBJ_NULL,
+                  "dest_null": DEST_NULL},
+        "policy": {"exec_horizon": EXEC_HORIZON, "ddim_steps": N_DDIM},
+    }
+    with open(os.path.join(out_dir, "constants.json"), "w") as f:
+        json.dump(out, f, indent=1)
+
+
 def fixture_rng(out_dir: str) -> None:
     golden = {}
     for seed in (0, 54, 123456789):
@@ -306,58 +361,89 @@ def fixture_rng(out_dir: str) -> None:
                   indent=1)
 
 
-def fixture_scenes4(out_dir: str) -> None:
-    """Every single instruction on 4 base scenes and every ordered
-    two-instruction cell on 3, with the policy's instruction ids."""
+def coverage_scenes() -> list:
+    """The first webfix4/<i> base scenes (at least 4) that together show
+    every object colour, every tile colour, both shapes, the pedestal on
+    either side and at least one never-trained pairing."""
+    need_o, need_t, need_s, need_side = set(range(4)), set(range(4)), \
+        {"ball", "block"}, {"left", "right"}
+    heldout = False
+    out = []
+    for i in range(200):
+        s = generate_scene4(f"webfix4/{i}", C)
+        out.append(s)
+        need_o -= {o.color_idx for o in s.objects}
+        need_t -= set(s.tile_colors)
+        need_s -= {o.shape for o in s.objects}
+        need_side -= {"left" if s.ped_x < 32.0 else "right"}
+        heldout = heldout or any(bind_instruction(s, o, g).heldout
+                                 for o, g in INSTRUCTIONS4)
+        if len(out) >= 4 and not (need_o or need_t or need_s or need_side) \
+                and heldout:
+            return out
+    raise SystemExit("scenes4 coverage not reached in 200 seeds")
+
+
+def high_attempt_seed() -> str:
+    """A seed path that v4's 300-attempt cap could not generate and the
+    2,000 cap does (pins GEN4_MAX_ATTEMPTS and the rejection loop)."""
+    cap = scenes4.GEN4_MAX_ATTEMPTS
+    try:
+        for i in range(20000):
+            sp = f"webfix4cap/{i}"
+            scenes4.GEN4_MAX_ATTEMPTS = 300
+            try:
+                generate_scene4(sp, C)
+            except RuntimeError:
+                return sp
+    finally:
+        scenes4.GEN4_MAX_ATTEMPTS = cap
+    raise SystemExit("no seed beyond 300 attempts in 20000")
+
+
+def fixture_scenes4(out_dir: str, bases: list) -> None:
+    """Every slot instruction on each coverage scene and on the
+    high-attempt scene, with the policy's instruction ids, the colour
+    pairing, its label and the held-out flag."""
+    bases = bases + [generate_scene4(high_attempt_seed(), C)]
     rows = []
-    for i in range(4):
-        base = generate_scene4(f"webfix4/{i}", C)
+    for k, base in enumerate(bases):
         for o, g in INSTRUCTIONS4:
             t = bind_instruction(base, o, g)
-            rows.append({"seed_path": t.seed_path, "pairs": [[o, g]],
+            rows.append({"seed_path": t.seed_path, "obj_slot": o,
+                         "goal_slot": g, "high_attempts": k == len(bases) - 1,
                          "instr_ids": instr_ids(scene4_to_dict(t)).tolist(),
-                         "scene": scene4_to_dict(t)})
-    for i in range(3):
-        base = generate_scene4(f"webfix4x2/{i}", C)
-        for pairs in INSTRUCTIONS4X2:
-            t = bind_instructions2(base, pairs)
-            rows.append({"seed_path": t.seed_path,
-                         "pairs": [[o, g] for o, g in pairs],
-                         "instr_ids": instr_ids(scene4_to_dict(t)).tolist(),
-                         "scene": scene4_to_dict(t)})
-    out = {"cells2": [[[o, g] for o, g in p] for p in INSTRUCTIONS4X2],
-           "cells2_labels": [cell2_label(p) for p in INSTRUCTIONS4X2],
-           "never_trained": [list(p) for p in NEVER_TRAINED],
-           "goals": list(GOALS4),
-           "obj_null": OBJ_NULL, "goal_null": DEST_NULL, "rows": rows}
+                         "pair": list(t.pair), "band": t.band,
+                         "heldout": t.heldout, "scene": scene4_to_dict(t)})
     with open(os.path.join(out_dir, "scenes4.json"), "w") as f:
-        json.dump(out, f, indent=1)
+        json.dump({"rows": rows}, f, indent=1)
 
 
 def fixture_scenes4_rec(out_dir: str) -> None:
-    """recovery_scene4 goldens: tile, pedestal-on and pedestal-beside
-    starts plus infeasible triples recorded as such."""
-    want = {"tile_a": 3, "tile_b": 3, "ped_on": 3, "ped_beside": 3,
-            "infeasible": 2}
+    """recovery_scene4 goldens: tile and pedestal (beside) starts plus
+    infeasible pairs (tile and pedestal goals) recorded as such."""
+    want = {"tile_a": 3, "tile_b": 3, "ped": 3, "infeasible_tile": 2,
+            "infeasible_ped": 1}
     got = {k: 0 for k in want}
     rows = []
-    for i in range(60):
+    for i in range(200):
         sp = f"webfix4r/{i}"
-        mode = "beside"          # world v5: the "on" mode is retired
         for o, g in INSTRUCTIONS4:
             try:
                 sc = recovery_scene4(sp, o, g, C)
                 ok = True
             except RecoveryInfeasible:
                 sc, ok = None, False
-            cat = "infeasible" if not ok else (
-                g if g != "ped" else f"ped_{mode}")
+            cat = g if ok else ("infeasible_ped" if g == "ped"
+                                else "infeasible_tile")
             if got[cat] >= want[cat]:
                 continue
             got[cat] += 1
             rows.append({"seed_path": sp, "obj_slot": o, "goal_slot": g,
-                         "ped_mode": mode, "feasible": ok,
+                         "feasible": ok,
                          "scene": scene4_to_dict(sc) if ok else None})
+        if got == want:
+            break
     if got != want:
         raise SystemExit(f"recovery fixture coverage short: {got}")
     with open(os.path.join(out_dir, "scenes4_rec.json"), "w") as f:
@@ -365,8 +451,7 @@ def fixture_scenes4_rec(out_dir: str) -> None:
 
 
 def engine_spec(world: World) -> dict:
-    """The engine's construction inputs, read back from the World (so the
-    near-miss pedestal spawn height is whatever World.__init__ chose)."""
+    """The engine's construction inputs, read back from the World."""
     e = world.engine
     return {"objects": [[b.shape, b.half, b.mass, b.x, b.z]
                         for b in e.bodies],
@@ -399,11 +484,12 @@ def run_scenario(name: str, scene, ref: dict) -> tuple:
     world = World(scene, C)
     policy = teacher_for(scene)
     tracker = make_tracker(C, scene)
-    t_max = C.t_max_two_stage if len(scene.goals) > 1 else C.t_max
+    t_max = C.t_max
     spec = engine_spec(world)
     inputs, checks, dists = [], {"0": engine_state(world)}, {}
     frames = []
     t_success = -1
+    final = None
     for t in range(t_max):
         if t in FRAME_TS:
             frames.append({"scenario": name, **ref, "t": t,
@@ -417,90 +503,78 @@ def run_scenario(name: str, scene, ref: dict) -> tuple:
         inputs.append([dx_u, dz_u, 1 if grip else 0])
         world.step(a)
         done = tracker.update(world.priv_state())
+        final = float(tracker.dist(world.priv_state()))
         if (t + 1) % 10 == 0 or done or t == t_max - 1:
             checks[str(t + 1)] = engine_state(world)
-            dists[str(t + 1)] = [float(d) for d in
-                                 tracker.dists(world.priv_state())]
+            dists[str(t + 1)] = final
         if done:
             t_success = t
             break
-    stage = getattr(tracker, "stage_done_t", None)
     row = {"scene": ref, "spec": spec, "inputs": inputs, "checks": checks,
            "truth": {"t_success": t_success, "t_max": t_max,
-                     "stage_done_t": list(stage) if stage else None,
-                     "dists": dists}}
+                     "final_dist": final, "dists": dists}}
     return row, frames
 
 
 def pick_scenarios() -> list:
-    """First index (namespace golden/f4/<i>) meeting each criterion,
+    """First index (namespace golden/f5/<i>) meeting each criterion,
     teacher success required: a push to a tile, a carry to a tile (the
     other object blocks the push corridor), a pedestal placement, near-miss
-    starts (on the pedestal top; at a tile) and two two-instruction
-    episodes (pedestal then tile; tile then tile)."""
-    def single(i, o, g, near):
-        sp = f"golden/f4/{i}"
-        base = recovery_scene4(sp, o, g, C) if near else \
-            generate_scene4(sp, C)
-        return bind_instruction(base, o, g)
-
+    starts (beside the pedestal; at a tile), and a push the 5 u finish rule
+    accepts with the object more than 3 u (v4's tolerance) from the tile
+    centre."""
     def blocked(sc):
         tgt = sc.objects[sc.target_idx]
         return auto4_corridor_blocked(tgt.x0, sc.goal_x, tuple(
             ob.x0 for k, ob in enumerate(sc.objects) if k != sc.target_idx))
 
-    def ok(sc):
-        res = rollout(sc, teacher_for(sc), C, 0.0, sc.seed_path, False,
-                      None, None)
-        return res.success
-
-    def ped_on(sp):
-        return False             # world v5: the "on" mode is retired
+    def run(sc):
+        return rollout(sc, teacher_for(sc), C, 0.0, sc.seed_path, False,
+                       None, None)
 
     want = [
-        ("f4_push", ((0, "tile_a"),), False, lambda sc: not blocked(sc)),
-        ("f4_carry", ((1, "tile_a"),), False, blocked),
-        ("f4_place", ((0, "ped"),), False, lambda sc: True),
-        ("f4_nearmiss_ped_on", ((1, "ped"),), True,
-         lambda sc: ped_on(sc.seed_path)),
-        ("f4_nearmiss_tile", ((0, "tile_b"),), True, lambda sc: True),
-        ("f4x2_ped_tile", ((0, "ped"), (1, "tile_a")), False,
-         lambda sc: True),
-        ("f4x2_tile_tile", ((1, "tile_a"), (0, "tile_b")), False,
-         lambda sc: True),
+        ("f5_push", (0, "tile_a"), False, lambda sc, r: not blocked(sc)),
+        ("f5_carry", (1, "tile_a"), False, lambda sc, r: blocked(sc)),
+        ("f5_place", (0, "ped"), False, lambda sc, r: True),
+        ("f5_nearmiss_ped", (1, "ped"), True, lambda sc, r: True),
+        ("f5_nearmiss_tile", (0, "tile_b"), True, lambda sc, r: True),
+        ("f5_wide_finish", None, False,
+         lambda sc, r: sc.goal_kind == "tile" and r.final_dist > 3.0),
     ]
     out = []
-    for name, pairs, near, crit in want:
-        for i in range(200):
-            if len(pairs) == 1:
+    for name, cell, near, crit in want:
+        found = None
+        for i in range(600):
+            sp = f"golden/f5/{i}"
+            for o, g in ([cell] if cell else INSTRUCTIONS4):
                 try:
-                    sc = single(i, pairs[0][0], pairs[0][1], near)
+                    base = recovery_scene4(sp, o, g, C) if near \
+                        else generate_scene4(sp, C)
                 except RecoveryInfeasible:
                     continue
-            else:
-                sc = bind_instructions2(generate_scene4(f"golden/f4/{i}", C),
-                                        pairs)
-            if crit(sc) and ok(sc):
-                ref = {"seed_path": sc.seed_path,
-                       "pairs": [list(p) for p in pairs], "near_miss": near}
-                out.append((name, sc, ref))
+                sc = bind_instruction(base, o, g)
+                res = run(sc)
+                if res.success and crit(sc, res):
+                    found = sc
+                    break
+            if found is not None:
                 break
-        else:
+        if found is None:
             raise SystemExit(f"no golden scenario found for {name}")
+        out.append((name, found, ref_of(found, near)))
     return out
 
 
-def fixture_engine_frames(out_dir: str) -> None:
+def fixture_engine_frames(out_dir: str, bases: list) -> None:
     rows, frames = {}, []
-    for i in range(3):        # t=0 frames of plain bound scenes
-        for pairs in (((0, "tile_a"),), ((1, "ped"),),
-                      ((0, "tile_b"), (1, "ped"))):
-            sc = bind(generate_scene4(f"webfix4/{i}", C), pairs)
-            frames.append({"scenario": None, "seed_path": sc.seed_path,
-                           "pairs": [list(p) for p in pairs],
-                           "near_miss": False, "t": 0,
-                           "state": draw_state(World(sc, C)),
-                           "obs_b64": b64(World(sc, C).render_obs())})
+    # t=0 frames of the coverage scenes (every object and tile colour)
+    for k, base in enumerate(bases):
+        o, g = INSTRUCTIONS4[k % len(INSTRUCTIONS4)]
+        sc = bind_instruction(base, o, g)
+        w = World(sc, C)
+        frames.append({"scenario": None, **ref_of(sc, False), "t": 0,
+                       "state": draw_state(w),
+                       "obs_b64": b64(w.render_obs())})
     for name, sc, ref in pick_scenarios():
         row, fr = run_scenario(name, sc, ref)
         rows[name] = row
@@ -509,7 +583,8 @@ def fixture_engine_frames(out_dir: str) -> None:
         json.dump(rows, f)
     with open(os.path.join(out_dir, "frames4.json"), "w") as f:
         json.dump(frames, f, indent=1)
-    print("engine goldens:", {k: (len(v["inputs"]), v["truth"]["t_success"])
+    print("engine goldens:", {k: (len(v["inputs"]), v["truth"]["t_success"],
+                                  round(v["truth"]["final_dist"], 2))
                               for k, v in rows.items()},
           f"frames: {len(frames)}")
 
@@ -540,7 +615,7 @@ def main():
     ex = policy_inputs()
     sc, se, eps_rows, gate, cond_dim = export_graphs(
         model, a.out_model_dir, a.arm_id, ex, a.n_batch)
-    ddim_rows, ddim_worst = ddim_golden(model, sc, se, ex[:2] + ex[2:3])
+    ddim_rows, ddim_worst = ddim_golden(model, sc, se, ex[:3])
     with open(os.path.join(a.out_fixtures_dir, "policy_io.json"), "w") as f:
         json.dump({"eps": eps_rows, "ddim": ddim_rows}, f)
 
@@ -552,10 +627,10 @@ def main():
         "eps_file": f"{a.arm_id}_eps.onnx",
         "cond_dim": cond_dim,
         "instr_mode": model.cfg.instr,
-        "instr": {"len": 4, "layout": ["obj1", "goal1", "obj2", "goal2"],
-                  "objects": [0, 1], "obj_null": OBJ_NULL,
-                  "goals": list(GOALS4), "goal_null": DEST_NULL},
-        "never_trained": [list(p) for p in NEVER_TRAINED],
+        "instr": {"len": INSTR_LEN, "layout": ["obj", "dest"],
+                  "obj_names": list(OBJ_COLOR_NAMES), "obj_null": OBJ_NULL,
+                  "dest_names": list(DEST_NAMES), "dest_null": DEST_NULL},
+        "never_trained": [pair_label(p) for p in NEVER_TRAINED],
         "horizon": model.cfg.horizon, "exec_horizon": EXEC_HORIZON,
         "sampler": {"kind": "ddim", "steps": N_DDIM, "eta": 0.0},
         "schedule": schedule_of(model),
@@ -572,10 +647,12 @@ def main():
     with open(os.path.join(a.out_model_dir, "manifest.json"), "w") as f:
         json.dump(manifest, f, indent=1)
 
+    bases = coverage_scenes()
+    fixture_constants(a.out_fixtures_dir)
     fixture_rng(a.out_fixtures_dir)
-    fixture_scenes4(a.out_fixtures_dir)
+    fixture_scenes4(a.out_fixtures_dir, bases)
     fixture_scenes4_rec(a.out_fixtures_dir)
-    fixture_engine_frames(a.out_fixtures_dir)
+    fixture_engine_frames(a.out_fixtures_dir, bases)
     print(f"exported {a.arm_id} -> {a.out_model_dir}")
 
 

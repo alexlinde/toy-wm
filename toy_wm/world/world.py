@@ -76,14 +76,10 @@ class World:
         for spec in scene.objects:
             half = object_half_width(spec.shape, c)
             mass = c.ball_mass if spec.shape == "ball" else c.block_mass
-            z0 = rest_z(spec.shape, c)
-            # R7 amendment #12 near-miss spawn rule: a body whose x0 lies
-            # over the pedestal footprint starts on its top. No-op for every
-            # committed suite (pinned by tests/test_scenes4_recovery.py).
-            ped_x = getattr(scene, "ped_x", None)
-            if ped_x is not None and abs(spec.x0 - ped_x) < c.ped_half_w + half:
-                z0 += c.ped_height
-            specs.append((spec.shape, half, mass, spec.x0, z0))
+            # every body starts at ground rest height (no generator places
+            # one over the pedestal: tests/test_scenes4_recovery.py)
+            specs.append((spec.shape, half, mass, spec.x0,
+                          rest_z(spec.shape, c)))
         self.engine = Engine(c, specs, scene.eff_x0, scene.eff_z0,
                              getattr(scene, "ped_x", None))
 

@@ -1,8 +1,13 @@
 /**
  * Shared world constants and object specs: TS half of
  * toy_wm/world/constants.py and toy_wm/world/scenes.py (shapes, sizes,
- * rest heights). Scene generation lives in scenes4.ts.
+ * rest heights). Scene generation lives in scenes4.ts. Every literal here
+ * is compared against the Python values by tests/constants.test.ts
+ * (fixtures/constants.json, written by scripts/export_web.py).
  */
+
+/** constants.WORLD_VERSION this twin implements. */
+export const WORLD_VERSION = 5;
 
 export const SHAPES = ["ball", "block"] as const;
 export type Shape = (typeof SHAPES)[number];
@@ -20,11 +25,10 @@ export const C = {
   effZLo: 9.5,
   effZHi: 58.0,
   maxStep: 2.5,
-  tolSuccess: 3.0,
+  tolSuccess: 5.0,
   vSettle: 0.5,
   holdSteps: 10,
   tMax: 150,
-  tMaxTwoStage: 300,
   gravity: 120.0,
   dt: 1.0 / 120.0,
   substeps: 8,
@@ -36,8 +40,15 @@ export const C = {
   blockMass: 1.4,
 };
 
-export const TILE_COLOR_A = [230, 200, 60] as const;
-export const TILE_COLOR_B = [200, 70, 200] as const;
+/** RGB per tile colour id (constants.tile_colors): 0 yellow, 1 magenta,
+ * 2 cyan, 3 brown. A scene paints two distinct ones (Scene4Spec
+ * tileColors). */
+export const TILE_COLORS = [
+  [230, 200, 60],
+  [200, 70, 200],
+  [40, 220, 230],
+  [140, 90, 30],
+] as const;
 
 export interface ObjectSpec {
   shape: Shape;

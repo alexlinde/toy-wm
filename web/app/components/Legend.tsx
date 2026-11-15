@@ -1,7 +1,7 @@
 import {
   COLOR_BG, COLOR_EFFECTOR, COLOR_EFFECTOR_GRIP, COLOR_GROUND, OBJECT_COLORS,
 } from "../../lib/raster";
-import { TILE_COLOR_A, TILE_COLOR_B } from "../../lib/scenes";
+import { TILE_COLORS } from "../../lib/scenes";
 import { LEGEND } from "../content";
 import styles from "./viewer.module.css";
 
@@ -32,9 +32,12 @@ export default function Legend() {
         </li>
         <li>
           {sw(<>
-            <circle cx="7" cy="12" r="4.5" fill={rgb(OBJECT_COLORS[0])} />
-            <rect x="13" y="7.5" width="9" height="9"
+            <circle cx="6" cy="7" r="4" fill={rgb(OBJECT_COLORS[0])} />
+            <rect x="14" y="3" width="8" height="8"
               fill={rgb(OBJECT_COLORS[1])} />
+            <circle cx="6" cy="17" r="4" fill={rgb(OBJECT_COLORS[2])} />
+            <rect x="14" y="13" width="8" height="8"
+              fill={rgb(OBJECT_COLORS[3])} />
           </>)}
           <span>{I.objects}</span>
         </li>
@@ -45,10 +48,9 @@ export default function Legend() {
         </li>
         <li>
           {sw(<>
-            <rect x="1" y="17" width="10" height="7"
-              fill={rgb(TILE_COLOR_A)} />
-            <rect x="13" y="17" width="10" height="7"
-              fill={rgb(TILE_COLOR_B)} />
+            {TILE_COLORS.map((c, i) => (
+              <rect key={i} x={i * 6} y="17" width="6" height="7"
+                fill={rgb(c)} />))}
           </>)}
           <span>{I.tiles}</span>
         </li>

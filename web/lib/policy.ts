@@ -13,6 +13,8 @@
 import * as ort from "onnxruntime-web";
 import { OBS_PX } from "./raster";
 import { SceneRandom } from "./rng";
+import { WORLD_VERSION } from "./scenes";
+import { INSTR_LEN } from "./scenes4";
 
 export const HORIZON = 16;
 export const EXEC_HORIZON = 8;
@@ -30,9 +32,11 @@ export interface Manifest {
   eps_file: string;
   cond_dim: number;
   instr_mode: string;
-  instr: { len: number; obj_null: number; goal_null: number;
-           goals: string[] };
-  heldout_combo: [number, string];
+  /** instruction ids [object colour id, destination id] (dataset.instr_ids) */
+  instr: { len: number; layout: string[]; obj_names: string[];
+           obj_null: number; dest_names: string[]; dest_null: number };
+  /** never-trained pairing labels, e.g. "green-magenta" */
+  never_trained: string[];
   horizon: number;
   exec_horizon: number;
   sampler: { kind: string; steps: number; eta: number };
@@ -121,6 +125,11 @@ export class PolicyRunner {
       throw new Error(`model expects ${m.obs_px} px observations; this ` +
                       `viewer renders ${OBS_PX} px`);
     }
+    if (m.world_version !== WORLD_VERSION || m.instr.len !== INSTR_LEN) {
+      throw new Error(`model is for world v${m.world_version} with ` +
+                      `${m.instr.len} instruction ids; this viewer is ` +
+                      `world v${WORLD_VERSION} with ${INSTR_LEN}`);
+    }
     this.manifest = m;
     this.baseUrl = baseUrl;
   }
@@ -156,9 +165,14 @@ export class PolicyRunner {
   }
 
   /** cond graph feeds: raw pixels and proprio (normalised inside the
-   * graph) and the instruction ids int64 [1,4]. */
+   * graph) and the instruction ids int64 [1,2] = [object colour id,
+   * destination id]. */
   feeds(frame: Uint8Array, prev: Uint8Array, proprio: Float32Array,
         instr: number[]): Record<string, ort.Tensor> {
+    if (instr.length !== INSTR_LEN) {
+      throw new Error(`instruction must be ${INSTR_LEN} ids, got ` +
+                      `${instr.length}`);
+    }
     const f32 = (u8: Uint8Array) => {
       const out = new Float32Array(u8.length);
       for (let i = 0; i < u8.length; i++) out[i] = u8[i];
@@ -169,7 +183,7 @@ export class PolicyRunner {
       obs_tm1: new ort.Tensor("float32", f32(prev), [1, OBS_PX, OBS_PX, 3]),
       proprio: new ort.Tensor("float32", proprio, [1, 4]),
       instr: new ort.Tensor("int64",
-        BigInt64Array.from(instr.map((v) => BigInt(v))), [1, 4]),
+        BigInt64Array.from(instr.map((v) => BigInt(v))), [1, INSTR_LEN]),
     };
   }
 

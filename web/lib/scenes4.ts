@@ -1,13 +1,18 @@
 /**
- * F4 commanded scenes: TS half of the contract with
- * toy_wm/world/scenes4.py (constructive flank layout). Contract draw
- * order: shapes(2), side, ped_x, tile_lo, tile_hi, swap, obj_x0,
- * obj_x1 (50-try rejection each), eff_x, eff_z. Nothing in the image says
- * which object goes where: the task is a bound instruction of one or two
- * (object, destination) pairs, given to the policy as token ids
- * (instrIds). bindInstruction / bindInstructions2 twin the Python
- * binders; recoveryScene4 twins the near-miss starts. Golden fixtures:
- * fixtures/scenes4.json, fixtures/scenes4_rec.json.
+ * F4 commanded scenes, world v5: TS half of the contract with
+ * toy_wm/world/scenes4.py (constructive flank layout + the colour
+ * family). Contract draw order, from rngFor(seedPath): per attempt
+ * (<= GEN4_MAX_ATTEMPTS) shapes(2), side, ped_x, tile_lo, tile_hi, swap,
+ * obj_x0, obj_x1 (50-try rejection each); after an accepted attempt
+ * eff_x, eff_z, then the two object colours, then the two tile colours,
+ * each pair as c0 = randbelow(4), c1 = (c0 + 1 + randbelow(3)) % 4.
+ *
+ * Nothing in the image says which object goes where: the task is ONE
+ * bound instruction (object slot -> goal slot), given to the policy as
+ * the colour pairing [object colour id, destination id] (instrIds).
+ * recoveryScene4 twins the near-miss starts. Golden fixtures:
+ * fixtures/scenes4.json, fixtures/scenes4_rec.json; constants:
+ * fixtures/constants.json (tests/constants.test.ts).
  */
 
 import { SceneRandom, gridUniform, rngFor } from "./rng";
@@ -15,115 +20,143 @@ import { C, ObjectSpec, SHAPES, Shape, objectHalfWidth } from "./scenes";
 
 export const GOALS4 = ["tile_a", "tile_b", "ped"] as const;
 export type Goal4 = (typeof GOALS4)[number];
-/** One instruction: object slot (0 red, 1 green) -> destination. */
-export type Pair = [number, Goal4];
 
-/** The pairing training never demonstrated: green object -> magenta tile
- * (scenes4.py HELDOUT_COMBO). */
-export const HELDOUT_COMBO: Pair = [1, "tile_b"];
+/** Every slot instruction, in the lab's order (scenes4.INSTRUCTIONS4). */
+export const INSTRUCTIONS4: [number, Goal4][] = [0, 1].flatMap(
+  (o) => GOALS4.map((g) => [o, g] as [number, Goal4]));
 
-export function isHeldoutPair(p: Pair): boolean {
-  return p[0] === HELDOUT_COMBO[0] && p[1] === HELDOUT_COMBO[1];
+// ---- colours and pairings (world v5, R8 amendment #5) --------------------
+export const OBJ_COLOR_NAMES = ["red", "green", "blue", "pink"] as const;
+export const TILE_COLOR_NAMES = ["yellow", "magenta", "cyan", "brown"] as const;
+export const N_OBJ_COLORS = OBJ_COLOR_NAMES.length;
+export const N_TILE_COLORS = TILE_COLOR_NAMES.length;
+/** destination id of the pedestal (tile colour ids are 0-3) */
+export const DEST_PED = N_TILE_COLORS;
+export const DEST_NAMES = [...TILE_COLOR_NAMES, "ped"] as const;
+export const N_DESTS = DEST_NAMES.length;
+
+/** A colour pairing: [object colour id, destination id]. */
+export type Pairing = [number, number];
+
+/** The pairings that never enter training data (scenes4.NEVER_TRAINED). */
+export const NEVER_TRAINED: Pairing[] = [[1, 1], [0, 2], [2, DEST_PED], [3, 0]];
+
+export function pairLabel(p: Pairing): string {
+  return `${OBJ_COLOR_NAMES[p[0]]}-${DEST_NAMES[p[1]]}`;
 }
 
-/** Every single instruction, in the lab's order (scenes4.INSTRUCTIONS4). */
-export const INSTRUCTIONS4: Pair[] = [0, 1].flatMap(
-  (o) => GOALS4.map((g) => [o, g] as Pair));
+/** All 20 pairings in the lab's order, and their labels (PAIR_LABELS). */
+export const PAIRINGS: Pairing[] = Array.from({ length: N_OBJ_COLORS },
+  (_, o) => Array.from({ length: N_DESTS }, (_, d) => [o, d] as Pairing))
+  .flat();
+export const PAIR_LABELS = PAIRINGS.map(pairLabel);
 
-/** The legal ordered two-instruction cells (scenes4.INSTRUCTIONS4X2):
- * object o -> ga, then the OTHER object -> gb != ga. 12 cells. */
-export const INSTRUCTIONS4X2: [Pair, Pair][] = [0, 1].flatMap(
-  (o) => GOALS4.flatMap((ga) => GOALS4.filter((gb) => gb !== ga)
-    .map((gb) => [[o, ga], [1 - o, gb]] as [Pair, Pair])));
+export function isHeldout(p: Pairing): boolean {
+  if (!PAIRINGS.some(([o, d]) => o === p[0] && d === p[1])) {
+    throw new Error(`not a pairing: ${JSON.stringify(p)}`);
+  }
+  return NEVER_TRAINED.some(([o, d]) => o === p[0] && d === p[1]);
+}
 
-const TILE_MIN_SEP = 13.0;
-const TILE_PED_SEP = 14.0;
-const PED_FLANK: [number, number] = [14.0, 20.0];
-const OBJ_X_LO = 9.0;
-const OBJ_X_HI = 55.0;
-const OBJ_TILE_CLEAR = 6.0;
-const OBJ_PED_CLEAR = 13.0;
-const OBJ_MUTUAL_GAP = 17.0;
+// ---- generator constants (scenes4.py) ------------------------------------
+export const TILE_MIN_SEP = 13.0;
+export const TILE_PED_SEP = 14.0;
+export const PED_FLANK: [number, number] = [14.0, 20.0];
+export const OBJ_X_LO = 9.0;
+export const OBJ_X_HI = 55.0;
+export const OBJ_TILE_CLEAR = 7.0;
+export const GEN4_MAX_ATTEMPTS = 2000;
+export const OBJ_PED_CLEAR = 13.0;
+export const OBJ_MUTUAL_GAP = 17.0;
+export const REC4_OFFSET: [number, number] = [7.0, 12.0];
 
 export interface Scene4Spec {
   sceneId: string;
   seedPath: string;
+  /** 2 objects; colorIdx = object colour id */
   objects: ObjectSpec[];
   tileXa: number;
   tileXb: number;
+  /** [tile_a colour id, tile_b colour id] */
+  tileColors: [number, number];
   pedX: number;
   effX0: number;
   effZ0: number;
 }
 
-/** A Scene4 with one or two bound instructions, executed in order
- * (scenes4.Task4Spec / Task4x2Spec). goals[k] = [object slot, goal x]. */
+/** A Scene4 with one bound instruction (scenes4.Task4Spec). */
 export interface Task4 extends Scene4Spec {
-  pairs: Pair[];
-  goals: [number, number][];
+  objSlot: number;
+  goalSlot: Goal4;
+  /** the goal's x (tile centre or pedestal centre) */
+  goalX: number;
+  /** the colour pairing [object colour id, destination id] */
+  pair: Pairing;
+  /** pairing label, e.g. red-cyan (Task4Spec.band) */
+  band: string;
+  heldout: boolean;
 }
 
 export function goalX(s: Scene4Spec, g: Goal4): number {
   return g === "tile_a" ? s.tileXa : g === "tile_b" ? s.tileXb : s.pedX;
 }
 
-function checkPair(p: Pair): void {
-  if ((p[0] !== 0 && p[0] !== 1) || !GOALS4.includes(p[1])) {
-    throw new Error(`bad instruction (${p[0]}, ${p[1]})`);
-  }
-}
-
-function bound(s: Scene4Spec, pairs: Pair[]): Task4 {
-  return {
-    ...s,
-    sceneId: s.sceneId + pairs.map(([o, g]) => `__${o}_${g}`).join(""),
-    pairs: pairs.map(([o, g]) => [o, g] as Pair),
-    goals: pairs.map(([o, g]) => [o, goalX(s, g)] as [number, number]),
-  };
+/** Destination id of a goal slot in this scene (scenes4._dest_id). */
+export function destId(s: Scene4Spec, g: Goal4): number {
+  return g === "tile_a" ? s.tileColors[0] : g === "tile_b" ? s.tileColors[1]
+    : DEST_PED;
 }
 
 /** scenes4.bind_instruction twin. */
 export function bindInstruction(s: Scene4Spec, objSlot: number,
                                 goalSlot: Goal4): Task4 {
-  checkPair([objSlot, goalSlot]);
-  return bound(s, [[objSlot, goalSlot]]);
+  if ((objSlot !== 0 && objSlot !== 1) || !GOALS4.includes(goalSlot)) {
+    throw new Error(`bad instruction (${objSlot}, ${goalSlot})`);
+  }
+  const pair: Pairing = [s.objects[objSlot].colorIdx, destId(s, goalSlot)];
+  return {
+    ...s,
+    sceneId: `${s.sceneId}__${objSlot}_${goalSlot}`,
+    objSlot, goalSlot, goalX: goalX(s, goalSlot), pair,
+    band: pairLabel(pair), heldout: isHeldout(pair),
+  };
 }
 
-/** scenes4.bind_instructions2 twin: two pairs, different objects AND
- * different destinations (exactly the INSTRUCTIONS4X2 cells). */
-export function bindInstructions2(s: Scene4Spec, pairs: Pair[]): Task4 {
-  if (pairs.length !== 2) {
-    throw new Error(`two instructions need exactly two pairs, got ${pairs.length}`);
-  }
-  pairs.forEach(checkPair);
-  if (pairs[0][0] === pairs[1][0]) {
-    throw new Error("the two instructions must name different objects");
-  }
-  if (pairs[0][1] === pairs[1][1]) {
-    throw new Error("the two instructions must name different destinations");
-  }
-  return bound(s, pairs);
+/** The scene's object slot of an object colour id (null: absent). */
+export function slotOfColor(s: Scene4Spec, colorIdx: number): number | null {
+  const i = s.objects.findIndex((o) => o.colorIdx === colorIdx);
+  return i < 0 ? null : i;
 }
 
-export const OBJ_NULL = 2;
-export const GOAL_NULL = 3;
+/** The scene's goal slot of a destination id (null: absent). */
+export function goalOfDest(s: Scene4Spec, dest: number): Goal4 | null {
+  if (dest === DEST_PED) return "ped";
+  if (dest === s.tileColors[0]) return "tile_a";
+  if (dest === s.tileColors[1]) return "tile_b";
+  return null;
+}
+
+export const OBJ_NULL = N_OBJ_COLORS;
+export const DEST_NULL = N_DESTS;
+export const INSTR_LEN = 2;
 
 /** The policy's instruction input (train/dataset.py instr_ids):
- * [obj1, goal1, obj2, goal2], object ids 0/1 (NULL 2), goal ids in GOALS4
- * order (NULL 3); a single instruction leaves the second pair NULL. */
+ * [object colour id, destination id]. */
 export function instrIds(t: Task4): number[] {
-  const out = [OBJ_NULL, GOAL_NULL, OBJ_NULL, GOAL_NULL];
-  t.pairs.forEach(([o, g], k) => {
-    out[2 * k] = o;
-    out[2 * k + 1] = GOALS4.indexOf(g);
-  });
-  return out;
+  return [t.pair[0], t.pair[1]];
+}
+
+/** Two distinct ids of 4 (scenes4._two_distinct4; no rejection). */
+function twoDistinct4(rng: SceneRandom): [number, number] {
+  const c0 = rng.randbelow(4);
+  const c1 = (c0 + 1 + rng.randbelow(3)) % 4;
+  return [c0, c1];
 }
 
 export async function generateScene4(seedPath: string):
     Promise<Scene4Spec> {
   const rng: SceneRandom = await rngFor(seedPath);
-  for (let attempt = 0; attempt < 300; attempt++) {
+  for (let attempt = 0; attempt < GEN4_MAX_ATTEMPTS; attempt++) {
     const shapes: Shape[] = [rng.choice(SHAPES), rng.choice(SHAPES)];
     const side = rng.choice([1, -1] as const);
     let pedX: number, tLo: number, tHi: number;
@@ -163,26 +196,27 @@ export async function generateScene4(seedPath: string):
     if (!ok) continue;
     const effX0 = gridUniform(rng, C.effXLo + 2, C.effXHi - 2);
     const effZ0 = gridUniform(rng, 28.0, 44.0);
+    const objC = twoDistinct4(rng);
+    const tileC = twoDistinct4(rng);
     return {
       sceneId: seedPath.replace(/\//g, "_"),
       seedPath,
       objects: [
-        { shape: shapes[0], colorIdx: 0, x0: xs[0] },
-        { shape: shapes[1], colorIdx: 1, x0: xs[1] },
+        { shape: shapes[0], colorIdx: objC[0], x0: xs[0] },
+        { shape: shapes[1], colorIdx: objC[1], x0: xs[1] },
       ],
-      tileXa, tileXb, pedX, effX0, effZ0,
+      tileXa, tileXb, tileColors: tileC, pedX, effX0, effZ0,
     };
   }
   throw new Error(`scene4 generation failed for ${seedPath}`);
 }
 
 
-// ---- R7 amendment #12: near-miss recovery starts ------------------------
-const REC4_OFFSET: [number, number] = [3.25, 8.0];
-const REC4_PED_MODES = ["on", "beside"] as const;
+// ---- near-miss recovery starts (R7 amendment #12; v5: R8 amendment #5) --
 
-/** No legal near-miss position for this (scene, instruction): the wall or
- * the other object blocks all 50 draws (python: RecoveryInfeasible). */
+/** No legal near-miss position for this (scene, instruction): the wall,
+ * the pedestal or the other object blocks all 50 draws (python:
+ * RecoveryInfeasible). */
 export class RecoveryInfeasible extends Error {
   constructor(msg: string) {
     super(msg);
@@ -190,9 +224,11 @@ export class RecoveryInfeasible extends Error {
   }
 }
 
-/** Base scene (unchanged) with the TARGET object left 3.25-8 u from its
- * goal. Draw order after the base: ped mode (always drawn), then up to
- * 50 x (side, offset). Twin of scenes4.recovery_scene4. */
+/** Base scene (unchanged) with the TARGET object left 7-12 u from its
+ * tile goal, or beside the pedestal on its open side for a pedestal goal
+ * (never on it). Draw order after the base, from rngFor(seedPath +
+ * "/recovery"): up to 50 x (side, offset). Twin of
+ * scenes4.recovery_scene4. */
 export async function recoveryScene4(seedPath: string, objSlot: number,
                                      goalSlot: Goal4): Promise<Scene4Spec> {
   if ((objSlot !== 0 && objSlot !== 1) || !GOALS4.includes(goalSlot)) {
@@ -200,19 +236,17 @@ export async function recoveryScene4(seedPath: string, objSlot: number,
   }
   const base = await generateScene4(seedPath);
   const rng: SceneRandom = await rngFor(seedPath + "/recovery");
-  const mode = rng.choice(REC4_PED_MODES);
   const target = base.objects[objSlot];
   const other = base.objects[1 - objSlot];
   const w = objectHalfWidth(target.shape);
   const wOther = objectHalfWidth(other.shape);
-  const goalX = goalSlot === "tile_a" ? base.tileXa
-    : goalSlot === "tile_b" ? base.tileXb : base.pedX;
+  const gx = goalX(base, goalSlot);
   for (let t = 0; t < 50; t++) {
     const side = rng.choice([1, -1] as const);
     const offset = gridUniform(rng, REC4_OFFSET[0], REC4_OFFSET[1] + 0.25);
     let x: number;
-    if (goalSlot !== "ped" || mode === "on") {
-      x = goalX + side * offset;
+    if (goalSlot !== "ped") {
+      x = gx + side * offset;
     } else {
       const openSide = base.pedX < 32.0 ? 1 : -1;
       x = base.pedX + openSide * (
@@ -220,8 +254,7 @@ export async function recoveryScene4(seedPath: string, objSlot: number,
     }
     if (!(C.wallXLo + w + 1.0 <= x && x <= C.wallXHi - w - 1.0)) continue;
     if (Math.abs(x - other.x0) < w + wOther + 1.0) continue;
-    if ((goalSlot !== "ped" || mode === "beside")
-        && Math.abs(x - base.pedX) < C.pedHalfW + w) continue;
+    if (Math.abs(x - base.pedX) < C.pedHalfW + w) continue;
     const objects = base.objects.map((o, i) => i === objSlot
       ? { ...o, x0: x } : o);
     return { ...base, objects, sceneId: base.sceneId + "_rec" };

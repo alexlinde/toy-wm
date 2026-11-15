@@ -1,0 +1,227 @@
+{
+ "world_version": 5,
+ "constants_hash": "f10c4739845fde2d718f4dcb7b035423c994da5ef181b0ee241be3c69f9f00cd",
+ "physics": {
+  "gravity": 120.0,
+  "dt": 0.008333333333333333,
+  "substeps": 8,
+  "air_damp_sub": 0.9991223810358414,
+  "mu_block_ground": 0.18,
+  "ball_roll_decay_sub": 0.86,
+  "mu_obj_obj": 0.3,
+  "restitution": 0.0,
+  "v_max_object": 20.0,
+  "effector_radius": 3.0,
+  "ball_radius": 4.0,
+  "block_half": 4.0,
+  "ball_mass": 1.0,
+  "block_mass": 1.4,
+  "max_step": 2.5,
+  "latch_gap": 0.5,
+  "ped_half_w": 6.0,
+  "ped_height": 6.0,
+  "tile_half_w": 5.0,
+  "tile_colors": [
+   [
+    230,
+    200,
+    60
+   ],
+   [
+    200,
+    70,
+    200
+   ],
+   [
+    40,
+    220,
+    230
+   ],
+   [
+    140,
+    90,
+    30
+   ]
+  ],
+  "arena_size": 64,
+  "ground_z": 6.0,
+  "wall_x_lo": 2.0,
+  "wall_x_hi": 62.0,
+  "eff_x_lo": 5.5,
+  "eff_x_hi": 58.5,
+  "eff_z_lo": 9.5,
+  "eff_z_hi": 58.0,
+  "tol_success": 5.0,
+  "v_settle": 0.5,
+  "hold_steps": 10,
+  "t_max": 150,
+  "t_max_two_stage": 300
+ },
+ "raster": {
+  "arena_u": 64,
+  "obs_px": 128,
+  "ss": 2,
+  "hi": 256,
+  "color_bg": [
+   18,
+   18,
+   24
+  ],
+  "color_ground": [
+   70,
+   70,
+   78
+  ],
+  "color_effector": [
+   240,
+   240,
+   240
+  ],
+  "color_effector_grip": [
+   250,
+   150,
+   60
+  ],
+  "object_colors": [
+   [
+    220,
+    60,
+    60
+   ],
+   [
+    60,
+    200,
+    90
+   ],
+   [
+    80,
+    120,
+    240
+   ],
+   [
+    255,
+    160,
+    200
+   ]
+  ]
+ },
+ "scenes4": {
+  "tile_min_sep": 13.0,
+  "tile_ped_sep": 14.0,
+  "ped_flank": [
+   14.0,
+   20.0
+  ],
+  "obj_x_lo": 9.0,
+  "obj_x_hi": 55.0,
+  "obj_tile_clear": 7.0,
+  "obj_ped_clear": 13.0,
+  "obj_mutual_gap": 17.0,
+  "gen4_max_attempts": 2000,
+  "rec4_offset": [
+   7.0,
+   12.0
+  ],
+  "scene_dict_v": 5,
+  "goals": [
+   "tile_a",
+   "tile_b",
+   "ped"
+  ],
+  "instructions": [
+   [
+    0,
+    "tile_a"
+   ],
+   [
+    0,
+    "tile_b"
+   ],
+   [
+    0,
+    "ped"
+   ],
+   [
+    1,
+    "tile_a"
+   ],
+   [
+    1,
+    "tile_b"
+   ],
+   [
+    1,
+    "ped"
+   ]
+  ],
+  "obj_color_names": [
+   "red",
+   "green",
+   "blue",
+   "pink"
+  ],
+  "tile_color_names": [
+   "yellow",
+   "magenta",
+   "cyan",
+   "brown"
+  ],
+  "dest_ped": 4,
+  "dest_names": [
+   "yellow",
+   "magenta",
+   "cyan",
+   "brown",
+   "ped"
+  ],
+  "never_trained": [
+   [
+    1,
+    1
+   ],
+   [
+    0,
+    2
+   ],
+   [
+    2,
+    4
+   ],
+   [
+    3,
+    0
+   ]
+  ],
+  "pair_labels": [
+   "red-yellow",
+   "red-magenta",
+   "red-cyan",
+   "red-brown",
+   "red-ped",
+   "green-yellow",
+   "green-magenta",
+   "green-cyan",
+   "green-brown",
+   "green-ped",
+   "blue-yellow",
+   "blue-magenta",
+   "blue-cyan",
+   "blue-brown",
+   "blue-ped",
+   "pink-yellow",
+   "pink-magenta",
+   "pink-cyan",
+   "pink-brown",
+   "pink-ped"
+  ]
+ },
+ "instr": {
+  "len": 2,
+  "obj_null": 4,
+  "dest_null": 5
+ },
+ "policy": {
+  "exec_horizon": 8,
+  "ddim_steps": 10
+ }
+}

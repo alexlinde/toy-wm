@@ -1,100 +1,67 @@
-/** Task wiring (scenes, instructions, URL state). Copy lives in content.ts. */
+/** Task wiring (scene, instruction, URL state). Copy lives in content.ts.
+ *
+ * URL: ?seed=<seed>&obj=<object colour>&dest=<tile colour|pedestal>[&nm=1]
+ * e.g. ?seed=35&obj=red&dest=cyan. Colours name scene CONTENT, so a link
+ * may name something the seed's scene does not contain (or a word that is
+ * no colour at all): the scene then uses a fallback (object slot 0, the
+ * scene's first tile) and reports what was missing, for the page to say
+ * so. A missing parameter is no request: the same fallback, nothing to
+ * report. */
 
 import {
-  GOALS4, Goal4, Pair, RecoveryInfeasible, Task4, bindInstruction,
-  bindInstructions2, generateScene4, recoveryScene4,
+  DEST_PED, Goal4, OBJ_COLOR_NAMES, RecoveryInfeasible, Scene4Spec, Task4,
+  TILE_COLOR_NAMES, bindInstruction, destId, generateScene4, goalOfDest,
+  recoveryScene4, slotOfColor,
 } from "../lib/scenes4";
-import { EXAMPLE, TASK_ORDER } from "./content";
+import { EXAMPLE } from "./content";
 
-export type TaskId = "commanded" | "commanded2";
+export const PEDESTAL = "pedestal";
+/** URL / UI name of each destination id (tile colours, then pedestal). */
+export const DEST_URL_NAMES = [...TILE_COLOR_NAMES, PEDESTAL] as const;
 
 export interface Cfg {
-  task: TaskId;
   seed: string;
-  /** the single instruction ("commanded") */
-  single: Pair;
-  /** near-miss start (single instruction only) */
+  /** requested object colour name (null: none requested) */
+  obj: string | null;
+  /** requested destination name: a tile colour or "pedestal" (null: none) */
+  dest: string | null;
+  /** near-miss start */
   nearMiss: boolean;
-  /** the two instructions, in order ("commanded2") */
-  double: [Pair, Pair];
 }
-
-export const DEFAULT_SINGLE: Pair = [0, "tile_a"];
 
 export const DEFAULT_CFG: Cfg = {
-  task: EXAMPLE.task as TaskId, seed: EXAMPLE.seed, single: DEFAULT_SINGLE,
-  nearMiss: false, double: EXAMPLE.pairs,
+  seed: EXAMPLE.seed, obj: EXAMPLE.obj, dest: EXAMPLE.dest, nearMiss: false,
 };
 
-export function isGoal4(s: string | null): s is Goal4 {
-  return s !== null && (GOALS4 as readonly string[]).includes(s);
+export function objIdOf(name: string | null): number | null {
+  const i = (OBJ_COLOR_NAMES as readonly string[]).indexOf(name ?? "");
+  return i < 0 ? null : i;
 }
 
-/** Two pairs a two-instruction task accepts (bind_instructions2 rule:
- * different objects, different destinations). */
-export function validDouble(p: Pair[]): boolean {
-  return p.length === 2 && p[0][0] !== p[1][0] && p[0][1] !== p[1][1];
+export function destIdOf(name: string | null): number | null {
+  const i = (DEST_URL_NAMES as readonly string[]).indexOf(name ?? "");
+  return i < 0 ? null : i;
 }
 
-/** Edit one row of the two-instruction pair, keeping it legal: an object
- * or destination the other row already uses is swapped over to it. */
-export function editDouble(d: [Pair, Pair], k: number,
-                           patch: { obj?: number; goal?: Goal4 }):
-    [Pair, Pair] {
-  const next: [Pair, Pair] = [[d[0][0], d[0][1]], [d[1][0], d[1][1]]];
-  const other = 1 - k;
-  if (patch.obj !== undefined) {
-    next[k][0] = patch.obj;
-    next[other][0] = 1 - patch.obj;
-  }
-  if (patch.goal !== undefined) {
-    if (next[other][1] === patch.goal) next[other][1] = next[k][1];
-    next[k][1] = patch.goal;
-  }
-  return next;
-}
-
-export function activePairs(c: Cfg): Pair[] {
-  return c.task === "commanded2" ? c.double : [c.single];
-}
-
-/** ?task=commanded&seed=..&obj=..&goal=..[&nm=1] or
- * ?task=commanded2&seed=..&obj=..&goal=..&obj2=..&goal2=..; an unknown
- * task id (e.g. a retired one) opens the default example scene. */
+/** ?seed=..&obj=..&dest=..[&nm=1]; anything else in the query (e.g. a
+ * retired task id) is ignored. No seed opens the example scene. */
 export function cfgFromQuery(q: URLSearchParams): Cfg {
-  const task = q.get("task") ?? "";
-  if (!TASK_ORDER.includes(task)) return DEFAULT_CFG;
-  const seed = q.get("seed") || EXAMPLE.seed;
-  const obj = (k: string) => q.get(k) === "0" ? 0 : q.get(k) === "1" ? 1
-    : null;
-  const goal = (k: string) => { const g = q.get(k); return isGoal4(g) ? g : null; };
-  const o1 = obj("obj"), g1 = goal("goal");
-  const single: Pair = o1 !== null && g1 !== null ? [o1, g1] : DEFAULT_SINGLE;
-  let double = EXAMPLE.pairs;
-  if (task === "commanded2") {
-    const o2 = obj("obj2"), g2 = goal("goal2");
-    if (o1 !== null && g1 !== null && o2 !== null && g2 !== null
-        && validDouble([[o1, g1], [o2, g2]])) {
-      double = [[o1, g1], [o2, g2]];
-    }
-  }
-  return { task: task as TaskId, seed, single, double,
-           nearMiss: task === "commanded" && q.get("nm") === "1" };
+  const seed = (q.get("seed") ?? "").trim();
+  if (!seed) return DEFAULT_CFG;
+  const name = (k: string) => {
+    const v = (q.get(k) ?? "").trim().toLowerCase();
+    return v === "" ? null : v;
+  };
+  return { seed, obj: name("obj"), dest: name("dest"),
+           nearMiss: q.get("nm") === "1" };
 }
 
 export function queryFromCfg(c: Cfg): string {
   const q = new URLSearchParams();
-  q.set("task", c.task);
   q.set("seed", c.seed);
-  const p = activePairs(c);
-  q.set("obj", String(p[0][0]));
-  q.set("goal", p[0][1]);
-  if (c.task === "commanded2") {
-    q.set("obj2", String(p[1][0]));
-    q.set("goal2", p[1][1]);
-  } else if (c.nearMiss) {
-    q.set("nm", "1");
-  }
+  if (c.obj !== null) q.set("obj", c.obj);
+  if (c.dest !== null) q.set("dest", c.dest);
+  if (c.nearMiss) q.set("nm", "1");
   return q.toString();
 }
 
@@ -102,35 +69,69 @@ export function sameCfg(a: Cfg, b: Cfg): boolean {
   return queryFromCfg(a) === queryFromCfg(b);
 }
 
-/** One base scene per seed, shared by both tasks. */
+/** One base scene per seed. */
 export function seedPathFor(seed: string): string {
   return `web/${seed}/F4/0`;
 }
 
+export interface Resolved {
+  objSlot: number;
+  goalSlot: Goal4;
+  /** requested names this scene does not contain (null: honoured) */
+  missingObj: string | null;
+  missingDest: string | null;
+}
+
+/** The slot instruction a Cfg asks for in this scene, with fallbacks
+ * (object slot 0; tile_a) for names the scene does not contain. */
+export function resolve(s: Scene4Spec, c: Cfg): Resolved {
+  const oid = objIdOf(c.obj);
+  const slot = oid === null ? null : slotOfColor(s, oid);
+  const did = destIdOf(c.dest);
+  const goal = did === null ? null : goalOfDest(s, did);
+  return { objSlot: slot ?? 0, goalSlot: goal ?? "tile_a",
+           missingObj: slot === null ? c.obj : null,
+           missingDest: goal === null ? c.dest : null };
+}
+
+/** UI name of a bound task's object colour and destination. */
+export function namesOf(t: Task4): { obj: string; dest: string } {
+  return { obj: OBJ_COLOR_NAMES[t.objects[t.objSlot].colorIdx],
+           dest: DEST_URL_NAMES[destId(t, t.goalSlot)] };
+}
+
 export interface MadeScene {
   scene: Task4;
+  missingObj: string | null;
+  missingDest: string | null;
   /** near-miss requested but this seed/instruction has none */
   nearMissUnavailable: boolean;
 }
 
 export async function makeScene(c: Cfg): Promise<MadeScene> {
   const sp = seedPathFor(c.seed);
-  if (c.task === "commanded2") {
-    return { scene: bindInstructions2(await generateScene4(sp), c.double),
-             nearMissUnavailable: false };
-  }
-  const [o, g] = c.single;
-  let base = null;
+  const plain = await generateScene4(sp);
+  const r = resolve(plain, c);
+  let base: Scene4Spec = plain;
   let unavailable = false;
   if (c.nearMiss) {
     try {
-      base = await recoveryScene4(sp, o, g);
+      base = await recoveryScene4(sp, r.objSlot, r.goalSlot);
     } catch (e) {
       if (!(e instanceof RecoveryInfeasible)) throw e;
       unavailable = true;
     }
   }
-  if (base === null) base = await generateScene4(sp);
-  return { scene: bindInstruction(base, o, g),
+  return { scene: bindInstruction(base, r.objSlot, r.goalSlot),
+           missingObj: r.missingObj, missingDest: r.missingDest,
            nearMissUnavailable: unavailable };
+}
+
+/** The destination choices a scene offers, left to right along the
+ * ground: its two tiles and the pedestal (destination ids). */
+export function destChoices(s: Scene4Spec): number[] {
+  const at: [number, number][] = [[s.tileXa, s.tileColors[0]],
+                                  [s.tileXb, s.tileColors[1]],
+                                  [s.pedX, DEST_PED]];
+  return at.sort((a, b) => a[0] - b[0]).map(([, d]) => d);
 }

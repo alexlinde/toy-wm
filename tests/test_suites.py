@@ -20,14 +20,16 @@ def test_build_suite_deterministic():
 # files. Pinned at world v5 (2026-11-15, R8 amendment #5): new scenes
 # (colour draws, OBJ_TILE_CLEAR 7, near-miss offsets 7-12 u), scene dicts
 # v=5 with tile_colors / band (pairing label) / heldout, 180-scene
-# held-out census; the F4 suites were deleted.
+# held-out census; the F4 suites were deleted. Re-pinned 2026-11-15 when
+# the retired `marker` key left scene dicts and suite headers (scenes,
+# ids, order and every other field unchanged; scene hashes move).
 KEPT_SUITE_SHA = {
-    "suite_f5_dev_small_v1.json": "0996b868ed3dec91634debc6231753ff8f2968d9e6682593cddf9d281c9b5a9d",
-    "suite_f5_dev_v1.json": "f17adc41e9aafa2fd87b8bb87eed89d650a7d5f5031e9ef9c52bc4cfa0179172",
-    "suite_f5_heldout_v1.json": "e6d4a13f44e141f2e2e232b98ece7087004ea96a426c7b01bc2cc7e7dd46c2ac",
-    "suite_f5_recovery_v1.json": "693fc961d0eb95b1f1e24cb77c3c9bcb57a2a2ceeae66ed5397e01bef6449666",
-    "suite_f5x2_dev_v1.json": "72ee4febf63c15f4c5a030341d49c64e4f63b0abcd4bfd3eb289cfc1c67de2bb",
-    "suite_f5x2_heldout_v1.json": "054b878b3df9454a01f899f6255bf400148d16236efea7a21b4321547b758550",
+    "suite_f5_dev_small_v1.json": "d6b5e4149c0e97869fe41ca8a03ab2d13908d6e371c96aa8a4c33e15c33a97ee",
+    "suite_f5_dev_v1.json": "f8a993c839bedf8b258c08f6eb24007552b1b7f9a394a500bf0b6b63d5b3ffa1",
+    "suite_f5_heldout_v1.json": "37f05cb35141c0a0e506eafe6604b59621da342aa57c94279df5a8ee3fd0b946",
+    "suite_f5_recovery_v1.json": "41d1051c17a55bd3bba1d0a572f3108d79dcc14df2b3fe39993576844d231974",
+    "suite_f5x2_dev_v1.json": "ddb2b17d18c09a2077326826582d2afad13f291e73eea7e7ac1f8255a700259d",
+    "suite_f5x2_heldout_v1.json": "b218cb1564fcce2cc2314c9b558c31c77be1f8eb613868c28c4cb02bb4c34192",
 }
 
 
@@ -83,7 +85,8 @@ def test_kept_suites_resolve_to_expected_trackers():
 
 def test_scene_dicts_roundtrip_exactly():
     """Serialization (key order included) and hashes of every kept-suite
-    scene survive load -> dump: the retired `marker` key stays, as false."""
+    scene survive load -> dump. The retired goal-marker flag is gone from
+    scene dicts and suite headers (dropped with the web twin's v5 update)."""
     for fn in KEPT_SUITE_SHA:
         with open(os.path.join(REPO, "suites", fn)) as f:
             suite = json.load(f)
@@ -91,18 +94,7 @@ def test_scene_dicts_roundtrip_exactly():
             sc = scene4_from_dict(rec["scene"])
             assert json.dumps(scene4_to_dict(sc)) == json.dumps(rec["scene"])
             assert scene4_hash(sc) == rec["scene_hash"]
-            assert rec["scene"]["marker"] is False
-
-
-def test_marker_scenes_fail_loudly():
-    for fn in ("suite_f5_dev_small_v1.json", "suite_f5x2_dev_v1.json"):
-        with open(os.path.join(REPO, "suites", fn)) as f:
-            d = json.load(f)["scenes"][0]["scene"]
-        scene4_from_dict(d)
-        with pytest.raises(ValueError, match="marker scenes are retired"):
-            scene4_from_dict({**d, "marker": True})
-        with pytest.raises(KeyError):
-            scene4_from_dict({k: v for k, v in d.items() if k != "marker"})
+            assert "marker" not in rec["scene"]
 
 
 def test_strict_scene_dicts():

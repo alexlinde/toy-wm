@@ -1,9 +1,10 @@
 "use client";
 
 /**
- * toy-wm policy viewer: one instruction model, one scene. Scenes,
- * rendering AND physics are bit-exact contracts with the Python lab
- * (owned engine, PCG32 seeds); see content.ts for all copy.
+ * toy-wm policy viewer: one instruction model, one scene, one task
+ * ("Follow an instruction"). Scenes, rendering AND physics are bit-exact
+ * contracts with the Python lab (owned engine, PCG32 seeds); see
+ * content.ts for all copy and tasks.ts for the URL format.
  *
  * Concurrency rule: onnxruntime-web wasm sessions must not run
  * concurrently, so ONE loop advances the episode, and a new scene waits
@@ -11,24 +12,23 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Episode } from "../../lib/episode";
+import { Episode, NUDGE_MAX, NUDGE_MIN } from "../../lib/episode";
 import {
   Manifest, PolicyRunner, progressSessionFactory,
 } from "../../lib/policy";
 import { HI } from "../../lib/raster";
-import { Goal4, Pair, isHeldoutPair } from "../../lib/scenes4";
+import { OBJ_COLOR_NAMES, Task4 } from "../../lib/scenes4";
 import {
-  EXAMPLE, INSTR, SITE, UI, instructionSentence, taskCopy,
+  EXAMPLE, INSTR, SITE, TASK, UI, instructionSentence,
 } from "../content";
 import {
-  Cfg, DEFAULT_CFG, TaskId, activePairs, cfgFromQuery, editDouble, isGoal4,
-  makeScene, queryFromCfg, sameCfg,
+  Cfg, DEFAULT_CFG, DEST_URL_NAMES, MadeScene, PEDESTAL, cfgFromQuery,
+  destChoices, makeScene, namesOf, queryFromCfg, sameCfg,
 } from "../tasks";
 import Details from "./Details";
 import Legend from "./Legend";
 import ScenePanel, { PanelState, emptyPanel } from "./ScenePanel";
 import Segmented from "./Segmented";
-import TaskPicker from "./TaskPicker";
 import styles from "./viewer.module.css";
 
 const STEP_MS = 100;
@@ -37,23 +37,29 @@ interface Progress { frac: number; done: number; total: number }
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** Object + destination pickers for one instruction row. */
-function PairPicker({ name, legends, pair, onObj, onGoal }: {
-  name: string;
-  legends: { obj: string; goal: string };
-  pair: Pair;
-  onObj: (o: number) => void;
-  onGoal: (g: Goal4) => void;
+/** Object + destination pickers, offering only what this scene contains:
+ * its two objects, its two tiles and the pedestal (left to right). */
+function InstructionPicker({ scene, onObj, onDest }: {
+  scene: Task4;
+  onObj: (name: string) => void;
+  onDest: (name: string) => void;
 }) {
+  const cur = namesOf(scene);
   return (
     <>
-      <Segmented legend={legends.obj} name={`${name}obj`}
-        value={String(pair[0])}
-        options={INSTR.objects.map((o) => ({ value: o.value, label: o.label }))}
-        onChange={(v) => onObj(Number(v))} />
-      <Segmented legend={legends.goal} name={`${name}goal`} value={pair[1]}
-        options={INSTR.goals.map((g) => ({ value: g.value, label: g.label }))}
-        onChange={(v) => isGoal4(v) && onGoal(v)} />
+      <Segmented legend={INSTR.objLegend} name="obj" value={cur.obj}
+        options={scene.objects.map((o) => {
+          const name = OBJ_COLOR_NAMES[o.colorIdx];
+          return { value: name, label: INSTR.objLabel(name, o.shape) };
+        })}
+        onChange={onObj} />
+      <Segmented legend={INSTR.goalLegend} name="dest" value={cur.dest}
+        options={destChoices(scene).map((d) => {
+          const name = DEST_URL_NAMES[d];
+          return { value: name, label: name === PEDESTAL ? INSTR.pedLabel
+            : INSTR.tileLabel(name) };
+        })}
+        onChange={onDest} />
     </>
   );
 }
@@ -77,7 +83,7 @@ export default function Viewer() {
   const [panel, setPanel] = useState<PanelState>(emptyPanel());
   const [paused, setPaused] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
-  const [nmUnavailable, setNmUnavailable] = useState(false);
+  const [made, setMade] = useState<MadeScene | null>(null);
 
   const getRunner = useCallback(() => {
     if (!runnerRef.current) runnerRef.current = new PolicyRunner();
@@ -130,7 +136,7 @@ export default function Viewer() {
           pausedRef.current = false;
           setPaused(false);
           paint(ep);
-          patchPanel({ phase: "running", t: 0, dists: ep.status.dists,
+          patchPanel({ phase: "running", t: 0, dist: ep.status.dist,
                        ms: 0 });
         }
         if (pausedRef.current) { await sleep(100); continue; }
@@ -142,7 +148,7 @@ export default function Viewer() {
           patchPanel({
             phase: st.done ? (st.success ? "success" : "timeout")
               : "running",
-            t: st.t, dists: st.dists, ms: performance.now() - t0,
+            t: st.t, dist: st.dist, ms: performance.now() - t0,
           });
         }
         if (ep.status.done && pendingNudgeRef.current === null) return;
@@ -164,16 +170,26 @@ export default function Viewer() {
         setProgress(null);
         setPaused(false);
         pausedRef.current = false;
+        // the scene first (fast, no model needed): pickers and the first
+        // frame appear while the model loads
+        const ms = await makeScene(c);
+        if (stale()) return;
+        setMade(ms);
+        const ep = new Episode(ms.scene);
+        episodeRef.current = ep;
+        setPanel({ ...emptyPanel(), tMax: ep.maxSteps,
+                   dist: ep.status.dist });
+        await sleep(0); // let React mount the canvas
+        paint(ep);
+
         let m = manifestRef.current;
         if (!m) {
-          setPanel(emptyPanel());
           m = await runner.loadManifest("/model");
           manifestRef.current = m;
           setManifest(m);
           if (stale()) return;
         }
         if (!runner.isLoaded()) {
-          setPanel(emptyPanel());
           const files = [m.cond_file, m.eps_file];
           const seen: Record<string, { loaded: number; total: number }> = {};
           runner.createSession = progressSessionFactory(
@@ -196,16 +212,8 @@ export default function Viewer() {
           setProgress(null);
         }
 
-        const made = await makeScene(c);
-        if (stale()) return;
-        setNmUnavailable(made.nearMissUnavailable);
-        const ep = new Episode(made.scene);
-        episodeRef.current = ep;
         runner.reset();
-        setPanel({ ...emptyPanel(), phase: "running", tMax: ep.maxSteps,
-                   dists: ep.status.dists });
-        await sleep(0); // let React mount the canvas
-        paint(ep);
+        setPanel((p) => ({ ...p, phase: "running" }));
 
         await runLoop(gen);
       } catch (e) {
@@ -248,14 +256,19 @@ export default function Viewer() {
   const newScene = () => {
     loadSeed(String(Math.floor(Math.random() * 1e9)));
   };
-  const switchTask = (task: string) => {
-    if (task !== cfg.task) setCfg({ ...cfg, task: task as TaskId });
+  /** A picker change: the other half of the instruction is pinned to
+   * what the scene currently shows (so a fallback becomes the request). */
+  const pick = (patch: { obj?: string; dest?: string }) => {
+    const shown = made ? namesOf(made.scene)
+      : { obj: cfg.obj, dest: cfg.dest };
+    setCfg({ ...cfg, obj: patch.obj ?? shown.obj,
+             dest: patch.dest ?? shown.dest });
   };
   const nudge = () => {
     if (episodeRef.current === null) return;
-    // random signed 4-7 u
+    // random signed NUDGE_MIN..NUDGE_MAX u (beyond the finish tolerance)
     pendingNudgeRef.current = (Math.random() < 0.5 ? -1 : 1)
-      * (4 + 3 * Math.random());
+      * (NUDGE_MIN + (NUDGE_MAX - NUDGE_MIN) * Math.random());
     if (loopActiveRef.current) return;
     const gen = genRef.current;
     const prev = chainRef.current;
@@ -270,10 +283,12 @@ export default function Viewer() {
     setPaused(pausedRef.current);
   };
 
-  const two = cfg.task === "commanded2";
-  const pairs = activePairs(cfg);
-  const heldout = pairs.some(isHeldoutPair);
-  const sentence = instructionSentence(pairs);
+  const scene = made?.scene ?? null;
+  const shown = scene ? namesOf(scene) : null;
+  const destText = (d: string) => d === PEDESTAL ? INSTR.pedLabel
+    : INSTR.tileLabel(d);
+  const sentence = shown
+    ? instructionSentence(shown.obj, destText(shown.dest)) : "…";
   const canNudge = episodeRef.current !== null
     && (panel.phase === "running" || panel.phase === "success"
         || panel.phase === "timeout");
@@ -287,53 +302,42 @@ export default function Viewer() {
         <p className={styles.lede}>{SITE.intro}</p>
       </header>
 
-      <TaskPicker task={cfg.task} onChange={switchTask} />
-
       <div className={styles.goal}>
-        <span className={styles.goalLabel}>Goal</span>
+        <span className={styles.goalLabel}>
+          Goal · {TASK.name}</span>
         <p className={styles.goalText}>{sentence}</p>
-        {heldout && (
+        {scene?.heldout && (
           <p className={styles.heldout} title={INSTR.heldoutHint}>
             {INSTR.heldout}</p>)}
+        {made && shown && made.missingObj !== null && (
+          <p className={styles.notice} role="status">
+            {INSTR.missingObj(made.missingObj, shown.obj)}</p>)}
+        {made && shown && made.missingDest !== null && (
+          <p className={styles.notice} role="status">
+            {INSTR.missingDest(made.missingDest, destText(shown.dest))}</p>)}
         <p className={styles.small}>{INSTR.tokensLine}</p>
-        {isExample && EXAMPLE.task === cfg.task && (
+        {isExample && (
           <p className={styles.exampleNote}>{EXAMPLE.note}</p>)}
       </div>
 
-      {two ? (
-        <div className={styles.instrRows}>
-          {cfg.double.map((p, k) => (
-            <div key={k} className={styles.instr}>
-              <PairPicker name={`p${k}`} pair={p}
-                legends={INSTR.rowLegends[k]}
-                onObj={(o) => setCfg({ ...cfg,
-                  double: editDouble(cfg.double, k, { obj: o }) })}
-                onGoal={(g) => setCfg({ ...cfg,
-                  double: editDouble(cfg.double, k, { goal: g }) })} />
-            </div>
-          ))}
-          <p className={styles.small}>{INSTR.twoRule}</p>
+      <div className={styles.instr}>
+        {scene && (
+          <InstructionPicker scene={scene}
+            onObj={(o) => pick({ obj: o })}
+            onDest={(d) => pick({ dest: d })} />)}
+        <div className={styles.field}>
+          <label className={styles.check}>
+            <input type="checkbox" checked={cfg.nearMiss}
+              onChange={(e) => setCfg({ ...cfg,
+                                        nearMiss: e.target.checked })} />
+            {INSTR.nearMiss}
+          </label>
+          <span className={styles.small}>
+            {cfg.nearMiss && made?.nearMissUnavailable
+              ? INSTR.nearMissNone : INSTR.nearMissHint}
+          </span>
         </div>
-      ) : (
-        <div className={styles.instr}>
-          <PairPicker name="p" pair={cfg.single}
-            legends={{ obj: INSTR.objLegend, goal: INSTR.goalLegend }}
-            onObj={(o) => setCfg({ ...cfg, single: [o, cfg.single[1]] })}
-            onGoal={(g) => setCfg({ ...cfg, single: [cfg.single[0], g] })} />
-          <div className={styles.field}>
-            <label className={styles.check}>
-              <input type="checkbox" checked={cfg.nearMiss}
-                onChange={(e) => setCfg({ ...cfg,
-                                          nearMiss: e.target.checked })} />
-              {INSTR.nearMiss}
-            </label>
-            <span className={styles.small}>
-              {cfg.nearMiss && nmUnavailable
-                ? INSTR.nearMissNone : INSTR.nearMissHint}
-            </span>
-          </div>
-        </div>
-      )}
+      </div>
 
       <div className={styles.controls}>
         <button type="button" className={`${styles.btn} ${styles.btnPrimary}`}
@@ -348,10 +352,11 @@ export default function Viewer() {
           {UI.nudge}</button>
       </div>
 
-      <p id="nudge-hint" className={styles.small}>{UI.nudgeHint}</p>
+      <p id="nudge-hint" className={styles.small}>
+        {UI.nudgeHint(NUDGE_MIN, NUDGE_MAX)}</p>
 
       <div className={styles.panels}>
-        <ScenePanel label={`${taskCopy(cfg.task).name}: ${sentence}`}
+        <ScenePanel label={`${TASK.name}: ${sentence}`}
           panel={panel} paused={paused} canvasRef={canvasRef}
           progress={progress} onRetry={restart} />
       </div>
@@ -374,7 +379,7 @@ export default function Viewer() {
         </div>
       </details>
 
-      <Details task={cfg.task} manifest={manifest} panel={panel} />
+      <Details manifest={manifest} panel={panel} />
     </main>
   );
 }

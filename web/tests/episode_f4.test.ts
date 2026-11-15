@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { Episode } from "../lib/episode";
+import { Episode, NUDGE_MAX, NUDGE_MIN } from "../lib/episode";
 import { C, restZ } from "../lib/scenes";
 import {
-  bindInstruction, bindInstructions2, generateScene4, recoveryScene4,
+  DEST_PED, bindInstruction, generateScene4,
 } from "../lib/scenes4";
 import { sceneOf } from "./helpers";
 
@@ -25,10 +25,9 @@ function sameExact(got: number[], want: number[], where: string) {
 }
 
 /** Teacher episodes replayed through the TS Episode: its constructor
- * (scene twins + the pedestal spawn rule) must give the lab's initial
+ * (scene twins, every body at ground rest) must give the lab's initial
  * engine state, the engine must stay bit-exact, and the TS tracker must
- * fire on the same step as eval/truth.py make_tracker (incl. the
- * per-instruction completion steps of Commanded2Tracker). */
+ * fire on the same step as eval/truth.py make_tracker. */
 describe("episodes vs the lab (engine bit-exact + truth tracker)", () => {
   for (const name of Object.keys(fx)) {
     it(name, async () => {
@@ -43,70 +42,69 @@ describe("episodes vs the lab (engine bit-exact + truth tracker)", () => {
         const done = ep.tracker.update(ep.engine);
         const key = String(t + 1);
         if (g.checks[key]) sameExact(state(ep), g.checks[key], `${name} t=${key}`);
-        if (g.truth.dists[key]) {
-          const d = ep.tracker.dists(ep.engine);
-          for (let k = 0; k < d.length; k++) {
-            expect(Math.abs(d[k] - g.truth.dists[key][k])).toBeLessThan(1e-12);
-          }
+        if (g.truth.dists[key] !== undefined) {
+          expect(Math.abs(ep.tracker.dist(ep.engine) - g.truth.dists[key]))
+            .toBeLessThan(1e-12);
         }
         if (done) { tSuccess = t; break; }
       }
       expect(tSuccess).toBe(g.truth.t_success);
-      if (g.truth.stage_done_t) {
-        expect(ep.tracker.stageDoneT).toEqual(g.truth.stage_done_t);
-      }
     });
   }
 
-  it("covers placing, carrying, near-miss starts and two instructions", () => {
+  it("covers pushing, carrying, placing, near-miss starts and a finish "
+     + "only the 5 u rule accepts", () => {
     const names = Object.keys(fx);
-    expect(names.filter((n) => fx[n].scene.pairs.length === 2).length)
-      .toBeGreaterThanOrEqual(2);
     expect(names.some((n) => fx[n].scene.near_miss
-      && fx[n].scene.pairs[0][1] === "ped")).toBe(true);
+      && fx[n].scene.goal_slot === "ped")).toBe(true);
+    expect(names.some((n) => fx[n].scene.near_miss
+      && fx[n].scene.goal_slot !== "ped")).toBe(true);
+    expect(names.some((n) => !fx[n].scene.near_miss
+      && fx[n].scene.goal_slot === "ped")).toBe(true);
     expect(names.some((n) => fx[n].inputs.some((a: number[]) => a[2] === 1)))
       .toBe(true);
+    expect(names.some((n) => fx[n].truth.t_success >= 0
+      && fx[n].truth.final_dist > 3.0
+      && fx[n].truth.final_dist <= C.tolSuccess)).toBe(true);
   });
 
-  it("a near-miss start on the pedestal rests on its top", async () => {
-    const n = Object.keys(fx).find((k) => fx[k].scene.near_miss
-      && fx[k].scene.pairs[0][1] === "ped") as string;
-    const ep = new Episode(await sceneOf(fx[n].scene));
-    const b = ep.engine.bodies[fx[n].scene.pairs[0][0]];
-    expect(b.z).toBe(restZ(b.shape) + C.pedHeight);
-  });
-});
-
-describe("two instructions: tracker semantics", () => {
-  it("needs both at once; the first done alone is not success", async () => {
-    const s = bindInstructions2(await generateScene4("webfix4x2/0"),
-                                [[0, "tile_a"], [1, "tile_b"]]);
-    const ep = new Episode(s);
-    expect(ep.maxSteps).toBe(C.tMaxTwoStage);
-    expect(ep.instr).toEqual([0, 0, 1, 1]);
-    ep.engine.bodies[0].x = s.tileXa;
-    let done = false;
-    for (let k = 0; k < C.holdSteps + 5; k++) done = ep.tracker.update(ep.engine);
-    expect(done).toBe(false);
-    expect(ep.tracker.stageDoneT[0]).toBe(C.holdSteps - 1);
-    expect(ep.tracker.stageDoneT[1]).toBe(-1);
-    ep.engine.bodies[1].x = s.tileXb;
-    for (let k = 0; k < C.holdSteps; k++) done = ep.tracker.update(ep.engine);
-    expect(done).toBe(true);
+  it("near-miss starts rest on the ground (never on the pedestal)",
+     async () => {
+    for (const n of Object.keys(fx).filter((k) => fx[k].scene.near_miss)) {
+      const ep = new Episode(await sceneOf(fx[n].scene));
+      for (const b of ep.engine.bodies) expect(b.z).toBe(restZ(b.shape));
+    }
   });
 });
 
 describe("F4 success scoring (truth.py make_tracker contract)", () => {
-  it("tile goal: on the ground within tolerance, held and settled", async () => {
+  const settle = (ep: Episode, n: number) => {
+    let done = false;
+    for (let k = 0; k < n; k++) done = ep.tracker.update(ep.engine);
+    return done;
+  };
+
+  it("tile goal: within 5 u of the centre, held and settled", async () => {
     const base = await generateScene4("webfix4/0");
     const s = bindInstruction(base, 0, "tile_a");
     const ep = new Episode(s);
     expect(ep.tracker.update(ep.engine)).toBe(false);
     const b = ep.engine.bodies[0];
-    b.x = s.tileXa + 1.0;
-    let done = false;
-    for (let k = 0; k < C.holdSteps; k++) done = ep.tracker.update(ep.engine);
-    expect(done).toBe(true);
+    b.x = s.tileXa + 4.9;
+    expect(settle(ep, C.holdSteps - 1)).toBe(false);
+    expect(settle(ep, 1)).toBe(true);
+    const far = new Episode(s);
+    far.engine.bodies[0].x = s.tileXa - 5.1;
+    expect(settle(far, C.holdSteps + 5)).toBe(false);
+  });
+
+  it("a moving object is not finished", async () => {
+    const s = bindInstruction(await generateScene4("webfix4/0"), 0, "tile_a");
+    const ep = new Episode(s);
+    const b = ep.engine.bodies[0];
+    b.x = s.tileXa;
+    b.vx = 0.6;
+    expect(settle(ep, C.holdSteps + 2)).toBe(false);
   });
 
   it("pedestal goal: x at the pedestal is not enough, it must be on top",
@@ -116,24 +114,25 @@ describe("F4 success scoring (truth.py make_tracker contract)", () => {
     const ep = new Episode(s);
     const b = ep.engine.bodies[0];
     b.x = s.pedX; b.z = restZ(b.shape);       // on the ground (inside) -> no
-    let done = false;
-    for (let k = 0; k < C.holdSteps + 2; k++) done = ep.tracker.update(ep.engine);
-    expect(done).toBe(false);
+    expect(settle(ep, C.holdSteps + 2)).toBe(false);
     b.z = restZ(b.shape) + C.pedHeight;       // on top -> yes
-    for (let k = 0; k < C.holdSteps; k++) done = ep.tracker.update(ep.engine);
-    expect(done).toBe(true);
+    expect(settle(ep, C.holdSteps)).toBe(true);
   });
 
   it("a tile goal does not demand elevation although the scene has a pedestal",
      async () => {
     const base = await generateScene4("webfix4/1");
-    const ep = new Episode(bindInstruction(base, 1, "tile_b"));
-    const x = ep.engine.pedX;
-    expect(x).not.toBeNull();
-    ep.engine.bodies[1].x = bindInstruction(base, 1, "tile_b").tileXb;
-    let done = false;
-    for (let k = 0; k < C.holdSteps; k++) done = ep.tracker.update(ep.engine);
-    expect(done).toBe(true);
+    const s = bindInstruction(base, 1, "tile_b");
+    const ep = new Episode(s);
+    expect(ep.engine.pedX).not.toBeNull();
+    ep.engine.bodies[1].x = s.tileXb;
+    expect(settle(ep, C.holdSteps)).toBe(true);
+  });
+
+  it("the policy gets the colour pairing as its instruction", async () => {
+    const base = await generateScene4("webfix4/0");
+    const ep = new Episode(bindInstruction(base, 1, "ped"));
+    expect(ep.instr).toEqual([base.objects[1].colorIdx, DEST_PED]);
   });
 });
 
@@ -152,7 +151,7 @@ describe("Episode.nudge invariants (interactive, no Python twin)", () => {
     b.vx = 3; b.vz = -2;
     ep.engine.latchedIdx = 0;
     const x0 = b.x;
-    const applied = ep.nudge(4.5);
+    const applied = ep.nudge(NUDGE_MIN);
     expect(applied).toBeCloseTo(b.x - x0, 12);
     // out of tolerance whichever side it started on
     expect(Math.abs(ep.status.dist)).toBeGreaterThan(C.tolSuccess);
@@ -168,7 +167,7 @@ describe("Episode.nudge invariants (interactive, no Python twin)", () => {
 
   it("stays inside the walls and clear of the other object", async () => {
     for (const seed of ["webfix4/0", "webfix4/1", "webfix4/2", "webfix4/3"]) {
-      for (const dx of [-7, -4, 4, 7]) {
+      for (const dx of [-NUDGE_MAX, -NUDGE_MIN, NUDGE_MIN, NUDGE_MAX]) {
         const ep = await f4(seed, 0, "tile_a");
         const [t, o] = ep.engine.bodies;
         ep.nudge(dx);
@@ -189,21 +188,23 @@ describe("Episode.nudge invariants (interactive, no Python twin)", () => {
 
   it("an object on the pedestal stays on top while over it, else drops "
      + "to ground rest height", async () => {
-    const base = await recoveryScene4("webfix4r/1", 0, "ped");
-    const s = bindInstruction(base, 0, "ped");
+    const s = bindInstruction(await generateScene4("webfix4/0"), 0, "ped");
+    const onTop = (ep: Episode, x: number) => {
+      const b = ep.engine.bodies[0];
+      b.x = x;
+      b.z = restZ(b.shape) + C.pedHeight;    // as if the policy placed it
+      return b;
+    };
     const small = new Episode(s);
-    const b = small.engine.bodies[0];
-    const topZ = restZ(b.shape) + C.pedHeight;
-    expect(b.z).toBe(topZ);
-    b.x = s.pedX;                          // centred: a 1 u nudge stays on
-    small.nudge(1);
+    const b = onTop(small, s.pedX);
+    const topZ = b.z;
+    small.nudge(1);                          // centred: a 1 u nudge stays on
     expect(b.z).toBe(topZ);
     expect(Math.abs(b.x - s.pedX)).toBeLessThan(C.pedHalfW + b.half);
     const big = new Episode(s);
-    const bb = big.engine.bodies[0];
     const away = s.pedX < 32 ? 1 : -1;       // toward the open side
-    bb.x = s.pedX + away * 4;
-    big.nudge(away * 12);                    // off the footprint
+    const bb = onTop(big, s.pedX + away * 4);
+    big.nudge(away * (C.pedHalfW + bb.half + NUDGE_MIN));  // off the footprint
     expect(bb.z).toBe(restZ(bb.shape));
     expect(Math.abs(bb.x - s.pedX)).toBeGreaterThanOrEqual(C.pedHalfW + bb.half);
   });
@@ -213,7 +214,7 @@ describe("Episode.nudge invariants (interactive, no Python twin)", () => {
     const s = bindInstruction(base, 0, "tile_a");
     // approach the pedestal from its open side, nudging toward it
     const open = s.pedX < 32 ? 1 : -1;
-    for (const mag of [5, 7]) {
+    for (const mag of [NUDGE_MIN, NUDGE_MAX]) {
       const ep = new Episode(s);
       const b = ep.engine.bodies[0];
       ep.nudge(-open * mag);                 // from the tile toward the pedestal
@@ -222,7 +223,7 @@ describe("Episode.nudge invariants (interactive, no Python twin)", () => {
     // nudging away from the pedestal leaves it clear of the body too
     const sq = new Episode(s);
     const sb = sq.engine.bodies[0];
-    sq.nudge(open * 7);
+    sq.nudge(open * NUDGE_MAX);
     expect(Math.abs(sb.x - s.pedX)).toBeGreaterThanOrEqual(C.pedHalfW + sb.half);
   });
 });

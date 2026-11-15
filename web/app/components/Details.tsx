@@ -1,15 +1,13 @@
 import { Manifest } from "../../lib/policy";
-import { DETAILS, taskCopy } from "../content";
+import { DETAILS, TASK } from "../content";
 import { PanelState } from "./ScenePanel";
 import styles from "./viewer.module.css";
 
 /** Everything lab-facing, collapsed by default. */
-export default function Details({ task, manifest, panel }: {
-  task: string;
+export default function Details({ manifest, panel }: {
   manifest: Manifest | null;
   panel: PanelState;
 }) {
-  const tc = taskCopy(task);
   return (
     <details className={styles.disclosure}>
       <summary>{DETAILS.heading}</summary>
@@ -22,7 +20,7 @@ export default function Details({ task, manifest, panel }: {
         <p>{DETAILS.contract}</p>
         <p>{DETAILS.compute}</p>
         <p>{DETAILS.interactive}</p>
-        <p><b>{DETAILS.goalLab}:</b> {tc.goalLab}.</p>
+        <p><b>{DETAILS.goalLab}:</b> {TASK.goalLab}.</p>
         {manifest && (
           <p className={`${styles.mono} ${styles.small}`}>
             {DETAILS.provenance}: {manifest.arm} · {manifest.ckpt.path}
@@ -34,8 +32,7 @@ export default function Details({ task, manifest, panel }: {
         <h3 className={styles.h3}>{DETAILS.liveReadout}</h3>
         <p className={`${styles.mono} ${styles.small}`}>
           t={panel.t}/{panel.tMax} dist=
-          {panel.dists === null ? "–"
-            : panel.dists.map((d) => d.toFixed(2)).join(", ")}u{" "}
+          {panel.dist === null ? "–" : panel.dist.toFixed(2)}u{" "}
           {panel.ms.toFixed(0)}ms/step
         </p>
       </div>

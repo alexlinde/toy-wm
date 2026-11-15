@@ -1,8 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import * as ort from "onnxruntime-node";
-import { Manifest, PolicyRunner } from "../lib/policy";
-import { GOALS4, GOAL_NULL, HELDOUT_COMBO, OBJ_NULL } from "../lib/scenes4";
+import { HORIZON, Manifest, PolicyRunner } from "../lib/policy";
+import { WORLD_VERSION } from "../lib/scenes";
+import {
+  DEST_NAMES, DEST_NULL, INSTR_LEN, NEVER_TRAINED, OBJ_COLOR_NAMES, OBJ_NULL,
+  pairLabel,
+} from "../lib/scenes4";
 
 // The exported model (scripts/export_web.py): ORT cond + batched eps vs the
 // torch goldens, and the TS DDIM-10 loop on the lab's pinned noise vs the
@@ -31,26 +35,35 @@ const feedsOf = (r: PolicyRunner, row: Row) => r.feeds(
   row.instr) as unknown as Record<string, ort.Tensor>;
 
 describe("manifest", () => {
-  it("one instruction arm, both tasks, DDIM-10, vocabulary as the twins", () => {
-    expect(manifest.tasks).toEqual(["commanded", "commanded2"]);
+  it("one instruction arm, one task, DDIM-10, vocabulary as the twins", () => {
+    expect(manifest.tasks).toEqual(["commanded"]);
     expect(["film", "filmg"]).toContain(manifest.instr_mode);
     expect(manifest.sampler).toEqual({ kind: "ddim", steps: 10, eta: 0 });
+    expect(manifest.world_version).toBe(WORLD_VERSION);
+    expect(manifest.instr.len).toBe(INSTR_LEN);
+    expect(manifest.instr.layout).toEqual(["obj", "dest"]);
+    expect(manifest.instr.obj_names).toEqual([...OBJ_COLOR_NAMES]);
+    expect(manifest.instr.dest_names).toEqual([...DEST_NAMES]);
     expect(manifest.instr.obj_null).toBe(OBJ_NULL);
-    expect(manifest.instr.goal_null).toBe(GOAL_NULL);
-    expect(manifest.instr.goals).toEqual([...GOALS4]);
-    expect(manifest.heldout_combo).toEqual(HELDOUT_COMBO);
+    expect(manifest.instr.dest_null).toBe(DEST_NULL);
+    expect(manifest.never_trained).toEqual(NEVER_TRAINED.map(pairLabel));
+    expect(manifest.horizon).toBe(HORIZON);
     expect(manifest.schedule.abar.length).toBe(manifest.schedule.n_steps);
     expect(manifest.ckpt.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
 });
 
 describe("ONNX parity (onnxruntime-node vs export goldens)", () => {
-  it("cond (with instruction ids) + BATCHED eps within 1e-3", async () => {
+  it("cond (with 2-id instructions) + BATCHED eps within 1e-3", async () => {
     const r = runner();
     await r.load();
     const se = await ort.InferenceSession.create(
       `public/model/${manifest.eps_file}`);
-    expect(fx.eps.some((row: Row) => row.instr[2] !== OBJ_NULL)).toBe(true);
+    for (const row of fx.eps as Row[]) {
+      expect(row.instr.length).toBe(INSTR_LEN);
+      expect(row.instr[0]).toBeLessThan(OBJ_NULL);
+      expect(row.instr[1]).toBeLessThan(DEST_NULL);
+    }
     for (const row of fx.eps) {
       const cond = (await r.condition(feedsOf(r, row))).data as Float32Array;
       expect(cond.length).toBe(manifest.cond_dim);
@@ -71,6 +84,13 @@ describe("ONNX parity (onnxruntime-node vs export goldens)", () => {
         expect(Math.abs(eps[i] - golden[i])).toBeLessThan(1e-3);
       }
     }
+  });
+
+  it("refuses an instruction that is not exactly 2 ids", () => {
+    const r = runner();
+    const row = fx.eps[0] as Row;
+    expect(() => r.feeds(u8(row.obs_t_b64), u8(row.obs_tm1_b64),
+      Float32Array.from(row.proprio), [0, 0, 1, 1])).toThrow();
   });
 
   it("TS DDIM-10 chunk on pinned noise matches the lab's sampler", async () => {

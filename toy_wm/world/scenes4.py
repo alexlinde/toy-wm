@@ -298,21 +298,11 @@ def bind_instructions2(s: Scene4Spec, pairs) -> Task4x2Spec:
                (int(pairs[1][0]), pairs[1][1])))
 
 
-# Serialized scene dicts of bound tasks carry `"marker": false` (the retired
-# goal-marker flag), in its original key position after the instruction.
-MARKER_KEY = "marker"
 SCENE_DICT_V = 5             # scene-dict format (world v5: colour fields)
 
 
 def scene4_to_dict(s) -> dict:
     d = asdict(s)
-    if isinstance(s, (Task4Spec, Task4x2Spec)):
-        items = []
-        for k, v in d.items():
-            items.append((k, v))
-            if k in ("goal_slot", "pairs"):
-                items.append((MARKER_KEY, False))
-        d = dict(items)
     d["objects"] = [asdict(o) for o in s.objects]
     d["tile_colors"] = list(s.tile_colors)
     d["v"] = SCENE_DICT_V
@@ -322,14 +312,6 @@ def scene4_to_dict(s) -> dict:
         d["band"] = s.band
         d["heldout"] = s.heldout
     return d
-
-
-def _check_marker_false(d: dict) -> None:
-    """Stored task dicts carry marker == False (goal markers are retired);
-    a marker scene, or a task dict without the key, is refused."""
-    if d[MARKER_KEY] is not False:
-        raise ValueError(f"scene {d['scene_id']}: marker scenes are retired "
-                         f"(marker={d[MARKER_KEY]!r})")
 
 
 def _check_labels(t, d: dict) -> "Task4Spec | Task4x2Spec":
@@ -358,12 +340,10 @@ def scene4_from_dict(d: dict) -> "Scene4Spec | Task4Spec | Task4x2Spec":
         if "obj_slot" in d:
             raise ValueError("scene dict has both pairs and obj_slot")
         # validate through the one constructor; keep the stored id
-        _check_marker_false(d)
         return _check_labels(replace(
             bind_instructions2(Scene4Spec(**base), d["pairs"]),
             scene_id=d["scene_id"]), d)
     if "obj_slot" in d:
-        _check_marker_false(d)
         return _check_labels(Task4Spec(**base, obj_slot=d["obj_slot"],
                                        goal_slot=d["goal_slot"]), d)
     return Scene4Spec(**base)
@@ -439,7 +419,7 @@ def _suite_header(name: str, n_scenes: int, family: str) -> dict:
     from toy_wm.world.constants import CONSTANTS_HASH, WORLD_VERSION
     return {"suite_name": name, "world_version": WORLD_VERSION,
             "constants_hash": CONSTANTS_HASH, "task_family": family,
-            "marker": False, "n_scenes": n_scenes,
+            "n_scenes": n_scenes,
             "never_trained": [pair_label(p) for p in NEVER_TRAINED]}
 
 

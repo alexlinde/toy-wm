@@ -1,17 +1,13 @@
 """R7 amendment #12 (v5: R8 amendment #5): F4 near-miss recovery starts
-(recovery_scene4), the World pedestal-spawn rule, and the collect
-`commanded_rec` task."""
+(recovery_scene4) and the collect `commanded_rec` task."""
 
-import dataclasses
 import glob
 import json
 import os
 
-import numpy as np
-
 from toy_wm.data.collect import run_collection
 from toy_wm.world.constants import CONSTANTS as C
-from toy_wm.world.scenes import ObjectSpec, object_half_width, rest_z
+from toy_wm.world.scenes import object_half_width, rest_z
 from toy_wm.world.scenes4 import (INSTRUCTIONS4, REC4_OFFSET,
                                   RecoveryInfeasible, bind_instruction,
                                   build_suite4_rec, scene4_from_dict,
@@ -83,39 +79,16 @@ def test_properties():
     assert failed <= 0.25 * tried
 
 
-def test_world_spawn():
-    """The World spawn rule (a body whose x0 lies over the pedestal
-    footprint starts on its top) — no generator produces such a start at
-    v5; checked on a hand-placed body."""
-    base = generate_scene4("testrec/g0", C)
-    objs = (ObjectSpec(base.objects[0].shape, base.objects[0].color_idx,
-                       base.ped_x + 1.0), base.objects[1])
-    t = bind_instruction(dataclasses.replace(base, objects=objs), 0, "ped")
-    w = World(t, C)
-    b = w.engine.bodies[0]
-    rz = rest_z(t.objects[0].shape, C)
-    assert b.z == rz + C.ped_height
-    x0, z0 = b.x, b.z
-    for _ in range(20):
-        w.step(np.array([0.0, 0.0, 0.0]))
-    b = w.engine.bodies[0]
-    assert abs(b.x - x0) < 0.05 and abs(b.z - z0) < 0.05
-    s = recovery_scene4("testrec/g0", 0, "tile_a", C)
-    w = World(bind_instruction(s, 0, "tile_a"), C)
-    assert w.engine.bodies[0].z == rz
-
-
-def test_no_op_on_committed_suites():
+def test_no_start_over_the_pedestal_in_committed_suites():
+    """No committed scene starts an object over the pedestal footprint
+    (World spawns every body at ground rest height; world v5 retired the
+    on-the-pedestal near-miss start and its spawn rule)."""
     n = 0
     for path in sorted(glob.glob(os.path.join(REPO, "suites", "*.json"))):
         with open(path) as f:
             suite = json.load(f)
-        if suite.get("recovery"):
-            continue
         for rec in suite["scenes"]:
             sc = rec["scene"]
-            if sc.get("ped_x") is None:
-                continue
             for o in sc["objects"]:
                 hw = object_half_width(o["shape"], C)
                 assert abs(o["x0"] - sc["ped_x"]) >= C.ped_half_w + hw, path

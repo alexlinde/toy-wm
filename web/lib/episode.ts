@@ -1,125 +1,100 @@
 /**
- * Closed-loop episode driver on the BIT-EXACT engine (world v3):
+ * Closed-loop episode driver on the BIT-EXACT engine (world v5):
  * TS engine twin + TS raster + ONNX policy, mirroring the Python
- * rollout loop (obs BEFORE step; success-hold terminator; T <= tMax,
- * the two-stage budget for two instructions). Physics is bit-identical to
- * the lab; policy rollouts can diverge at NN-inference float level
- * (ORT-wasm vs torch, ~1e-6/call).
+ * rollout loop (obs BEFORE step; success-hold terminator; T <= tMax).
+ * One bound instruction per episode. Physics is bit-identical to the
+ * lab; policy rollouts can diverge at NN-inference float level (ORT-wasm
+ * vs torch, ~1e-6/call).
  */
 
 import { Engine } from "./engine";
 import { PolicyRunner } from "./policy";
-import { C, TILE_COLOR_A, TILE_COLOR_B, objectHalfWidth, restZ } from "./scenes";
-import { DrawObject, downsampleToObs, drawSceneHi } from "./raster";
+import { C, objectHalfWidth, restZ } from "./scenes";
+import { DrawObject, downsampleToObs, drawSceneHi, sceneTiles } from "./raster";
 import { Task4, instrIds } from "./scenes4";
 
 export interface EpisodeStatus {
   t: number;
-  /** worst instruction's distance (the lab's dist) */
+  /** the target object's x-distance to its goal centre, u (the lab's dist) */
   dist: number;
-  /** per-instruction distance, in instruction order */
-  dists: number[];
   done: boolean;
   success: boolean;
 }
 
 const f32 = Math.fround;
 
-/** The success predicate (eval/truth.py make_tracker twin): every
- * instruction's object within tolerance of its destination AND settled,
- * plus, for a pedestal destination, resting ON the pedestal (min-z), all
- * at once for holdSteps consecutive control steps. With one instruction
- * this is SuccessTracker (tile) / PlaceTracker (pedestal); with two it is
- * Commanded2Tracker (completion order not enforced; stageDoneT[k] = first
- * step pair k's own condition had held holdSteps). The lab feeds the
- * float32 priv_state, so positions and speeds are rounded to float32
- * here too. */
+/** The success predicate (eval/truth.py make_tracker twin): the target
+ * object within C.tolSuccess (5 u) of its goal centre in x AND settled
+ * (speed <= vSettle), plus, for the pedestal, resting ON it (z >= min-z),
+ * for holdSteps consecutive control steps — SuccessTracker (tile) /
+ * PlaceTracker (pedestal). The lab feeds the float32 priv_state, so
+ * positions and speeds are rounded to float32 here too. */
 export class CommandTracker {
   private hold = 0;
-  private goalHold: number[];
-  readonly stageDoneT: number[];
-  private t = 0;
-  private goals: [number, number][];
-  private minZs: (number | null)[];
+  private readonly ti: number;
+  private readonly gx: number;
+  private readonly minZ: number | null;
 
   constructor(scene: Task4) {
-    this.goals = scene.goals;
-    this.minZs = scene.pairs.map(([o, g]) => g === "ped"
-      ? C.groundZ + C.pedHeight + objectHalfWidth(scene.objects[o].shape) - 0.5
-      : null);
-    this.goalHold = this.goals.map(() => 0);
-    this.stageDoneT = this.goals.map(() => -1);
-  }
-
-  dists(eng: Engine): number[] {
-    return this.goals.map(([ti, gx]) => Math.abs(f32(eng.bodies[ti].x) - gx));
+    this.ti = scene.objSlot;
+    this.gx = scene.goalX;
+    this.minZ = scene.goalSlot === "ped"
+      ? C.groundZ + C.pedHeight
+        + objectHalfWidth(scene.objects[scene.objSlot].shape) - 0.5
+      : null;
   }
 
   dist(eng: Engine): number {
-    return Math.max(...this.dists(eng));
+    return Math.abs(f32(eng.bodies[this.ti].x) - this.gx);
   }
 
   update(eng: Engine): boolean {
-    let allOk = true;
-    this.goals.forEach(([ti, gx], k) => {
-      const b = eng.bodies[ti];
-      const speed = f32(Math.hypot(f32(b.vx), f32(b.vz)));
-      let ok = Math.abs(f32(b.x) - gx) <= C.tolSuccess && speed <= C.vSettle;
-      const mz = this.minZs[k];
-      if (mz !== null) ok = ok && f32(b.z) >= mz;
-      this.goalHold[k] = ok ? this.goalHold[k] + 1 : 0;
-      if (this.goalHold[k] >= C.holdSteps && this.stageDoneT[k] < 0) {
-        this.stageDoneT[k] = this.t;
-      }
-      allOk = allOk && ok;
-    });
-    this.hold = allOk ? this.hold + 1 : 0;
-    this.t += 1;
+    const b = eng.bodies[this.ti];
+    const speed = f32(Math.hypot(f32(b.vx), f32(b.vz)));
+    let ok = this.dist(eng) <= C.tolSuccess && speed <= C.vSettle;
+    if (this.minZ !== null) ok = ok && f32(b.z) >= this.minZ;
+    this.hold = ok ? this.hold + 1 : 0;
     return this.hold >= C.holdSteps;
   }
 }
+
+/** Nudge magnitude range, u: always beyond the finish tolerance, so a
+ * nudge knocks the object out of its goal whichever side it rested on. */
+export const NUDGE_MIN = C.tolSuccess + 1.0;
+export const NUDGE_MAX = C.tolSuccess + 4.0;
 
 export class Episode {
   engine: Engine;
   tracker: CommandTracker;
   status: EpisodeStatus;
   readonly scene: Task4;
-  /** the policy's instruction ids [obj1, goal1, obj2, goal2] */
+  /** the policy's instruction ids [object colour, destination] */
   readonly instr: number[];
-  private tMax: number;
   private gripPrev = false;
   private t = 0;
 
   constructor(scene: Task4) {
     this.scene = scene;
     this.instr = instrIds(scene);
-    const pedX = scene.pedX;
+    // world.py: every body starts at ground rest height
     this.engine = new Engine(
-      scene.objects.map((o) => {
-        const half = objectHalfWidth(o.shape);
-        // R7 amendment #12 spawn rule (world.py): a body whose x0 lies
-        // over the pedestal footprint starts on its top
-        const onPed = pedX !== null && Math.abs(o.x0 - pedX) < C.pedHalfW + half;
-        return [
-          o.shape, half, o.shape === "ball" ? C.ballMass : C.blockMass,
-          o.x0, restZ(o.shape) + (onPed ? C.pedHeight : 0),
-        ] as [string, number, number, number, number];
-      }),
-      scene.effX0, scene.effZ0, pedX);
+      scene.objects.map((o) => [
+        o.shape, objectHalfWidth(o.shape),
+        o.shape === "ball" ? C.ballMass : C.blockMass, o.x0, restZ(o.shape),
+      ] as [string, number, number, number, number]),
+      scene.effX0, scene.effZ0, scene.pedX);
     this.tracker = new CommandTracker(scene);
-    this.tMax = scene.pairs.length > 1 ? C.tMaxTwoStage : C.tMax;
     this.status = this.freshStatus();
   }
 
   private freshStatus(): EpisodeStatus {
-    return { t: 0, dist: this.tracker.dist(this.engine),
-             dists: this.tracker.dists(this.engine), done: false,
+    return { t: 0, dist: this.tracker.dist(this.engine), done: false,
              success: false };
   }
 
   /** Episode horizon in control steps (the timeout). */
   get maxSteps(): number {
-    return this.tMax;
+    return C.tMax;
   }
 
   drawObjects(): DrawObject[] {
@@ -131,32 +106,23 @@ export class Episode {
 
   renderHi(): Uint8Array {
     return drawSceneHi(this.engine.effX, this.engine.effZ, this.gripPrev,
-      this.drawObjects(), this.scene.pedX,
-      [[this.scene.tileXa, TILE_COLOR_A], [this.scene.tileXb, TILE_COLOR_B]]);
+      this.drawObjects(), this.scene.pedX, sceneTiles(this.scene));
   }
 
   /**
    * Interactive "nudge" (no Python counterpart): put the target object
-   * `offset` world units (signed) from its GOAL centre, so a nudge of
-   * more than the success tolerance always knocks it out of its goal
-   * whichever side it was resting on. Clamped inside the walls, never
-   * overlapping another object or the pedestal body. An object resting
-   * on the pedestal that is still over its footprint stays on top;
-   * otherwise it is placed at ground rest height. Velocity is zeroed, any
-   * latch released, and the episode clock and success hold restart so
-   * the policy gets a fresh time budget. The target is the goal object
-   * currently closest to its goal (the one a nudge undoes). Returns the
-   * displacement actually applied.
+   * `offset` world units (signed) from its GOAL centre (callers use
+   * |offset| in [NUDGE_MIN, NUDGE_MAX], beyond the success tolerance).
+   * Clamped inside the walls, never overlapping the other object or the
+   * pedestal body. An object resting on the pedestal that is still over
+   * its footprint stays on top; otherwise it is placed at ground rest
+   * height. Velocity is zeroed, any latch released, and the episode clock
+   * and success hold restart so the policy gets a fresh time budget.
+   * Returns the displacement actually applied.
    */
   nudge(offset: number): number {
-    const goals = this.scene.goals;
-    let ti = goals[0][0];
-    let tgx = goals[0][1];
-    let best = Infinity;
-    for (const [i, gx] of goals) {
-      const d = Math.abs(this.engine.bodies[i].x - gx);
-      if (d < best) { best = d; ti = i; tgx = gx; }
-    }
+    const ti = this.scene.objSlot;
+    const tgx = this.scene.goalX;
     const eng = this.engine;
     const b = eng.bodies[ti];
     const pedX = eng.pedX;
@@ -221,8 +187,7 @@ export class Episode {
     this.status = {
       t: this.t,
       dist: this.tracker.dist(this.engine),
-      dists: this.tracker.dists(this.engine),
-      done: success || this.t >= this.tMax,
+      done: success || this.t >= C.tMax,
       success,
     };
     return this.status;
