@@ -12,17 +12,6 @@ Modes:
           allowed[i % len(allowed)] among that scene's allowed ones; an
           index with none (or, for commanded_rec, an infeasible
           near-miss) is skipped and counted.
-          commanded_any (R8 amendment #29, pilot BIND arm G; --bands
-          trained only): index i draws the instruction exactly as
-          commanded does, then a wildcard kind from the PCG32 stream
-          <namespace>/<i>/any — "obj" (any object -> the drawn
-          destination; the object nearer it, tie slot 0) or "dest" (the
-          drawn object -> any tile; the tile nearer it, tie tile_a) — and
-          the scene is bound to the RESOLVED pairing (teacher, method,
-          success rule, band, grounded aux). The instruction ids carry
-          NULL in the wildcard's place (scene dict field `wild`). An
-          index whose resolved pairing is never-trained is skipped and
-          counted (heldout_resolved), never re-targeted.
 
 Failures are recorded, never dropped: success-only filtering is a named
 downstream choice (LEARNINGS A9).
@@ -45,18 +34,16 @@ from toy_wm.util import dep_versions, git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION
 from toy_wm.world.scenes import load_suite
 from toy_wm.world.scenes4 import (INSTRUCTIONS4X2, SCENE_DICT_V, RecoveryInfeasible,
-                                  TaskAnySpec, bind_instruction,
-                                  bind_instructions2, bind_wildcard,
+                                  bind_instruction, bind_instructions2,
                                   cell2_label, cell2_pairings,
                                   demo_recovery4, demo_scene4, is_heldout,
                                   pair_from_label, pair_label,
                                   scene4_from_dict,
                                   scene4_hash, scene4_to_dict,
-                                  scene_pairings, wild_kind)
+                                  scene_pairings)
 
 # demos-mode --bands keywords (each used alone)
 BAND_KEYWORDS = ("trained", "heldout", "all")
-DEMO_TASKS = ("commanded", "commanded2", "commanded_rec", "commanded_any")
 
 
 def check_bands(task: str, bands: list) -> None:
@@ -64,14 +51,10 @@ def check_bands(task: str, bands: list) -> None:
     A keyword stands alone; otherwise every entry is a pairing label
     (commanded, commanded_rec) or a two-pairing cell label with distinct
     object colours and distinct destinations (commanded2)."""
-    if task not in DEMO_TASKS:
+    if task not in ("commanded", "commanded_rec", "commanded2"):
         raise ValueError(f"unknown task {task!r}")
     if not bands:
         raise ValueError("--bands is empty")
-    if task == "commanded_any" and bands != ["trained"]:
-        raise ValueError(f"commanded_any takes --bands trained only (got "
-                         f"{bands}): wildcard demos never show a "
-                         "never-trained pairing")
     if any(b in BAND_KEYWORDS for b in bands):
         if len(bands) != 1:
             raise ValueError(f"a --bands keyword stands alone: {bands}")
@@ -137,8 +120,6 @@ def any_scene_from_dict(d: dict):
 def task_family_of(scene) -> str:
     if hasattr(scene, "pairs"):
         return "commanded2_v1"
-    if isinstance(scene, TaskAnySpec):
-        return "commanded_any_v1"
     return "commanded_v1"
 
 
@@ -302,12 +283,9 @@ def demo_scenes(task: str, namespace: str, n_scenes: int, bands: list,
     uses scene <namespace>/<i> bound to allowed[i % len(allowed)] (the
     scene's allowed slot-instructions, or ordered cells for commanded2);
     an index with none allowed, or (commanded_rec) no legal near-miss for
-    the pick, or (commanded_any) a never-trained resolved pairing, is
-    skipped and counted. -> (scenes, skipped counts)."""
+    the pick, is skipped and counted. -> (scenes, skipped counts)."""
     check_bands(task, bands)
     skipped = {"no_allowed": 0, "infeasible": 0}
-    if task == "commanded_any":
-        skipped["heldout_resolved"] = 0
     scenes = []
     cap = 50 * n_scenes + 100
     i = 0
@@ -328,18 +306,6 @@ def demo_scenes(task: str, namespace: str, n_scenes: int, bands: list,
             scenes.append(bind_instruction(base, *pick))
         elif task == "commanded2":
             scenes.append(bind_instructions2(base, pick))
-        elif task == "commanded_any":
-            # R8 amendment #29: the drawn instruction, then the wildcard
-            # kind from its own stream, bound to the resolved pairing
-            t = bind_wildcard(base, wild_kind(base.seed_path), *pick)
-            if t.heldout:
-                skipped["heldout_resolved"] += 1
-                i += 1
-                continue
-            if not _band_allows(bands, t.band, t.heldout):
-                raise AssertionError(f"{t.scene_id}: resolved pairing "
-                                     f"{t.band} outside --bands {bands}")
-            scenes.append(t)
         else:
             # R7 amendment #12: near-miss start for the picked instruction
             try:
@@ -396,15 +362,12 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
         if res is None:
             n_driver_solved += 1
             continue
-        row = {
+        index_rows.append({
             "episode_id": ep_id, "seed_path": scene.seed_path,
             "scene_hash": sh, "band": scene.band,
             "heldout": scene.heldout, "success": res.success,
             "termination": res.termination, "T": res.T,
-        }
-        if isinstance(scene, TaskAnySpec):
-            row["wild"] = scene.wild
-        index_rows.append(row)
+        })
         truth_rows.append(scene_row(scene_dict_of(scene), sh, res))
 
     if takeover is not None and len(index_rows) < episodes:
@@ -427,10 +390,6 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
     }
     if mode == "demos":
         index["counts"]["skipped_indices"] = skipped
-    if any("wild" in r for r in index_rows):
-        index["counts"]["wild"] = {
-            k: sum(1 for r in index_rows if r.get("wild") == k)
-            for k in ("obj", "dest")}
     if perturb is not None:
         index["perturb"] = perturb.to_dict()
     if shake is not None:
@@ -459,10 +418,9 @@ def main():
     p.add_argument("--out", required=True)
     p.add_argument("--device", default="",
                    help="required for ckpt: policies (e.g. cpu, cuda:0)")
-    p.add_argument("--task", default="commanded", choices=list(DEMO_TASKS),
-                   help="demos-mode scene generator (suite mode auto-"
-                        "detects); commanded_any = R8 #29 wildcard demos "
-                        "(--bands trained)")
+    p.add_argument("--task", default="commanded",
+                   choices=["commanded", "commanded2", "commanded_rec"],
+                   help="demos-mode scene generator (suite mode auto-detects)")
     p.add_argument("--perturb-bursts", type=int, default=None,
                    help="burst perturbation (group: all five or none): "
                         "number of bursts")
@@ -558,9 +516,6 @@ def main():
         sk = c["skipped_indices"]
         extra += (f", indices skipped: {sk['no_allowed']} with no allowed "
                   f"instruction, {sk['infeasible']} infeasible near-miss")
-        if "heldout_resolved" in sk:
-            extra += (f", {sk['heldout_resolved']} wildcard resolved to a "
-                      "never-trained pairing")
     print(f"collected {c['total']} episodes ({c['successes']} successes"
           f"{extra}) -> {a.out}")
 

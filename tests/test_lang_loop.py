@@ -264,7 +264,7 @@ def test_missed_done_and_oracle_success():
 def _random_policy_ckpt(path):
     from toy_wm.train.model import PolicyModel, config_for, config_to_dict
     torch.manual_seed(0)
-    m = PolicyModel(config_for(16, "joint"))
+    m = PolicyModel(config_for(16))
     torch.save({"arm": "dp", "config": config_to_dict(m.cfg),
                 "model_state": m.state_dict(), "ema_state": None}, path)
     return path

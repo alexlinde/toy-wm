@@ -59,7 +59,7 @@ def test_norms():
 def test_head_forward_backward(corpus):
     train_ds, _, _ = load_corpus([(0, corpus)], 16, 2, "cpu")
     torch.manual_seed(0)
-    model = PolicyModel(config_for(16, "joint"))
+    model = PolicyModel(config_for(16))
     gen = torch.Generator().manual_seed(1)
     b = train_ds.batch(torch.arange(4))
     loss = model.loss(b, gen)
@@ -75,7 +75,7 @@ def test_head_forward_backward(corpus):
 
 def test_checkpoint_roundtrip_and_rollout(tmp_path):
     torch.manual_seed(0)
-    model = PolicyModel(config_for(16, "joint"))
+    model = PolicyModel(config_for(16))
     from toy_wm.train.model import config_to_dict
     path = str(tmp_path / "ckpt.pt")
     torch.save({"arm": "dp", "config": config_to_dict(model.cfg),
@@ -127,7 +127,7 @@ def test_checkpoint_guard_refuses_pre_v4(tmp_path):
     """No obs_px in the saved config (pre-v4) or another resolution: the
     deploy loader refuses; no compatibility path."""
     from toy_wm.train.model import config_to_dict
-    model = PolicyModel(config_for(16, "joint"))
+    model = PolicyModel(config_for(16))
     d = config_to_dict(model.cfg)
     assert d["obs_px"] == OBS_PX
     ids = instr_ids(scene_dict_of(bind_instruction(
@@ -147,7 +147,7 @@ def test_checkpoint_guard_refuses_pre_v4(tmp_path):
 def test_config_dict_roundtrip_strict():
     from toy_wm.train.model import (ModelConfig, config_from_dict,
                                     config_to_dict)
-    cfg = config_for(16, "joint")
+    cfg = config_for(16)
     assert (cfg.arm, cfg.trunk, cfg.instr) == ("dp", "ssm_aux", "filmg")
     assert config_from_dict(config_to_dict(cfg)) == cfg
     d = config_to_dict(cfg)
@@ -205,8 +205,10 @@ def _psum(ck):
 # four-block trunk); re-pinned at world v5 (2026-11-15: v5 corpus scenes
 # and --bands all, single-instruction ids with 5x32 / 6x32 tables, 22-d
 # and 3-d aux heads); unchanged by the R8 #23 strip (this was the filmg
-# golden; the plain-film one went with the option)
-GOLDEN_STEP = {"loss": 1.442759394645691, "psum": 1728.8311934864093}
+# golden; the plain-film one went with the option); re-pinned when the
+# additive FiLM generators (film_obj + film_dest) replaced the joint one
+# (different parameter set and init draws)
+GOLDEN_STEP = {"loss": 1.4911065101623535, "psum": 1654.7074193103358}
 
 
 @pytest.fixture(scope="module")

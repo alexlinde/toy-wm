@@ -17,12 +17,12 @@ from toy_wm.data.collect import (_POLICY_SCENE, any_scene_from_dict,  # noqa: E4
                                  scene_dict_of)
 from toy_wm.train.dataset import (NULL_INSTR, aux_targets_instr,  # noqa: E402
                                   instr_ids, load_corpus)
-from toy_wm.train.model import (PolicyModel, config_for,  # noqa: E402
+from toy_wm.train.model import (INSTR_EMB, PolicyModel, config_for,  # noqa: E402
                                 config_from_dict, config_to_dict)
 from toy_wm.train.policy import CheckpointPolicy  # noqa: E402
 from toy_wm.world.constants import CONSTANTS as C  # noqa: E402
 from toy_wm.world.raster import OBS_PX  # noqa: E402
-from toy_wm.world.scenes4 import (INSTRUCTIONS4, bind_instruction,  # noqa: E402
+from toy_wm.world.scenes4 import (DEST_PED, INSTRUCTIONS4, bind_instruction,  # noqa: E402
                                   generate_scene4, scene4_to_dict)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -40,7 +40,7 @@ def test_pre_v4_deployed_checkpoint_refused():
 
 
 def test_config_instr_key():
-    cfg = config_for(16, "joint")
+    cfg = config_for(16)
     assert config_to_dict(cfg)["instr"] == "filmg"
     assert config_from_dict(config_to_dict(cfg)) == cfg
     d = config_to_dict(cfg)
@@ -155,7 +155,7 @@ def _batch(n, seed):
 
 def test_instr_loss_backprops_and_none_raises():
     torch.manual_seed(0)
-    m = PolicyModel(config_for(16, "joint"))
+    m = PolicyModel(config_for(16))
     assert m.aux_head[2].out_features == 25
     b = _batch(4, 1)
     b["aux_ground"] = torch.zeros(4, 3)
@@ -175,7 +175,7 @@ def test_instr_loss_backprops_and_none_raises():
 
 def test_film_trunk_blind_at_init_then_instruction_dependent():
     torch.manual_seed(0)
-    film = PolicyModel(config_for(16, "joint")).eval()
+    film = PolicyModel(config_for(16)).eval()
     b = _batch(4, 3)
 
     def cond(ids):
@@ -189,7 +189,8 @@ def test_film_trunk_blind_at_init_then_instruction_dependent():
     h = [cond(i)["head_cond"] for i in (i1, i2)]
     assert h[0].shape[-1] == 128 + 64 and not torch.equal(h[0], h[1])
     with torch.no_grad():
-        film.trunk.film[2].weight.normal_(0, 0.1)
+        film.trunk.film_obj[2].weight.normal_(0, 0.1)
+        film.trunk.film_dest[2].weight.normal_(0, 0.1)
     assert not torch.allclose(cond(i1)["cond"], cond(i2)["cond"])
 
 
@@ -295,7 +296,7 @@ def test_trainer_refuses_two_instruction_corpus(tmp_path):
 
 def test_filmg_loss_uses_grounded_targets():
     from toy_wm.train.dataset import AUX_DIM_GROUND, AUX_DIM_INSTR
-    cfg = config_for(16, "joint")
+    cfg = config_for(16)
     m = PolicyModel(cfg)
     assert m.aux_head[-1].out_features == AUX_DIM_INSTR + AUX_DIM_GROUND
     g = torch.Generator().manual_seed(0)
@@ -312,3 +313,42 @@ def test_filmg_loss_uses_grounded_targets():
     b = m.loss(batch, torch.Generator().manual_seed(1))
     assert float(b) > float(a)          # the grounded term is live
     b.backward()
+
+
+def test_film_generators_are_additive_and_both_get_gradient():
+    torch.manual_seed(0)
+    m = PolicyModel(config_for(16)).eval()
+    tr = m.trunk
+    keys = {k for k in m.state_dict() if k.startswith("trunk.film")}
+    assert {k.split(".")[1] for k in keys} == {"film_obj", "film_dest"}
+    assert m.state_dict()["trunk.film_obj.0.weight"].shape == \
+        (128, INSTR_EMB)
+    assert m.state_dict()["trunk.film_dest.0.weight"].shape == \
+        (128, INSTR_EMB)
+    # zero-init last layers: identity modulation for any instruction
+    ids = torch.tensor([[0, 0], [2, DEST_PED]])
+    with torch.no_grad():
+        assert float(tr.film_params(m.instr_enc(ids)).abs().max()) == 0.0
+        tr.film_obj[2].weight.normal_(0, 0.1)
+        tr.film_dest[2].weight.normal_(0, 0.1)
+        h = INSTR_EMB
+        a = m.instr_enc(torch.tensor([[0, DEST_PED]]))
+        b = m.instr_enc(torch.tensor([[2, DEST_PED]]))   # object differs
+        for v in (a, b):
+            assert torch.allclose(tr.film_params(v), tr.film_obj(v[:, :h])
+                                  + tr.film_dest(v[:, h:]))
+        # changing only the object id leaves the destination term alone
+        assert torch.equal(tr.film_dest(a[:, h:]), tr.film_dest(b[:, h:]))
+        assert not torch.allclose(tr.film_obj(a[:, :h]),
+                                  tr.film_obj(b[:, :h]))
+    # gradient reaches both generators (first layers too, once the last
+    # layers are non-zero)
+    m.train()
+    bb = _batch(4, 5)
+    bb["aux_ground"] = torch.zeros(4, 3)
+    loss = m.loss(bb, torch.Generator().manual_seed(0))
+    loss.backward()
+    for g in ("film_obj", "film_dest"):
+        for layer in (0, 2):
+            w = getattr(tr, g)[layer].weight
+            assert w.grad is not None and float(w.grad.abs().sum()) > 0
