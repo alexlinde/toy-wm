@@ -148,14 +148,18 @@ def plan_methods(scene, c: PhysicsConstants) -> tuple:
 class Seq4x2Teacher(Policy):
     version = "auto4x2_v2"
 
-    def __init__(self, c: PhysicsConstants, pairs: tuple, methods: tuple):
-        if len(pairs) != 2 or len(methods) != 2:
+    def __init__(self, c: PhysicsConstants, target_colors: tuple,
+                 methods: tuple):
+        """target_colors: the commanded objects' colour ids in instruction
+        order (world v5: colour is not the slot); methods: per pair, from
+        plan_methods."""
+        if len(target_colors) != 2 or len(methods) != 2:
             raise ValueError("Seq4x2Teacher: exactly two pairs and methods")
         for m in methods:
             if m not in METHODS:
                 raise ValueError(f"unknown method {m!r}")
         self.c = c
-        self.pairs = tuple(pairs)
+        self.target_colors = tuple(target_colors)
         self.methods = tuple(methods)
         self.subs = []
         # push pairs keep a carry teacher for OBSTRUCTED corrections
@@ -300,7 +304,7 @@ class Seq4x2Teacher(Policy):
         if len(s.goals) != 2:
             raise RuntimeError(f"auto4x2 needs 2 goals, got {len(s.goals)}")
         for k, g in enumerate(s.goals):
-            if g.target_color_idx != self.pairs[k][0]:
+            if g.target_color_idx != self.target_colors[k]:
                 raise RuntimeError("observed goals disagree with the "
                                    "teacher's instruction order")
         objs = [self._obj(s, g.target_color_idx) for g in s.goals]

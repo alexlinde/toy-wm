@@ -140,6 +140,7 @@ def scene_row(scene_dict: dict, scene_hash: str, result) -> dict:
         "scene_id": scene_dict["scene_id"],
         "scene_hash": scene_hash,
         "band": scene_dict["band"],
+        "heldout": scene_dict["heldout"],
         "success": bool(result.success),
         "termination": result.termination,
         "t_success": result.t_success,
@@ -153,7 +154,8 @@ def scene_row(scene_dict: dict, scene_hash: str, result) -> dict:
 
 
 def aggregate(rows: list) -> dict:
-    """Per-band and overall aggregates over per-scene truth rows."""
+    """Per-band, trained / never-trained and overall aggregates over
+    per-scene truth rows."""
     def agg(sub):
         n = len(sub)
         s = sum(1 for r in sub if r["success"])
@@ -168,5 +170,7 @@ def aggregate(rows: list) -> dict:
     bands = sorted({r["band"] for r in rows})
     return {
         "overall": agg(rows),
+        "trained": agg([r for r in rows if not r["heldout"]]),
+        "heldout": agg([r for r in rows if r["heldout"]]),
         "per_band": {b: agg([r for r in rows if r["band"] == b]) for b in bands},
     }

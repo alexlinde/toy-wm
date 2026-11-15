@@ -21,12 +21,19 @@ if ARENA_U != CONSTANTS.arena_size or OBS_PX % ARENA_U:
     raise ValueError(f"raster: ARENA_U {ARENA_U} must equal arena_size "
                      f"{CONSTANTS.arena_size} and divide OBS_PX {OBS_PX}")
 
-# Fixed palette (design §1).
+# Fixed palette (design §1; world v5, R8 amendment #5). Every pair of
+# {background, ground (= pedestal), effector, effector gripping, the 4
+# object colours, the 4 tile colours (constants.tile_colors)} is >= 75
+# apart in RGB in the observation, except grip orange vs the yellow tile
+# (54; they never share a surface: one is the effector, the other ground
+# paint, and they have coexisted since R4). tests/test_f5.py enforces it.
 COLOR_BG = (18, 18, 24)
 COLOR_GROUND = (70, 70, 78)
 COLOR_EFFECTOR = (240, 240, 240)
 COLOR_EFFECTOR_GRIP = (250, 150, 60)
-OBJECT_COLORS = ((220, 60, 60), (60, 200, 90), (80, 120, 240))
+# by object colour id: 0 red, 1 green, 2 blue, 3 pink
+OBJECT_COLORS = ((220, 60, 60), (60, 200, 90), (80, 120, 240),
+                 (255, 160, 200))
 
 # World coordinate of each supersampled pixel center.
 _cols = (np.arange(HI, dtype=np.float64) + 0.5) / HI_PER_U             # x

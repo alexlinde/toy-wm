@@ -17,6 +17,7 @@ from toy_wm.data.schema import read_episode
 from toy_wm.train.dataset import (_episode_samples, disturbed_steps,
                                   load_corpus)
 from toy_wm.world.raster import OBS_PX
+from toy_wm.world.scenes4 import PAIR_LABELS
 
 T, H = 30, 16
 BURST = {"start": 5, "length": 4, "dir": 0, "dx": 0.8, "dz": 0.0,
@@ -88,7 +89,8 @@ def test_bad_schedule_fails_loudly():
 
 def test_end_to_end_report_count(tmp_path):
     out = str(tmp_path / "c")
-    run_collection("demos", "", 5, "test/mask", ["o0_tile_a", "o0_tile_b"],
+    tile_bands = [lab for lab in PAIR_LABELS if not lab.endswith("-ped")]
+    run_collection("demos", "", 5, "test/mask", tile_bands,
                    "teacher:push_v1", 0.0, out, "", "commanded", "ddpm100",
                    "", 8, 1, PerturbSpec(bursts=2, length=4, motion=0.8,
                                    grip_prob=0.5, window=20),
@@ -201,7 +203,7 @@ def test_model_loss_reads_mask():
              "proprio": torch.from_numpy(prop[idx]),
              "chunks": torch.from_numpy(ch[idx]),
              "sup": torch.from_numpy(sup[idx]),
-             "instr": torch.tensor([[0, 0, 2, 3]] * n)}
+             "instr": torch.tensor([[0, 0]] * n)}
     assert not batch["sup"].all()
     masked = m.loss(batch, torch.Generator().manual_seed(1))
     batch["sup"] = torch.ones_like(batch["sup"])

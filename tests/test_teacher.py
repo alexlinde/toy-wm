@@ -18,6 +18,18 @@ from toy_wm.world.world import (OBS_OBJECT_FIELDS, OBSERVABLE_STATE_FIELDS,
 MAX_IDLE = 12
 
 
+def _idle_before_finish(r) -> int:
+    """max_idle_run, excluding a successful episode's terminal idle run:
+    there the teacher has retreated and waits while the object settles
+    and the truth hold runs (by design; world v5's wider tolerance puts
+    push_v1 into RETREAT earlier, so that wait reached 16 steps)."""
+    a = r.actions
+    if r.success:
+        moving = np.flatnonzero(np.hypot(a[:, 0], a[:, 1]) >= 0.05)
+        a = a[:moving[-1] + 1] if moving.size else a[:0]
+    return max_idle_run(a)
+
+
 def _auto4_episodes(name):
     out = []
     for i in range(4):
@@ -56,18 +68,18 @@ def test_teacher_success_and_no_idle():
         successes = sum(1 for r in eps if r.success)
         assert successes == 24, (name, [(r.termination, r.final_dist)
                                         for r in eps if not r.success])
-        worst = max(max_idle_run(r.actions) for r in eps)
+        worst = max(_idle_before_finish(r) for r in eps)
         assert worst < MAX_IDLE, f"idle run of {worst} steps in {name} demos"
 
 
 def test_push_v2_parks_near_goal_centre():
     v1 = _push_episodes(STOP_FRAC_V1)
     v2 = _push_episodes(STOP_FRAC_V2)
-    assert len(v1) == len(v2) == 37
+    assert len(v1) == len(v2) == 36          # v5 scenes (was 37 at v4)
     for eps in (v1, v2):
         assert all(r.success for r in eps), \
             [(r.termination, r.final_dist) for r in eps if not r.success]
-        assert max(max_idle_run(r.actions) for r in eps) < MAX_IDLE
+        assert max(_idle_before_finish(r) for r in eps) < MAX_IDLE
     med2 = float(np.median([r.final_dist for r in v2]))
     med1 = float(np.median([r.final_dist for r in v1]))
     assert med2 < 1.5 and med2 < med1, (med2, med1)

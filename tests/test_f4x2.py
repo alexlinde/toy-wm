@@ -9,7 +9,7 @@ import sys
 import numpy as np
 import pytest
 
-from toy_wm.data.collect import (CELLS4X2, _POLICY_SCENE, any_scene_from_dict,
+from toy_wm.data.collect import (_POLICY_SCENE, any_scene_from_dict,
                                  make_policy, scene_dict_of,
                                  task_family_of)
 from toy_wm.data.rollout import max_idle_run, rollout
@@ -18,29 +18,37 @@ from toy_wm.teachers.seq4x2 import Seq4x2Teacher, plan_methods
 from toy_wm.train.dataset import aux_targets_instr, instr_ids
 from toy_wm.world.constants import CONSTANTS as C
 from toy_wm.world.scenes import object_half_width
-from toy_wm.world.scenes4 import (CELLS2_HELDOUT, CELLS2_TRAINED,
-                                  HELDOUT_COMBO, INSTRUCTIONS4X2,
+from toy_wm.world.scenes4 import (DEST_PED, INSTRUCTIONS4X2, NEVER_TRAINED,
                                   Task4x2Spec, bind_instruction,
                                   bind_instructions2, build_suite4x2,
-                                  cell2_from_label, cell2_label,
-                                  generate_scene4, scene4_from_dict,
-                                  scene4_hash, scene4_to_dict)
+                                  cell2_label, cell2_pairings,
+                                  generate_scene4, is_heldout, pair_label,
+                                  scene4_from_dict, scene4_hash,
+                                  scene4_to_dict)
 from toy_wm.world.world import World
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEV = os.path.join(REPO, "suites", "suite_f4x2_dev_v1.json")
+DEV = os.path.join(REPO, "suites", "suite_f5x2_dev_v1.json")
 
 
 def _base():
     return generate_scene4("test/f4x2/golden", C)
 
 
-def _dev_scene(scene_id):
+def _colors(sc):
+    """Seq4x2Teacher's target colours: the commanded objects' colour ids
+    in instruction order."""
+    return tuple(sc.objects[o].color_idx for o, _g in sc.pairs)
+
+
+def _dev_scene(methods):
+    """The first dev-suite row whose planned methods are `methods`."""
     with open(DEV) as f:
         for r in json.load(f)["scenes"]:
-            if r["scene"]["scene_id"] == scene_id:
-                return any_scene_from_dict(r["scene"])
-    raise KeyError(scene_id)
+            sc = any_scene_from_dict(r["scene"])
+            if plan_methods(sc, C) == methods:
+                return sc
+    raise KeyError(methods)
 
 
 # ------------------------------------------------------------------ spec
@@ -51,7 +59,10 @@ def test_bind_validation():
     assert isinstance(t, Task4x2Spec)
     assert t.pairs == ((1, "ped"), (0, "tile_b"))
     assert t.goals == ((1, b.ped_x), (0, b.tile_xb))      # in given order
-    assert t.band == "o1_ped+o0_tile_b"
+    assert t.pairings == ((b.objects[1].color_idx, DEST_PED),
+                          (b.objects[0].color_idx, b.tile_colors[1]))
+    assert t.band == "+".join(pair_label(p) for p in t.pairings)
+    assert t.heldout == any(p in NEVER_TRAINED for p in t.pairings)
     assert (t.pair_kind(0), t.pair_kind(1)) == ("ped", "tile")
     assert not hasattr(t, "goal_kind") and not hasattr(t, "target_idx")
     for bad in (((0, "ped"), (0, "tile_a")),          # same object
@@ -71,8 +82,9 @@ def test_dict_roundtrip_and_hash_pinned():
     back = scene4_from_dict(json.loads(json.dumps(d)))
     assert back == t
     assert any_scene_from_dict(d) == t and scene_dict_of(t) == d
+    # re-pinned at world v5 (colour fields, v=5, band/heldout in the dict)
     assert scene4_hash(t) == scene4_hash(back) == \
-        "35e56d3985643e95aae2b564e599a9f756dcf0c268456efa69eb817248009229"
+        "ee133686557c48b28348fa9dc082a0949a3121a8d11f3d0d41635a2c308bed21"
     # order is meaningful: the reversed instruction is a different scene
     r = bind_instructions2(_base(), ((0, "tile_b"), (1, "ped")))
     assert scene4_hash(r) != scene4_hash(t)
@@ -81,16 +93,25 @@ def test_dict_roundtrip_and_hash_pinned():
         "commanded_v1"
 
 
-def test_cells():
+def test_cells_and_heldout_rule():
+    """12 ordered slot cells per scene; a cell's band joins its two pairing
+    labels with '+', and it is held out iff either pairing is
+    never-trained. Over many scenes every combination occurs, including
+    cells held out through their SECOND pairing only."""
     assert len(INSTRUCTIONS4X2) == 12 == len(set(INSTRUCTIONS4X2))
-    assert len(CELLS2_TRAINED) == 8 and len(CELLS2_HELDOUT) == 4
-    assert set(CELLS2_TRAINED) | set(CELLS2_HELDOUT) == set(INSTRUCTIONS4X2)
-    assert all(HELDOUT_COMBO in p for p in CELLS2_HELDOUT)
-    assert not any(HELDOUT_COMBO in p for p in CELLS2_TRAINED)
-    assert len(set(CELLS4X2)) == 12
-    for p in INSTRUCTIONS4X2:
-        assert cell2_from_label(cell2_label(p)) == p
-        bind_instructions2(_base(), p)                       # every cell legal
+    kinds = set()
+    for k in range(40):
+        base = generate_scene4(f"test/f4x2/cells/{k}", C)
+        for p in INSTRUCTIONS4X2:
+            t = bind_instructions2(base, p)                  # every cell legal
+            prs = cell2_pairings(base, p)
+            assert t.pairings == prs
+            assert t.band == cell2_label(prs) == \
+                f"{pair_label(prs[0])}+{pair_label(prs[1])}"
+            assert t.heldout == (is_heldout(prs[0]) or is_heldout(prs[1]))
+            kinds.add((is_heldout(prs[0]), is_heldout(prs[1])))
+    assert kinds == {(False, False), (True, False), (False, True),
+                     (True, True)}
 
 
 # ----------------------------------------------------------------- truth
@@ -137,29 +158,24 @@ def test_tracker_both_pairs_simultaneously_ped_needs_elevation():
 
 # --------------------------------------------------------------- teacher
 
-# one dev-suite row per method combination the planner produces
-SOLVE_IDS = (
-    "suite_f4x2_dev_v1_0__0_tile_a__1_tile_b",       # push/carry
-    "suite_f4x2_dev_v1_0__0_tile_a__1_ped",          # push/place
-    "suite_f4x2_dev_v1_0__0_tile_b__1_tile_a",       # push/push
-    "suite_f4x2_dev_v1_0__0_ped__1_tile_a",          # place/push
-    "suite_f4x2_dev_v1_0__1_tile_b__0_tile_a",       # carry/carry
-    "suite_f4x2_dev_v1_0__1_tile_b__0_ped",          # carry/place
-)
-
-
 def test_teacher_solves_each_method_combination():
-    seen = set()
-    for sid in SOLVE_IDS:
-        sc = _dev_scene(sid)
-        seen.add(plan_methods(sc, C))
+    """The first dev-suite row of each of the six method combinations the
+    planner produces is solved."""
+    with open(DEV) as f:
+        rows = json.load(f)["scenes"]
+    first = {}
+    for r in rows:
+        sc = any_scene_from_dict(r["scene"])
+        first.setdefault(plan_methods(sc, C), sc)
+    assert len(first) == 6, sorted(first)
+    for methods, sc in first.items():
         _POLICY_SCENE["scene"] = sc
         pol = make_policy("teacher:auto4x2_v2", sc.seed_path, "")
         res = rollout(sc, pol, C, 0.0, sc.seed_path, False, None, None)
-        assert res.success, (sid, res.termination, res.final_dist)
+        assert res.success, (sc.scene_id, methods, res.termination,
+                             res.final_dist)
         assert max_idle_run(res.actions) < 5
         assert set(res.stage.tolist()) <= {0, 1, 255}
-    assert len(seen) == 6, seen
 
 
 def test_pair1_method_matches_single_instruction_auto4():
@@ -173,7 +189,8 @@ def test_pair1_method_matches_single_instruction_auto4():
         sc = any_scene_from_dict(r["scene"])
         o, g = sc.pairs[0]
         base = Scene4Spec(sc.scene_id, sc.seed_path, sc.objects, sc.tile_xa,
-                          sc.tile_xb, sc.ped_x, sc.eff_x0, sc.eff_z0)
+                          sc.tile_xb, sc.tile_colors, sc.ped_x, sc.eff_x0,
+                          sc.eff_z0)
         _POLICY_SCENE["scene"] = bind_instruction(base, o, g)
         p = make_policy("teacher:auto4_v2", "x", "")
         a4 = "push" if isinstance(p, PushTeacher) else \
@@ -202,8 +219,8 @@ def test_exploit_audit_per_pair():
 
 
 def test_teacher_pure_function_of_observable_state():
-    sc = _dev_scene("suite_f4x2_dev_v1_0__0_tile_b__1_ped")
-    pol = Seq4x2Teacher(C, sc.pairs, plan_methods(sc, C))
+    sc = _dev_scene(("push", "place"))
+    pol = Seq4x2Teacher(C, _colors(sc), plan_methods(sc, C))
     w, tr = World(sc, C), make_tracker(C, sc)
     states, outs = [], []
     for _ in range(C.t_max_two_stage):
@@ -214,7 +231,7 @@ def test_teacher_pure_function_of_observable_state():
         w.step(out[0])
         if tr.update(w.priv_state()):
             break
-    fresh = Seq4x2Teacher(C, sc.pairs, plan_methods(sc, C))
+    fresh = Seq4x2Teacher(C, _colors(sc), plan_methods(sc, C))
     for s, (a, ph, st) in zip(reversed(states), reversed(outs)):
         a2, ph2, st2 = fresh.act(s)
         np.testing.assert_array_equal(a, a2)
@@ -223,8 +240,8 @@ def test_teacher_pure_function_of_observable_state():
 
 
 def test_teacher_reopens_displaced_pair1():
-    sc = _dev_scene("suite_f4x2_dev_v1_0__0_tile_b__1_tile_a")   # push/push
-    pol = Seq4x2Teacher(C, sc.pairs, plan_methods(sc, C))
+    sc = _dev_scene(("push", "push"))
+    pol = Seq4x2Teacher(C, _colors(sc), plan_methods(sc, C))
     w, tr = World(sc, C), make_tracker(C, sc)
     o0, o1 = sc.pairs[0][0], sc.pairs[1][0]
     stages, t_disp, success = [], None, False
@@ -251,22 +268,21 @@ def test_teacher_reopens_displaced_pair1():
 def test_auto4_refuses_two_pair_scene():
     with pytest.raises(ValueError):            # auto4 refuses a two-pair scene
         _POLICY_SCENE["scene"] = bind_instructions2(
-            _base(), CELLS2_TRAINED[0])
+            _base(), INSTRUCTIONS4X2[0])
         make_policy("teacher:auto4_v2", "x", "")
 
 
-def test_instr_ids_two_pairs_in_order():
+def test_policy_refuses_two_pair_scene():
+    """The policy takes one instruction: instr_ids (and so the ckpt
+    policy and the trainer's loader) refuses a two-pair scene loudly; the
+    instruction-independent aux target is the scene's, not the task's."""
     t = bind_instructions2(_base(), ((1, "ped"), (0, "tile_b")))
-    assert instr_ids(scene4_to_dict(t)).tolist() == [1, 2, 0, 1]
-    r = bind_instructions2(_base(), ((0, "tile_b"), (1, "ped")))
-    assert instr_ids(scene4_to_dict(r)).tolist() == [0, 1, 1, 2]
     d = scene4_to_dict(t)
-    for bad in ({**d, "pairs": [[1, "ped"], [0, "floor"]]},
-                {**d, "pairs": [[1, "ped"]] * 3},
-                {**d, "pairs": [[1, "ped", 0]]},
-                {**d, "obj_slot": 0, "goal_slot": "ped"}):
-        with pytest.raises(ValueError):
-            instr_ids(bad)
+    with pytest.raises(ValueError, match="one instruction"):
+        instr_ids(d)
+    _POLICY_SCENE["scene"] = t
+    with pytest.raises(ValueError, match="one instruction"):
+        make_policy("ckpt:/nonexistent.pt", "x", "cpu")
     single = scene4_to_dict(bind_instruction(_base(), 1, "ped"))
     np.testing.assert_array_equal(aux_targets_instr(d),
                                   aux_targets_instr(single))
@@ -274,19 +290,23 @@ def test_instr_ids_two_pairs_in_order():
 
 # ---------------------------------------------------------------- suites
 
-def test_f4x2_suites_shape():
-    for name, n in (("f4x2_dev_v1", 12), ("f4x2_heldout_v1", 36)):
+def test_f5x2_suites_shape():
+    for name, n in (("f5x2_dev_v1", 12), ("f5x2_heldout_v1", 36)):
         with open(os.path.join(REPO, "suites", f"suite_{name}.json")) as f:
             suite = json.load(f)
         assert suite["marker"] is False and len(suite["scenes"]) == 12 * n
-        bands = {}
+        cells = {}
         for i, rec in enumerate(suite["scenes"]):
             sc = scene4_from_dict(rec["scene"])
             assert sc.seed_path == f"suite/{name}/{i // 12}"
             assert scene4_hash(sc) == rec["scene_hash"]
-            bands[sc.band] = bands.get(sc.band, 0) + 1
-        assert bands == {lab: n for lab in CELLS4X2}
-    assert build_suite4x2("f4x2_dev_v1", 12, C)["suite_hash"] == \
+            assert rec["scene"]["band"] == sc.band
+            assert rec["scene"]["heldout"] is sc.heldout
+            cells[sc.pairs] = cells.get(sc.pairs, 0) + 1
+        assert cells == {p: n for p in INSTRUCTIONS4X2}
+        assert suite["never_trained"] == [pair_label(p)
+                                          for p in NEVER_TRAINED]
+    assert build_suite4x2("f5x2_dev_v1", 12, C)["suite_hash"] == \
         json.load(open(DEV))["suite_hash"]
 
 

@@ -68,6 +68,9 @@ def main():
     print(f"{table['suite_name']} x {a.policy}: "
           f"{agg['overall']['successes']}/{agg['overall']['n']} "
           f"({agg['overall']['rate']})")
+    for k in ("trained", "heldout"):
+        r = agg[k]
+        print(f"  {k}: {r['successes']}/{r['n']} ({r['rate']})")
     for b, r in agg["per_band"].items():
         print(f"  band {b}: {r['successes']}/{r['n']} ({r['rate']}) "
               f"mean_progress={r['mean_progress']}")

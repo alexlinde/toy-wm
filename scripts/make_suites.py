@@ -1,4 +1,5 @@
-"""Generate ALL committed suites (the F4 / F4x2 censuses).
+"""Generate ALL committed suites (the world-v5 F4 / F4x2 censuses,
+named suite_f5*).
 Deterministic; gates and the test suite verify regeneration reproduces
 the committed files byte for byte."""
 
@@ -17,22 +18,24 @@ def main():
     a = p.parse_args()
     os.makedirs(a.out_dir, exist_ok=True)
     builds = [
-        ("f4_dev_v1", lambda: build_suite4("f4_dev_v1", 24, CONSTANTS)),
-        ("f4_heldout_v1", lambda: build_suite4("f4_heldout_v1", 36,
+        ("f5_dev_v1", lambda: build_suite4("f5_dev_v1", 24, CONSTANTS)),
+        # world v5 held-out census (R8 amendment #5): 180 scenes x 6
+        # instructions; never-trained pairings are told apart by each
+        # row's heldout flag
+        ("f5_heldout_v1", lambda: build_suite4("f5_heldout_v1", 180,
                                                CONSTANTS)),
         # small dev census (R4 amendment #3): the trainer monitors 3
         # checkpoints; a 144-cell DDPM dev eval would cost ~50 min/run
-        ("f4_dev_small_v1", lambda: build_suite4("f4_dev_small_v1", 4,
+        ("f5_dev_small_v1", lambda: build_suite4("f5_dev_small_v1", 4,
                                                  CONSTANTS)),
-        # R7b design §3: F4 near-miss recovery census
-        ("f4_recovery_v1", lambda: build_suite4_rec(
-            "f4_recovery_v1", 36, CONSTANTS)),
-        # F4x2 two-instruction censuses: base scene x all 12 ordered cells;
-        # the held-out pairing (o1 -> tile_b) cells are present and
-        # distinguishable by band
-        ("f4x2_dev_v1", lambda: build_suite4x2("f4x2_dev_v1", 12,
+        # near-miss recovery census (R7b design §3; v5 offsets 7-12 u)
+        ("f5_recovery_v1", lambda: build_suite4_rec(
+            "f5_recovery_v1", 44, CONSTANTS)),
+        # two-instruction censuses: base scene x all 12 ordered cells; a
+        # cell is held out iff either of its pairings is never-trained
+        ("f5x2_dev_v1", lambda: build_suite4x2("f5x2_dev_v1", 12,
                                                CONSTANTS)),
-        ("f4x2_heldout_v1", lambda: build_suite4x2("f4x2_heldout_v1", 36,
+        ("f5x2_heldout_v1", lambda: build_suite4x2("f5x2_heldout_v1", 36,
                                                    CONSTANTS)),
     ]
     for fname, fn in builds:

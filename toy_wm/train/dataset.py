@@ -22,17 +22,21 @@ import torch
 from toy_wm.data.rollout import _burst_at
 from toy_wm.data.schema import read_episode
 from toy_wm.world.raster import OBS_PX
-from toy_wm.world.scenes4 import GOALS4
+from toy_wm.world.scenes4 import (DEST_PED, GOALS4, N_DESTS, N_OBJ_COLORS,
+                                  N_TILE_COLORS)
 
-# Instruction token ids. An instruction is up to
-# TWO (object, goal) pairs -> int64 [obj1, goal1, obj2, goal2]; both pairs
-# share the same two embedding tables. Goal ids follow GOALS4 order.
-OBJ_NULL = 2                  # object ids: slot 0, slot 1, NULL
-GOAL_NULL = 3                 # goal ids: tile_a 0, tile_b 1, ped 2, NULL
-N_OBJ_IDS = 3
-N_GOAL_IDS = 4
-INSTR_LEN = 4
-NULL_INSTR = (OBJ_NULL, GOAL_NULL, OBJ_NULL, GOAL_NULL)
+# Instruction token ids (world v5, R8 amendment #5; single instruction):
+# int64 [obj, dest] = (object colour id 0-3, destination id: the goal
+# tile's colour id 0-3 or DEST_PED 4 for the pedestal). NULL ids pad the
+# embedding tables (a NULL instruction is refused at deploy). The policy
+# takes ONE instruction; two-instruction scenes are driven one pair at a
+# time by the caller.
+OBJ_NULL = N_OBJ_COLORS       # 4
+DEST_NULL = N_DESTS           # 5
+N_OBJ_IDS = N_OBJ_COLORS + 1  # 5
+N_DEST_IDS = N_DESTS + 1      # 6
+INSTR_LEN = 2
+NULL_INSTR = (OBJ_NULL, DEST_NULL)
 
 
 def norm_pixels(frames: torch.Tensor) -> torch.Tensor:
@@ -50,98 +54,95 @@ def norm_proprio(p: torch.Tensor) -> torch.Tensor:
     return out
 
 
-def _instr_pair(obj_slot, goal_slot) -> tuple:
-    if isinstance(obj_slot, bool) or obj_slot not in (0, 1):
-        raise ValueError(f"instr_ids: bad obj_slot {obj_slot!r}")
-    if goal_slot not in GOALS4:
-        raise ValueError(f"instr_ids: bad goal_slot {goal_slot!r}")
-    return int(obj_slot), GOALS4.index(goal_slot)
+def _need_scene(sc, who: str) -> None:
+    if not isinstance(sc, dict) or "objects" not in sc:
+        raise ValueError(f"{who}: scene has no objects: "
+                         f"{sorted(sc) if isinstance(sc, dict) else sc!r}")
+
+
+def _colour_ids(sc: dict, who: str) -> tuple:
+    """((object colour ids), (tile colour ids)) of a v5 scene dict, each
+    two distinct in range; anything else raises."""
+    oc = tuple(o["color_idx"] for o in sc["objects"])
+    tc = tuple(sc["tile_colors"])
+    for ids, n, what in ((oc, N_OBJ_COLORS, "object"),
+                         (tc, N_TILE_COLORS, "tile")):
+        if len(ids) != 2 or len(set(ids)) != 2 or any(
+                isinstance(c, bool) or not isinstance(c, int)
+                or not 0 <= c < n for c in ids):
+            raise ValueError(f"{who}: bad {what} colours {ids!r}")
+    return oc, tc
 
 
 def instr_ids(sc: dict) -> np.ndarray:
-    """Instruction token ids int64 [4] = [obj1, goal1, obj2, goal2] from an
-    episode's scene dict. A Task4Spec dict (`obj_slot` + `goal_slot`) is
-    one bound pair, second pair NULL; a Task4x2Spec dict (`pairs`) is two
-    pairs in instruction order. A scene with no bound instruction
-    (unbound Scene4Spec) and any malformed dict (no objects, half an
-    instruction, out-of-vocabulary slot) raise."""
-    if not isinstance(sc, dict) or "objects" not in sc:
-        raise ValueError(f"instr_ids: scene has no objects: "
-                         f"{sorted(sc) if isinstance(sc, dict) else sc!r}")
-    # Two-pair scenes (F4x2 Task4x2Spec dict): `pairs` = [[obj, goal],
-    # [obj, goal]] in instruction order -> ids in that order.
+    """Instruction token ids int64 [2] = [object colour id, destination
+    id] from a bound single-instruction scene dict (Task4Spec: obj_slot +
+    goal_slot). A two-instruction scene dict (`pairs`), an unbound scene
+    and any malformed dict (no objects, half an instruction, bad slot or
+    colours) raise."""
+    _need_scene(sc, "instr_ids")
+    if "pairs" in sc:
+        raise ValueError("instr_ids: the policy takes one instruction; "
+                         "two-instruction scenes are driven one pair at a "
+                         "time")
     has_obj, has_goal = "obj_slot" in sc, "goal_slot" in sc
     if has_obj != has_goal:
         raise ValueError(f"instr_ids: half an instruction in {sorted(sc)}")
-    if "pairs" in sc:
-        if has_obj:
-            raise ValueError(f"instr_ids: both pairs and obj_slot in "
-                             f"{sorted(sc)}")
-        raw = sc["pairs"]
-        if not isinstance(raw, (list, tuple)) or not raw \
-                or any(not isinstance(p, (list, tuple)) or len(p) != 2
-                       for p in raw):
-            raise ValueError(f"instr_ids: malformed pairs {raw!r}")
-        pairs = [_instr_pair(o, g) for o, g in raw]
-    elif has_obj:
-        pairs = [_instr_pair(sc["obj_slot"], sc["goal_slot"])]
-    else:
+    if not has_obj:
         raise ValueError(f"instr_ids: scene has no instruction (no "
-                         f"obj_slot/goal_slot/pairs): {sorted(sc)}")
-    if len(pairs) > INSTR_LEN // 2:
-        raise ValueError(f"instr_ids: {len(pairs)} pairs > 2")
-    out = np.array(NULL_INSTR, dtype=np.int64)
-    for i, (o, g) in enumerate(pairs):
-        out[2 * i], out[2 * i + 1] = o, g
-    return out
+                         f"obj_slot/goal_slot): {sorted(sc)}")
+    slot, goal = sc["obj_slot"], sc["goal_slot"]
+    if isinstance(slot, bool) or slot not in (0, 1):
+        raise ValueError(f"instr_ids: bad obj_slot {slot!r}")
+    if goal not in GOALS4:
+        raise ValueError(f"instr_ids: bad goal_slot {goal!r}")
+    oc, tc = _colour_ids(sc, "instr_ids")
+    dest = {"tile_a": tc[0], "tile_b": tc[1], "ped": DEST_PED}[goal]
+    return np.array([oc[slot], dest], dtype=np.int64)
 
 
-AUX_DIM_INSTR = 12
+# aux_targets_instr layout (22-d): per object colour id c, [3c:3c+3] =
+# (present, x0n, is_block); per tile colour id c, [AUX_OBJ_END + 2c:+2] =
+# (present, xn); then the pedestal (present, xn).
+AUX_OBJ_END = 3 * N_OBJ_COLORS                     # 12
+AUX_PED = AUX_OBJ_END + 2 * N_TILE_COLORS          # 20
+AUX_DIM_INSTR = AUX_PED + 2                        # 22
 
 
 def aux_targets_instr(sc: dict) -> np.ndarray:
-    """Instruction-INDEPENDENT ssm_aux targets (no goal_x):
-    12-d = 2 slots x (present, x0n, is_block) then 3 landmarks x
-    (present, xn) for tile_a, tile_b, pedestal. x normalised like x0
-    (x/32 - 1); absent slots/landmarks are all-zero (present = mask)."""
-    if not isinstance(sc, dict) or "objects" not in sc:
-        raise ValueError(f"aux_targets_instr: scene has no objects: "
-                         f"{sorted(sc) if isinstance(sc, dict) else sc!r}")
-    if ("tile_xa" in sc) != ("tile_xb" in sc):
-        raise ValueError(f"aux_targets_instr: half a tile pair in "
-                         f"{sorted(sc)}")
+    """Instruction-INDEPENDENT ssm_aux targets, per colour (layout above).
+    x normalised like x0 (x/32 - 1); colours absent from the scene are
+    all-zero (present = mask)."""
+    _need_scene(sc, "aux_targets_instr")
+    oc, tc = _colour_ids(sc, "aux_targets_instr")
     aux = np.zeros(AUX_DIM_INSTR, dtype=np.float32)
-    for slot, ospec in enumerate(sc["objects"][:2]):
-        aux[slot * 3] = 1.0
-        aux[slot * 3 + 1] = ospec["x0"] / 32.0 - 1.0
-        aux[slot * 3 + 2] = 1.0 if ospec["shape"] == "block" else 0.0
-    for j, key in enumerate(("tile_xa", "tile_xb", "ped_x")):
-        if key in sc:
-            aux[6 + 2 * j] = 1.0
-            aux[6 + 2 * j + 1] = sc[key] / 32.0 - 1.0
+    for c, ospec in zip(oc, sc["objects"]):
+        aux[3 * c] = 1.0
+        aux[3 * c + 1] = ospec["x0"] / 32.0 - 1.0
+        aux[3 * c + 2] = 1.0 if ospec["shape"] == "block" else 0.0
+    for c, key in zip(tc, ("tile_xa", "tile_xb")):
+        aux[AUX_OBJ_END + 2 * c] = 1.0
+        aux[AUX_OBJ_END + 2 * c + 1] = sc[key] / 32.0 - 1.0
+    aux[AUX_PED] = 1.0
+    aux[AUX_PED + 1] = sc["ped_x"] / 32.0 - 1.0
     return aux
 
 
-AUX_DIM_GROUND = 6
-_GOAL_X_KEY = ("tile_xa", "tile_xb", "ped_x")       # by goal id
+AUX_DIM_GROUND = 3
+_GOAL_X_KEY = {"tile_a": "tile_xa", "tile_b": "tile_xb", "ped": "ped_x"}
 
 
 def aux_targets_ground(sc: dict) -> np.ndarray:
     """Instruction-GROUNDED aux targets for instr == "filmg" models (the
     FiLM trunk sees the instruction, so its cond vector can be asked where
-    the instruction points): 6-d = 2 pairs x (present, commanded object's
-    x0n, commanded destination's xn), in instruction order; an absent
-    pair is all-zero (present = mask)."""
-    ids = instr_ids(sc)
-    aux = np.zeros(AUX_DIM_GROUND, dtype=np.float32)
-    for k in range(INSTR_LEN // 2):
-        o, g = int(ids[2 * k]), int(ids[2 * k + 1])
-        if (o, g) == (NULL_INSTR[0], NULL_INSTR[1]):
-            continue
-        aux[3 * k] = 1.0
-        aux[3 * k + 1] = sc["objects"][o]["x0"] / 32.0 - 1.0
-        aux[3 * k + 2] = sc[_GOAL_X_KEY[g]] / 32.0 - 1.0
-    return aux
+    the instruction points): 3-d = (present, commanded object's x0n,
+    commanded destination's xn). Validates the scene through instr_ids
+    (two-instruction scenes raise)."""
+    instr_ids(sc)
+    return np.array([1.0,
+                     sc["objects"][sc["obj_slot"]]["x0"] / 32.0 - 1.0,
+                     sc[_GOAL_X_KEY[sc["goal_slot"]]] / 32.0 - 1.0],
+                    dtype=np.float32)
 
 
 @dataclass
@@ -152,11 +153,11 @@ class ChunkDataset:
     proprio: torch.Tensor    # [S, 4] float32 raw (normalize at batch time)
     chunks: torch.Tensor     # [S, H, 3] float32
     sup: torch.Tensor        # [S, H] bool supervision mask (False only after a disturbance cut)
-    aux_instr: torch.Tensor  # [S, 12] float32 instruction-independent aux
+    aux_instr: torch.Tensor  # [S, 22] float32 instruction-independent aux
     # targets (aux_targets_instr)
-    aux_ground: torch.Tensor  # [S, 6] float32 instruction-grounded aux
+    aux_ground: torch.Tensor  # [S, 3] float32 instruction-grounded aux
     # targets (aux_targets_ground) for instr == "filmg" models
-    instr: torch.Tensor      # [S, 4] int64 instruction ids (instr_ids)
+    instr: torch.Tensor      # [S, 2] int64 instruction ids (instr_ids)
     n_samples: int
 
     def batch(self, idx: torch.Tensor) -> dict:

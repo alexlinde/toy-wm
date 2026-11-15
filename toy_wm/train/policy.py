@@ -3,9 +3,11 @@ protocol — predict T_p=16, execute T_a=8, replan with fresh 2-frame obs
 (design §4; fidelity diff D3). Plugs into the existing rollout/collect/
 evaluate machinery as policy name "ckpt:<path>".
 
-The model takes the scene's instruction ids (dataset.instr_ids of the
-scene dict) at construction; collect.make_policy computes them once per
-scene. None, or an all-NULL instruction, raises."""
+The model takes ONE instruction's ids [object colour, destination] at
+construction: collect.make_policy computes them once per scene with
+dataset.instr_ids (which refuses a two-instruction scene), or a caller
+supplies them (e.g. one pair of a sequence at a time). None, or an
+all-NULL instruction, raises."""
 
 import numpy as np
 import torch
@@ -25,8 +27,8 @@ class CheckpointPolicy(PixelPolicy):
                  coherent_k: int):
         """sampler: "ddpm100" | "ddim10". noise_salt: "" = legacy sample
         seed string (bit-exact); non-empty = eval-only independent noise
-        stream. instr: int64 [4] instruction ids of the scene (required,
-        and must not be all-NULL). exec_horizon: actions executed per plan,
+        stream. instr: int64 [2] instruction ids (required, and must
+        not be all-NULL). exec_horizon: actions executed per plan,
         1..horizon. coherent_k: candidates per re-plan (1 = off); K > 1
         keeps the candidate whose head best continues the previous plan."""
         horizon = model.cfg.horizon

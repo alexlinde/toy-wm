@@ -353,7 +353,7 @@ def test_end_to_end(tmp_path, monkeypatch):
     assert q["arms"]["A3"]["excl"]["verdict"]["base"] == "NULL"
     assert "A2vsA1" in q["mechanism_contrasts"]
     assert q["K2"] is False
-    assert q["taxonomy_tol"] == 3.0
+    assert q["taxonomy_tol"] == 5.0               # world v5 tol_success
 
     # ---- qb
     bm = {"families": {"TF1": {

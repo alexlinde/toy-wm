@@ -4,7 +4,14 @@ Modes:
   suite — roll the policy over every scene of a committed suite
   demos — roll over generator scenes from a non-suite seed namespace
           (tasks: commanded = F4, commanded2 = F4x2, commanded_rec = F4
-          near-miss starts)
+          near-miss starts). --bands selects colour pairings: trained,
+          heldout, all, or an explicit comma list of pairing labels
+          (commanded / commanded_rec: e.g. red-cyan,green-ped;
+          commanded2: cell labels e.g. red-cyan+green-ped). Episode i
+          uses scene <namespace>/<i> with the instruction
+          allowed[i % len(allowed)] among that scene's allowed ones; an
+          index with none (or, for commanded_rec, an infeasible
+          near-miss) is skipped and counted.
 
 Failures are recorded, never dropped: success-only filtering is a named
 downstream choice (LEARNINGS A9).
@@ -26,18 +33,72 @@ from toy_wm.teachers.seq4x2 import auto4_corridor_blocked
 from toy_wm.util import dep_versions, git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION
 from toy_wm.world.scenes import load_suite
-from toy_wm.world.scenes4 import (INSTRUCTIONS4, INSTRUCTIONS4X2,
-                                  RecoveryInfeasible, bind_instruction,
-                                  bind_instructions2, cell2_from_label,
-                                  cell2_label,
-                                  demo_recovery4, demo_scene4,
-                                  scene4_from_dict, scene4_hash,
-                                  scene4_to_dict)
+from toy_wm.world.scenes4 import (INSTRUCTIONS4X2, SCENE_DICT_V, RecoveryInfeasible,
+                                  bind_instruction, bind_instructions2,
+                                  cell2_label, cell2_pairings,
+                                  demo_recovery4, demo_scene4, is_heldout,
+                                  pair_from_label, pair_label,
+                                  scene4_from_dict,
+                                  scene4_hash, scene4_to_dict,
+                                  scene_pairings)
 
-# F4 instruction cells, as the demos-mode "bands" vocabulary
-CELLS4 = tuple(f"o{o}_{g}" for o, g in INSTRUCTIONS4)
-# F4x2 ordered two-pair cells (e.g. "o0_tile_a+o1_ped"), all 12
-CELLS4X2 = tuple(cell2_label(p) for p in INSTRUCTIONS4X2)
+# demos-mode --bands keywords (each used alone)
+BAND_KEYWORDS = ("trained", "heldout", "all")
+
+
+def check_bands(task: str, bands: list) -> None:
+    """Validate a demos-mode --bands list for `task`; raises ValueError.
+    A keyword stands alone; otherwise every entry is a pairing label
+    (commanded, commanded_rec) or a two-pairing cell label with distinct
+    object colours and distinct destinations (commanded2)."""
+    if task not in ("commanded", "commanded_rec", "commanded2"):
+        raise ValueError(f"unknown task {task!r}")
+    if not bands:
+        raise ValueError("--bands is empty")
+    if any(b in BAND_KEYWORDS for b in bands):
+        if len(bands) != 1:
+            raise ValueError(f"a --bands keyword stands alone: {bands}")
+        return
+    for b in bands:
+        parts = b.split("+")
+        if len(parts) != (2 if task == "commanded2" else 1):
+            raise ValueError(f"band {b!r} is not a "
+                             f"{'cell' if task == 'commanded2' else 'pairing'}"
+                             f" label for task {task}")
+        pairs = [pair_from_label(x) for x in parts]
+        if len(pairs) == 2 and (pairs[0][0] == pairs[1][0]
+                                or pairs[0][1] == pairs[1][1]):
+            raise ValueError(f"band {b!r}: objects and destinations must "
+                             "be distinct")
+
+
+def _band_allows(bands: list, label: str, heldout: bool) -> bool:
+    if bands == ["trained"]:
+        return not heldout
+    if bands == ["heldout"]:
+        return heldout
+    if bands == ["all"]:
+        return True
+    return label in bands
+
+
+def allowed_instructions(scene, bands: list) -> list:
+    """The scene's six slot-instructions (INSTRUCTIONS4 order) whose
+    pairing --bands allows."""
+    return [inst for inst, pair in scene_pairings(scene)
+            if _band_allows(bands, pair_label(pair), is_heldout(pair))]
+
+
+def allowed_cells(scene, bands: list) -> list:
+    """The scene's twelve ordered slot cells (INSTRUCTIONS4X2 order) whose
+    two pairings --bands allows (held out iff either pairing is)."""
+    out = []
+    for pairs in INSTRUCTIONS4X2:
+        prs = cell2_pairings(scene, pairs)
+        if _band_allows(bands, cell2_label(prs),
+                        any(is_heldout(p) for p in prs)):
+            out.append(pairs)
+    return out
 
 
 def scene_dict_of(scene) -> dict:
@@ -49,9 +110,10 @@ def scene_hash_of(scene) -> str:
 
 
 def any_scene_from_dict(d: dict):
-    if d.get("v") != 4:
+    if d.get("v") != SCENE_DICT_V:
         raise ValueError(f"unsupported scene dict (v={d.get('v')!r}): only "
-                         "F4 / F4x2 scenes (v=4) are supported")
+                         f"world-v5 F4 / F4x2 scenes (v={SCENE_DICT_V}) are "
+                         "supported")
     return scene4_from_dict(d)
 
 
@@ -100,7 +162,9 @@ def _auto4x2_policy():
     scene = _POLICY_SCENE.get("scene")
     if scene is None or not hasattr(scene, "pairs"):
         raise ValueError("teacher:auto4x2_v2 requires a bound F4x2 scene")
-    return Seq4x2Teacher(CONSTANTS, scene.pairs,
+    return Seq4x2Teacher(CONSTANTS,
+                         tuple(scene.objects[o].color_idx
+                               for o, _g in scene.pairs),
                          plan_methods(scene, CONSTANTS))
 
 
@@ -205,6 +269,7 @@ def collect_scene(scene, policy_name: str, action_noise: float, out_dir: str,
         "scene": scene_dict_of(scene),
         "scene_hash": sh,
         "band": scene.band,
+        "heldout": scene.heldout,
         "policy_id": policy_name,
         "action_noise": action_noise,
         "seed_path": scene.seed_path,
@@ -225,6 +290,49 @@ def collect_scene(scene, policy_name: str, action_noise: float, out_dir: str,
     arrays.update(extra_arrays)
     ep_id, path = write_episode(out_dir, arrays, meta)
     return ep_id, sh, res
+
+
+def demo_scenes(task: str, namespace: str, n_scenes: int, bands: list,
+                suite_hashes: frozenset) -> tuple:
+    """The first n_scenes demo scenes of `task` under --bands: index i
+    uses scene <namespace>/<i> bound to allowed[i % len(allowed)] (the
+    scene's allowed slot-instructions, or ordered cells for commanded2);
+    an index with none allowed, or (commanded_rec) no legal near-miss for
+    the pick, is skipped and counted. -> (scenes, skipped counts)."""
+    check_bands(task, bands)
+    skipped = {"no_allowed": 0, "infeasible": 0}
+    scenes = []
+    cap = 50 * n_scenes + 100
+    i = 0
+    while len(scenes) < n_scenes:
+        if i >= cap:
+            raise RuntimeError(
+                f"{task}: only {len(scenes)}/{n_scenes} scenes from "
+                f"{cap} indices of {namespace} (bands {bands})")
+        base = demo_scene4(namespace, i, CONSTANTS, suite_hashes)
+        allowed = allowed_cells(base, bands) if task == "commanded2" \
+            else allowed_instructions(base, bands)
+        if not allowed:
+            skipped["no_allowed"] += 1
+            i += 1
+            continue
+        pick = allowed[i % len(allowed)]
+        if task == "commanded":
+            scenes.append(bind_instruction(base, *pick))
+        elif task == "commanded2":
+            scenes.append(bind_instructions2(base, pick))
+        else:
+            # R7 amendment #12: near-miss start for the picked instruction
+            try:
+                rec = demo_recovery4(namespace, i, pick[0], pick[1],
+                                     CONSTANTS, suite_hashes)
+            except RecoveryInfeasible:
+                skipped["infeasible"] += 1
+                i += 1
+                continue
+            scenes.append(bind_instruction(rec, *pick))
+        i += 1
+    return scenes, skipped
 
 
 def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
@@ -261,40 +369,8 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                         committed.update(
                             r["scene_hash"] for r in json.load(f)["scenes"])
         suite_hashes = frozenset(committed)
-        if task == "commanded":
-            # "bands" entries are instruction cells (CELLS4 vocabulary)
-            for i in range(n_scenes):
-                cell = bands[i % len(bands)]
-                slot, goal = int(cell[1]), cell[3:]
-                base = demo_scene4(namespace, i, CONSTANTS, suite_hashes)
-                scenes.append(bind_instruction(base, slot, goal))
-        elif task == "commanded2":
-            # F4x2: "bands" entries are ordered two-pair cells (CELLS4X2)
-            for i in range(n_scenes):
-                pairs = cell2_from_label(bands[i % len(bands)])
-                base = demo_scene4(namespace, i, CONSTANTS, suite_hashes)
-                scenes.append(bind_instructions2(base, pairs))
-        elif task == "commanded_rec":
-            # R7 amendment #12: F4 near-miss starts, same cell vocabulary.
-            # An index with no legal near-miss (RecoveryInfeasible, ~4%)
-            # is skipped; cells cycle over the scenes actually produced.
-            i = 0
-            while len(scenes) < n_scenes:
-                if i >= 4 * n_scenes + 50:
-                    raise RuntimeError("commanded_rec: too many infeasible "
-                                       f"indices in {namespace}")
-                cell = bands[len(scenes) % len(bands)]
-                slot, goal = int(cell[1]), cell[3:]
-                try:
-                    base = demo_recovery4(namespace, i, slot, goal,
-                                          CONSTANTS, suite_hashes)
-                except RecoveryInfeasible:
-                    i += 1
-                    continue
-                i += 1
-                scenes.append(bind_instruction(base, slot, goal))
-        else:
-            raise ValueError(f"unknown task {task!r}")
+        scenes, skipped = demo_scenes(task, namespace, n_scenes, bands,
+                                      suite_hashes)
 
     index_rows, truth_rows = [], []
     n_driver_solved = 0
@@ -309,7 +385,8 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
             continue
         index_rows.append({
             "episode_id": ep_id, "seed_path": scene.seed_path,
-            "scene_hash": sh, "band": scene.band, "success": res.success,
+            "scene_hash": sh, "band": scene.band,
+            "heldout": scene.heldout, "success": res.success,
             "termination": res.termination, "T": res.T,
         })
         truth_rows.append(scene_row(scene_dict_of(scene), sh, res))
@@ -333,8 +410,11 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
         "episodes": index_rows,
         "counts": {"total": len(index_rows),
                    "successes": sum(1 for r in index_rows if r["success"])},
+        "bands": bands if mode == "demos" else None,
         "truth": {"rows": truth_rows, "aggregate": aggregate(truth_rows)},
     }
+    if mode == "demos":
+        index["counts"]["skipped_indices"] = skipped
     if perturb is not None:
         index["perturb"] = perturb.to_dict()
     if shake is not None:
@@ -355,7 +435,9 @@ def main():
     p.add_argument("--episodes", type=int, required=False, help="mode=demos")
     p.add_argument("--seed-namespace", required=False, help="mode=demos")
     p.add_argument("--bands", required=False,
-                   help="comma-separated bands, mode=demos")
+                   help="mode=demos: trained | heldout | all, or a comma "
+                        "list of pairing labels (red-cyan,green-ped; "
+                        "commanded2: red-cyan+green-ped)")
     p.add_argument("--policy", required=True)
     p.add_argument("--action-noise", type=float, required=True)
     p.add_argument("--out", required=True)
@@ -455,11 +537,10 @@ def main():
             if getattr(a, arg) is None:
                 p.error(f"--{arg.replace('_', '-')} is required in mode=demos")
         bands = a.bands.split(",")
-        valid = {"commanded": CELLS4, "commanded_rec": CELLS4,
-                 "commanded2": CELLS4X2}[a.task]
-        for b in bands:
-            if b not in valid:
-                p.error(f"unknown band {b!r}")
+        try:
+            check_bands(a.task, bands)
+        except ValueError as e:
+            p.error(str(e))
     else:
         bands = []
 
@@ -472,6 +553,10 @@ def main():
     c = index["counts"]
     extra = (f", {c['driver_solved']} driver-solved scenes skipped"
              if "driver_solved" in c else "")
+    if "skipped_indices" in c:
+        sk = c["skipped_indices"]
+        extra += (f", indices skipped: {sk['no_allowed']} with no allowed "
+                  f"instruction, {sk['infeasible']} infeasible near-miss")
     print(f"collected {c['total']} episodes ({c['successes']} successes"
           f"{extra}) -> {a.out}")
 

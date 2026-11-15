@@ -11,21 +11,23 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def test_build_suite_deterministic():
-    a = build_suite4("f4_dev_small_v1", 2, CONSTANTS)
-    b = build_suite4("f4_dev_small_v1", 2, CONSTANTS)
+    a = build_suite4("f5_dev_small_v1", 2, CONSTANTS)
+    b = build_suite4("f5_dev_small_v1", 2, CONSTANTS)
     assert a["suite_hash"] == b["suite_hash"]
 
 
-# ---- the kept F4 / F4x2 suites: stored results are keyed to these files.
-# Re-pinned at world v4 (2026-11-14): only world_version / constants_hash
-# changed; scenes, scene ids, order and suite_hash are as at v3.
+# ---- the committed world-v5 suites: stored results are keyed to these
+# files. Pinned at world v5 (2026-11-15, R8 amendment #5): new scenes
+# (colour draws, OBJ_TILE_CLEAR 7, near-miss offsets 7-12 u), scene dicts
+# v=5 with tile_colors / band (pairing label) / heldout, 180-scene
+# held-out census; the F4 suites were deleted.
 KEPT_SUITE_SHA = {
-    "suite_f4_dev_v1.json": "fec9fdaae8a503c94a89e4a2705c43ff0f1d4cbb2e9e47698dfe0705fa598e1a",
-    "suite_f4_dev_small_v1.json": "988d48a52ba43600e67703acc6f583301f59880d0219e8aee0a2221c48ac02ce",
-    "suite_f4_heldout_v1.json": "3b8ad6b38e0210885d96f35a1f97c5c855c13cefdcfa6165302b62ebc91d99d3",
-    "suite_f4_recovery_v1.json": "1a8a7ed6819be169fbd1c915df1013ac3806e9daa67648b5be08468761fee262",
-    "suite_f4x2_dev_v1.json": "cbd26b1d4c8f650e44141497d4fca1371ff8a6edd31b76a2f963d00c0c8c3ce3",
-    "suite_f4x2_heldout_v1.json": "4495425be625c63dd8941db3d5edac24b4dfd0367ff1a574170928de32285c45",
+    "suite_f5_dev_small_v1.json": "0996b868ed3dec91634debc6231753ff8f2968d9e6682593cddf9d281c9b5a9d",
+    "suite_f5_dev_v1.json": "f17adc41e9aafa2fd87b8bb87eed89d650a7d5f5031e9ef9c52bc4cfa0179172",
+    "suite_f5_heldout_v1.json": "e6d4a13f44e141f2e2e232b98ece7087004ea96a426c7b01bc2cc7e7dd46c2ac",
+    "suite_f5_recovery_v1.json": "693fc961d0eb95b1f1e24cb77c3c9bcb57a2a2ceeae66ed5397e01bef6449666",
+    "suite_f5x2_dev_v1.json": "72ee4febf63c15f4c5a030341d49c64e4f63b0abcd4bfd3eb289cfc1c67de2bb",
+    "suite_f5x2_heldout_v1.json": "054b878b3df9454a01f899f6255bf400148d16236efea7a21b4321547b758550",
 }
 
 
@@ -67,9 +69,9 @@ def test_kept_suites_scene_hashes_disjoint():
 def test_kept_suites_resolve_to_expected_trackers():
     from toy_wm.data.collect import any_scene_from_dict
     from toy_wm.eval.truth import make_tracker
-    want = {"suite_f4_dev_v1.json": {"SuccessTracker", "PlaceTracker"},
-            "suite_f4_recovery_v1.json": {"SuccessTracker", "PlaceTracker"},
-            "suite_f4x2_dev_v1.json": {"Commanded2Tracker"}}
+    want = {"suite_f5_dev_v1.json": {"SuccessTracker", "PlaceTracker"},
+            "suite_f5_recovery_v1.json": {"SuccessTracker", "PlaceTracker"},
+            "suite_f5x2_dev_v1.json": {"Commanded2Tracker"}}
     for fn, names in want.items():
         with open(os.path.join(REPO, "suites", fn)) as f:
             suite = json.load(f)
@@ -93,7 +95,7 @@ def test_scene_dicts_roundtrip_exactly():
 
 
 def test_marker_scenes_fail_loudly():
-    for fn in ("suite_f4_dev_small_v1.json", "suite_f4x2_dev_v1.json"):
+    for fn in ("suite_f5_dev_small_v1.json", "suite_f5x2_dev_v1.json"):
         with open(os.path.join(REPO, "suites", fn)) as f:
             d = json.load(f)["scenes"][0]["scene"]
         scene4_from_dict(d)
@@ -103,33 +105,53 @@ def test_marker_scenes_fail_loudly():
             scene4_from_dict({k: v for k, v in d.items() if k != "marker"})
 
 
+def test_strict_scene_dicts():
+    """Scene dicts are v=5 and carry every field: a missing colour / label
+    field raises, an older format or inconsistent colours or labels are
+    refused."""
+    with open(os.path.join(REPO, "suites", "suite_f5_dev_small_v1.json")) as f:
+        d = json.load(f)["scenes"][0]["scene"]
+    for k in ("tile_colors", "band", "heldout", "v"):
+        with pytest.raises(KeyError):
+            scene4_from_dict({kk: v for kk, v in d.items() if kk != k})
+    bad_objs = [dict(o, color_idx=d["objects"][0]["color_idx"])
+                for o in d["objects"]]
+    for bad in ({**d, "v": 4}, {**d, "tile_colors": [2, 2]},
+                {**d, "tile_colors": [0, 4]}, {**d, "objects": bad_objs},
+                {**d, "band": "red-ped" if d["band"] != "red-ped"
+                 else "red-cyan"},
+                {**d, "heldout": not d["heldout"]}):
+        with pytest.raises(ValueError):
+            scene4_from_dict(bad)
+
+
+def test_suite_rows_carry_pairing_and_heldout():
+    from toy_wm.world.scenes4 import NEVER_TRAINED, is_heldout, pair_label
+    with open(os.path.join(REPO, "suites", "suite_f5_heldout_v1.json")) as f:
+        suite = json.load(f)
+    assert suite["n_scenes"] == 180 and len(suite["scenes"]) == 1080
+    assert suite["never_trained"] == [pair_label(p) for p in NEVER_TRAINED]
+    per = {}
+    for rec in suite["scenes"]:
+        t = scene4_from_dict(rec["scene"])
+        assert rec["scene"]["band"] == pair_label(t.pair)
+        assert rec["scene"]["heldout"] is is_heldout(t.pair)
+        per[t.pair] = per.get(t.pair, 0) + 1
+    assert len(per) == 20 and min(per.values()) >= 25
+    assert sum(n for p, n in per.items() if is_heldout(p)) == 230
+
+
 @pytest.mark.parametrize("name", ["r4_corpus_channel_xl",
                                   "r7c_corpus_f4x2"])
-def test_existing_demo_corpora_scene_dicts_load(name):
-    """Corpora under runs/ (not in git) store scene dicts with
-    "marker": false; they must keep loading and re-serialize exactly."""
+def test_pre_v5_demo_corpora_refused(name):
+    """Corpora under runs/ (not in git) recorded before world v5 store v=4
+    scene dicts: they are refused, not converted."""
     d = os.path.join(REPO, "runs", name)
-    if not os.path.exists(os.path.join(d, "index.json")):
-        pytest.skip(f"{d} not present")
-    from toy_wm.data.schema import read_episode
-    with open(os.path.join(d, "index.json")) as f:
-        rows = json.load(f)["episodes"][:10]
-    for r in rows:
-        _, meta = read_episode(os.path.join(d, f"{r['episode_id']}.npz"))
-        assert meta["scene"]["marker"] is False
-        sc = scene4_from_dict(meta["scene"])
-        assert scene4_to_dict(sc) == meta["scene"]
-        assert scene4_hash(sc) == meta["scene_hash"]
-
-
-def test_existing_marker_corpus_refused():
-    d = os.path.join(REPO, "runs", "r4_corpus_marker_xl")
     if not os.path.exists(os.path.join(d, "index.json")):
         pytest.skip(f"{d} not present")
     from toy_wm.data.schema import read_episode
     with open(os.path.join(d, "index.json")) as f:
         r = json.load(f)["episodes"][0]
     _, meta = read_episode(os.path.join(d, f"{r['episode_id']}.npz"))
-    assert meta["scene"]["marker"] is True
-    with pytest.raises(ValueError, match="marker scenes are retired"):
+    with pytest.raises(ValueError, match="world-v5"):
         scene4_from_dict(meta["scene"])

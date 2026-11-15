@@ -8,8 +8,7 @@ import json
 import numpy as np
 import pytest
 
-from toy_wm.data.collect import (CELLS4, CELLS4X2, TakeoverSpec,
-                                 collect_scene, run_collection)
+from toy_wm.data.collect import TakeoverSpec, collect_scene, run_collection
 from toy_wm.data.rollout import (PerturbSpec, ShakeSpec, draw_shake_schedule, draw_perturb_schedule,
                                  draw_takeover_t, rollout, rollout_takeover)
 from toy_wm.data.schema import read_episode
@@ -17,28 +16,31 @@ from toy_wm.teachers.push import STOP_FRAC_V1, PushTeacher
 from toy_wm.teachers.pick_place import PickPlaceTeacher
 from toy_wm.teachers.seq4x2 import auto4_corridor_blocked
 from toy_wm.world.constants import CONSTANTS as C
-from toy_wm.world.scenes4 import bind_instruction, demo_scene4
+from toy_wm.world.scenes4 import PAIR_LABELS, bind_instruction, demo_scene4
 from toy_wm.world.world import World
 
-PUSH_CELLS = ["o0_tile_a", "o0_tile_b", "o1_tile_a"]
+PUSH_CELLS = [(0, "tile_a"), (0, "tile_b"), (1, "tile_a")]   # slot cells
+# collect --bands for push-teacher collections: every tile-goal pairing
+TILE_BANDS = [lab for lab in PAIR_LABELS if not lab.endswith("-ped")]
 
 SPEC = PerturbSpec(bursts=3, length=4, motion=0.8, grip_prob=0.5, window=60)
 # Episode-content hash of the no-perturbation collections below (F4 and
 # F4x2 teacher demos, clean and action-noise, plus near-miss starts),
 # computed at c65f545 (after the RL removal), before the marker removal;
 # re-pinned at world v4 (2026-11-14, 128 px obs): every non-obs array and
-# every meta field but world_version / constants_hash verified unchanged.
-HEAD_GOLDEN = "dc187a1097773d8c8ee8ce88b75d5a91611e5d5735d33752455b6642428850cd"
+# every meta field but world_version / constants_hash verified unchanged;
+# re-pinned at world v5 (2026-11-15): new scenes (colours, OBJ_TILE_CLEAR,
+# near-miss offsets), tol_success 5, --bands keywords.
+HEAD_GOLDEN = "9b1b912f38aae57a78c0e8429082dfd05d70e6ba9508e4ab32d0168a8fc03676"
 
 
 def _scene(i=0):
     """The i-th F4 tile-goal scene whose push corridor is clear (a plain
-    PushTeacher solves it): cells cycle o0_tile_a / o0_tile_b / o1_tile_a."""
+    PushTeacher solves it): slot cells cycle PUSH_CELLS."""
     n = -1
     j = 0
     while True:
-        cell = PUSH_CELLS[j % len(PUSH_CELLS)]
-        slot, goal = int(cell[1]), cell[3:]
+        slot, goal = PUSH_CELLS[j % len(PUSH_CELLS)]
         t = bind_instruction(demo_scene4("test/pert", j, C, frozenset()),
                              slot, goal)
         tgt = t.objects[t.target_idx]
@@ -129,13 +131,13 @@ def test_grip_burst_flips_executed_grip_and_proprio():
 def test_no_perturbation_byte_identical_to_head(tmp_path):
     h = hashlib.sha256()
     for ns, n, bands, pol, noise, task in [
-            ("hashchk/cmd", 3, list(CELLS4)[:3], "teacher:auto4_v2", 0.0,
+            ("hashchk/cmd", 3, ["all"], "teacher:auto4_v2", 0.0,
              "commanded"),
-            ("hashchk/noise", 2, list(CELLS4)[1:3], "teacher:auto4_v2", 0.1,
+            ("hashchk/noise", 2, ["trained"], "teacher:auto4_v2", 0.1,
              "commanded"),
-            ("hashchk/cmd2", 2, list(CELLS4X2)[:2], "teacher:auto4x2_v2",
+            ("hashchk/cmd2", 2, ["all"], "teacher:auto4x2_v2",
              0.0, "commanded2"),
-            ("hashchk/rec", 2, list(CELLS4)[:2], "teacher:auto4", 0.0,
+            ("hashchk/rec", 2, ["all"], "teacher:auto4", 0.0,
              "commanded_rec")]:
         out = str(tmp_path / ns.replace("/", "_"))
         run_collection("demos", "", n, ns, bands, pol, noise, out, "", task,
@@ -158,7 +160,7 @@ def test_no_perturbation_byte_identical_to_head(tmp_path):
 
 def test_collect_with_perturb_writes_exec_and_meta(tmp_path):
     out = str(tmp_path / "p")
-    idx = run_collection("demos", "", 2, "test/pertc", PUSH_CELLS[:2],
+    idx = run_collection("demos", "", 2, "test/pertc", TILE_BANDS,
                          "teacher:push_v1", 0.0, out, "", "commanded",
                          "ddpm100", "", 8, 1, SPEC, None, None)
     assert idx["perturb"]["bursts"] == 3
@@ -219,7 +221,7 @@ def test_driver_solved_yields_no_episode(tmp_path):
 
 def test_takeover_collection_skips_and_counts(tmp_path):
     out = str(tmp_path / "t")
-    idx = run_collection("demos", "", 4, "test/takeover", PUSH_CELLS,
+    idx = run_collection("demos", "", 4, "test/takeover", TILE_BANDS,
                          "teacher:push_v1", 0.0, out, "", "commanded",
                          "ddpm100", "", 8, 1, None,
                          TakeoverSpec("teacher:push_v1", 60, 150), None)
@@ -304,7 +306,7 @@ def test_shake_moves_free_body_and_skips_latched():
 
 def test_shake_meta_and_takeover_driver_only(tmp_path):
     out = str(tmp_path / "s")
-    run_collection("demos", "", 2, "test/shake", PUSH_CELLS[:2],
+    run_collection("demos", "", 2, "test/shake", TILE_BANDS,
                    "teacher:push_v1", 0.0, out, "", "commanded", "ddpm100",
                    "", 8, 1, None, None, SHAKE)
     for p in glob.glob(out + "/*.npz"):

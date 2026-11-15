@@ -3,7 +3,7 @@ import os
 
 import numpy as np
 
-from toy_wm.data.collect import CELLS4, any_scene_from_dict, run_collection
+from toy_wm.data.collect import any_scene_from_dict, run_collection
 from toy_wm.data.rollout import replay_obs
 from toy_wm.data.schema import read_episode
 from toy_wm.world.constants import CONSTANTS
@@ -11,7 +11,7 @@ from toy_wm.world.constants import CONSTANTS
 
 def _collect(tmp_path, name):
     out = str(tmp_path / name)
-    run_collection("demos", "", 3, "test_determinism", list(CELLS4)[:3],
+    run_collection("demos", "", 3, "test_determinism", ["all"],
                    "teacher:auto4_v2", 0.0, out, "", "commanded",
                    "ddpm100", "", 8, 1, None, None, None)
     hashes = {}

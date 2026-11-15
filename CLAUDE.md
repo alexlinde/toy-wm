@@ -23,15 +23,17 @@ Grep research/ before designing anything (LEARNINGS B11).
 ```bash
 uv run python -m pytest                       # <60 s, must stay green
 uv run python scripts/make_suites.py --out-dir suites
-# F4 demos (--task commanded|commanded_rec: --bands are instruction cells
-# like o0_tile_a,o1_ped); F4x2 (--task commanded2: cells like o0_tile_a+o1_ped)
+# demos (world v5). --task commanded|commanded_rec|commanded2; --bands is
+# trained | heldout | all, or pairing labels like red-cyan,green-ped
+# (commanded2: cells like red-cyan+green-ped). The POLICY takes one
+# instruction; commanded2 is teacher data / language-layer eval only.
 uv run python -m toy_wm.data.collect --mode demos --task commanded \
-    --episodes N --seed-namespace NS --bands o0_tile_a,o1_ped \
+    --episodes N --seed-namespace NS --bands trained \
     --policy teacher:auto4_v2 --action-noise 0.0 --out runs/DIR
 uv run python -m toy_wm.data.collect --mode demos --task commanded2 \
-    --episodes N --seed-namespace NS --bands o0_tile_a+o1_ped \
+    --episodes N --seed-namespace NS --bands trained \
     --policy teacher:auto4x2_v2 --action-noise 0.0 --out runs/DIR
-uv run python -m toy_wm.eval.evaluate --suite suites/suite_f4_dev_v1.json \
+uv run python -m toy_wm.eval.evaluate --suite suites/suite_f5_dev_v1.json \
     --policy teacher:auto4_v2 --out runs/truth.json
 uv run python scripts/r6_sheets.py --arm-dir runs/DIR --out runs/eyes \
     --n-sample 20 --n-flip 0 --frames-per-ep 10 --eps-per-sheet 5 \
@@ -41,10 +43,10 @@ uv run python scripts/r6_sheets.py --arm-dir runs/DIR --out runs/eyes \
 # --demos is famLabel:dir[,...] (the label is a report key only).
 uv run python -m toy_wm.train.train --arm dp --demos instr:runs/DIR \
     --steps 60000 --batch 64 --seed 0 --lr 1e-4 --device cpu \
-    --out runs/x --dev-suite suites/suite_f4_dev_small_v1.json \
+    --out runs/x --dev-suite suites/suite_f5_dev_small_v1.json \
     --val-episodes 20 --warmup 500 --horizon 16 --trunk ssm_aux \
     --instr film
-# trained-policy eval = collect --mode suite --suite suites/<f4|f4x2>_*.json
+# trained-policy eval = collect --mode suite --suite suites/suite_f5_*.json
 # --policy ckpt:<path> --sampler ddim10 --device cuda:0 --action-noise 0.0
 ```
 

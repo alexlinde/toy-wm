@@ -13,7 +13,11 @@ from dataclasses import asdict, dataclass
 
 # v4 (2026-11-14, R8 design §3, v4a): observation 128 px (2 px per unit,
 # toy_wm/world/raster.py OBS_PX); physics and truth unchanged.
-WORLD_VERSION = 4
+# v5 (2026-11-15, R8 design amendment #5): finish rule tol_success 3 -> 5
+# (= tile_half_w: the object's centre is over the tile); tile palette of
+# 4 colours (scenes draw two distinct per scene; object palette of 4 in
+# raster.OBJECT_COLORS).
+WORLD_VERSION = 5
 
 
 @dataclass(frozen=True)
@@ -45,8 +49,8 @@ class PhysicsConstants:
     # -- tiles (world v3, R4 design §1: visual-only ground paint;
     #    ZERO physics — the engine never sees them) --
     tile_half_w: float        # tile half-width, u
-    tile_color_a: tuple       # RGB, tile A ("yellow")
-    tile_color_b: tuple       # RGB, tile B ("magenta")
+    tile_colors: tuple        # RGB per tile colour id (world v5): 0 yellow,
+    #                           1 magenta, 2 cyan, 3 brown
     # -- arena --
     arena_size: int           # arena side, units (obs px: raster.OBS_PX)
     ground_z: float           # top of ground slab
@@ -90,8 +94,8 @@ CONSTANTS = PhysicsConstants(
     ped_half_w=6.0,
     ped_height=6.0,
     tile_half_w=5.0,
-    tile_color_a=(230, 200, 60),
-    tile_color_b=(200, 70, 200),
+    tile_colors=((230, 200, 60), (200, 70, 200), (40, 220, 230),
+                 (140, 90, 30)),
     effector_radius=3.0,
     ball_radius=4.0,
     block_half=4.0,
@@ -107,7 +111,7 @@ CONSTANTS = PhysicsConstants(
     eff_x_hi=58.5,
     eff_z_lo=9.5,
     eff_z_hi=58.0,
-    tol_success=3.0,
+    tol_success=5.0,
     v_settle=0.5,
     hold_steps=10,
     t_max=150,

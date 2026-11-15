@@ -11,7 +11,7 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from toy_wm.data.collect import CELLS4, run_collection, scene_dict_of  # noqa: E402
+from toy_wm.data.collect import run_collection, scene_dict_of  # noqa: E402
 from toy_wm.data.rollout import rollout  # noqa: E402
 from toy_wm.data.schema import read_episode  # noqa: E402
 from toy_wm.train.dataset import (instr_ids, load_corpus,  # noqa: E402
@@ -21,13 +21,13 @@ from toy_wm.train.policy import CheckpointPolicy  # noqa: E402
 from toy_wm.world.constants import CONSTANTS  # noqa: E402
 from toy_wm.world.raster import OBS_PX  # noqa: E402
 from toy_wm.world.scenes4 import (bind_instruction,  # noqa: E402
-                                  generate_scene4)
+                                  bind_instructions2, generate_scene4)
 
 
 @pytest.fixture(scope="module")
 def corpus(tmp_path_factory):
     out = str(tmp_path_factory.mktemp("corpus"))
-    run_collection("demos", "", 6, "test_train_corpus", list(CELLS4),
+    run_collection("demos", "", 6, "test_train_corpus", ["all"],
                    "teacher:auto4_v2", 0.0, out, "", "commanded",
                    "ddpm100", "", 8, 1, None, None, None)
     return out
@@ -92,6 +92,23 @@ def test_checkpoint_roundtrip_and_rollout(tmp_path):
     assert res.T > 0 and res.actions.shape[1] == 3
     # replan cadence: T steps should need ceil(T/8) replans
     assert policy.replan_count == (res.T + EXEC_HORIZON - 1) // EXEC_HORIZON
+    # a two-instruction scene runs only with an externally supplied single
+    # instruction (one pair at a time; the language layer's job) ...
+    two = bind_instructions2(generate_scene4("test/ckpt_rollout/1",
+                                             CONSTANTS),
+                             ((0, "tile_a"), (1, "ped")))
+    with pytest.raises(ValueError, match="one instruction"):
+        instr_ids(scene_dict_of(two))
+    pair1 = np.array(two.pairings[0], dtype=np.int64)
+    p2 = CheckpointPolicy.from_file(path, "cpu", "test/ckpt2", "ddim10", "",
+                                    pair1, 8, 1)
+    from toy_wm.world.world import World
+    w = World(two, CONSTANTS)
+    a, _ph = p2.act_pixels(w.render_obs(), w.proprio())
+    assert a.shape == (3,) and p2.instr.tolist() == [pair1.tolist()]
+    # ... and never without one
+    with pytest.raises(ValueError, match="needs the scene's instruction"):
+        CheckpointPolicy.from_file(path, "cpu", "x", "ddim10", "", None, 8, 1)
 
 
 def test_loader_refuses_pre_v4_frames(corpus, tmp_path):
@@ -187,16 +204,18 @@ def _psum(ck):
 
 # one-step ssm_aux trainings on the "test_selfsft_corpus" F4 corpus (batch
 # 4, seed 0); re-pinned at world v4 (2026-11-14: 128 px obs, four-block
-# trunk)
-GOLDEN_STEP = {"loss": 1.3265769481658936, "psum": 1706.167184310345}
-GOLDEN_STEP_FILMG = {"loss": 1.4875943660736084, "psum": 1709.8895916116328}
+# trunk); re-pinned at world v5 (2026-11-15: v5 corpus scenes and
+# --bands all, single-instruction ids with 5x32 / 6x32 tables, 22-d and
+# 3-d aux heads)
+GOLDEN_STEP = {"loss": 1.3275686502456665, "psum": 1722.9974605909676}
+GOLDEN_STEP_FILMG = {"loss": 1.442759394645691, "psum": 1728.8311934864093}
 
 
 @pytest.fixture(scope="module")
 def golden_corpus(tmp_path_factory):
     # the golden step values are pinned to this exact corpus namespace
     out = str(tmp_path_factory.mktemp("golden_corpus"))
-    run_collection("demos", "", 6, "test_selfsft_corpus", list(CELLS4),
+    run_collection("demos", "", 6, "test_selfsft_corpus", ["all"],
                    "teacher:auto4_v2", 0.0, out, "", "commanded",
                    "ddpm100", "", 8, 1, None, None, None)
     return out
@@ -206,7 +225,7 @@ def test_default_step_unchanged_and_init_roundtrip(golden_corpus, tmp_path,
                                                    monkeypatch):
     corpus = golden_corpus
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    with open(os.path.join(root, "suites", "suite_f4_dev_small_v1.json")) as f:
+    with open(os.path.join(root, "suites", "suite_f5_dev_small_v1.json")) as f:
         suite = json.load(f)
     suite["scenes"] = suite["scenes"][:1]
     dev = str(tmp_path / "dev1.json")
@@ -245,7 +264,7 @@ def test_filmg_step_unchanged(golden_corpus, tmp_path, monkeypatch):
                         lambda *args: {"suite": "stub", "successes": 0,
                                        "n": 0})
     dev = os.path.join(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))), "suites", "suite_f4_dev_small_v1.json")
+        os.path.abspath(__file__))), "suites", "suite_f5_dev_small_v1.json")
     ck = torch.load(_train(golden_corpus, dev, str(tmp_path / "g"), [],
                            instr="filmg"),
                     map_location="cpu", weights_only=False)
@@ -261,7 +280,7 @@ def test_dev_eval_uses_the_deploy_sampler(tmp_path, monkeypatch):
     from toy_wm.train import train as train_mod
     from toy_wm.train.train import EMA, eval_model_bundle
     dev = os.path.join(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))), "suites", "suite_f4_dev_small_v1.json")
+        os.path.abspath(__file__))), "suites", "suite_f5_dev_small_v1.json")
     with open(dev) as f:
         suite = json.load(f)
     suite["scenes"] = suite["scenes"][:1]

@@ -157,16 +157,14 @@ class World:
             b = self.engine.bodies[i]
             objects.append({"shape": spec.shape, "color_idx": spec.color_idx,
                             "x": b.x, "z": b.z, "angle": 0.0})
+        # F4 scenes carry both tiles, each in its scene colour (world v5:
+        # scene.tile_colors = colour ids into c.tile_colors); physics
+        # probe scenes carry none
+        sc = self.scene
         tiles = None
-        if hasattr(self.scene, "tile_xa"):
-            tiles = [(tx, col) for tx, col in
-                     ((getattr(self.scene, "tile_xa", None),
-                       self.c.tile_color_a),
-                      (getattr(self.scene, "tile_xb", None),
-                       self.c.tile_color_b))
-                     if tx is not None]
-            if not tiles:
-                tiles = None
+        if hasattr(sc, "tile_xa"):
+            tiles = [(sc.tile_xa, self.c.tile_colors[sc.tile_colors[0]]),
+                     (sc.tile_xb, self.c.tile_colors[sc.tile_colors[1]])]
         return draw_scene_hi(self.c, (self.engine.eff_x, self.engine.eff_z),
                              self.grip_cmd_prev > 0.5, objects, ped_x,
                              tiles)

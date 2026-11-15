@@ -62,15 +62,15 @@ from toy_wm.data.collect import _POLICY_SCENE, make_policy
 from toy_wm.data.rollout import rollout
 from toy_wm.eval.truth import make_tracker
 from toy_wm.teachers.seq4x2 import auto4_corridor_blocked
-from toy_wm.train.dataset import (GOAL_NULL, OBJ_NULL, instr_ids,
+from toy_wm.train.dataset import (DEST_NULL, OBJ_NULL, instr_ids,
                                   norm_pixels, norm_proprio)
 from toy_wm.train.model import EXEC_HORIZON, PolicyModel, config_from_dict
 from toy_wm.train.policy import MASK63
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION
 from toy_wm.world.raster import OBS_PX
 from toy_wm.world.rng import SceneRandom, rng_for, seed_from_path
-from toy_wm.world.scenes4 import (GOALS4, HELDOUT_COMBO, INSTRUCTIONS4,
-                                  INSTRUCTIONS4X2, REC4_PED_MODES,
+from toy_wm.world.scenes4 import (GOALS4, INSTRUCTIONS4, NEVER_TRAINED,
+                                  INSTRUCTIONS4X2,
                                   RecoveryInfeasible, bind_instruction,
                                   bind_instructions2, cell2_label,
                                   generate_scene4, recovery_scene4,
@@ -327,8 +327,9 @@ def fixture_scenes4(out_dir: str) -> None:
                          "scene": scene4_to_dict(t)})
     out = {"cells2": [[[o, g] for o, g in p] for p in INSTRUCTIONS4X2],
            "cells2_labels": [cell2_label(p) for p in INSTRUCTIONS4X2],
-           "heldout_combo": list(HELDOUT_COMBO), "goals": list(GOALS4),
-           "obj_null": OBJ_NULL, "goal_null": GOAL_NULL, "rows": rows}
+           "never_trained": [list(p) for p in NEVER_TRAINED],
+           "goals": list(GOALS4),
+           "obj_null": OBJ_NULL, "goal_null": DEST_NULL, "rows": rows}
     with open(os.path.join(out_dir, "scenes4.json"), "w") as f:
         json.dump(out, f, indent=1)
 
@@ -342,7 +343,7 @@ def fixture_scenes4_rec(out_dir: str) -> None:
     rows = []
     for i in range(60):
         sp = f"webfix4r/{i}"
-        mode = rng_for(sp + "/recovery").choice(REC4_PED_MODES)
+        mode = "beside"          # world v5: the "on" mode is retired
         for o, g in INSTRUCTIONS4:
             try:
                 sc = recovery_scene4(sp, o, g, C)
@@ -454,7 +455,7 @@ def pick_scenarios() -> list:
         return res.success
 
     def ped_on(sp):
-        return rng_for(sp + "/recovery").choice(REC4_PED_MODES) == "on"
+        return False             # world v5: the "on" mode is retired
 
     want = [
         ("f4_push", ((0, "tile_a"),), False, lambda sc: not blocked(sc)),
@@ -553,8 +554,8 @@ def main():
         "instr_mode": model.cfg.instr,
         "instr": {"len": 4, "layout": ["obj1", "goal1", "obj2", "goal2"],
                   "objects": [0, 1], "obj_null": OBJ_NULL,
-                  "goals": list(GOALS4), "goal_null": GOAL_NULL},
-        "heldout_combo": list(HELDOUT_COMBO),
+                  "goals": list(GOALS4), "goal_null": DEST_NULL},
+        "never_trained": [list(p) for p in NEVER_TRAINED],
         "horizon": model.cfg.horizon, "exec_horizon": EXEC_HORIZON,
         "sampler": {"kind": "ddim", "steps": N_DDIM, "eta": 0.0},
         "schedule": schedule_of(model),

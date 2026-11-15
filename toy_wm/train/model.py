@@ -8,9 +8,10 @@ alternatives (act / l1 heads, task / stage tokens, R4 instruction
 channels, the ssm_feat trunk) were deleted; config_from_dict is strict,
 so checkpoints that used them fail loudly (commit 13b0256 has them).
 
-Instruction tokens (ModelConfig.instr): the instruction ids
-[obj1, goal1, obj2, goal2] are embedded (obj table 3x16, goal table 4x16,
-shared by both pairs) into a 64-d vector that is concatenated to the
+Instruction tokens (ModelConfig.instr; world v5, single instruction): the
+ids [object colour, destination] are embedded (object table 5x32,
+destination table 6x32, NULL rows included) into a 64-d vector (the
+width R7c used for its four 16-d tokens) that is concatenated to the
 trunk's cond before the diffusion head AND drives FiLM of the trunk's
 four conv blocks (zero-init). "film" uses the instruction-independent
 aux target (aux_targets_instr); "filmg" adds the instruction-grounded
@@ -26,8 +27,8 @@ from dataclasses import asdict, dataclass
 import torch
 import torch.nn as nn
 
-from toy_wm.train.dataset import (AUX_DIM_GROUND, AUX_DIM_INSTR, INSTR_LEN,
-                                  N_GOAL_IDS, N_OBJ_IDS)
+from toy_wm.train.dataset import (AUX_DIM_GROUND, AUX_DIM_INSTR, AUX_OBJ_END,
+                                  INSTR_LEN, N_DEST_IDS, N_OBJ_IDS)
 from toy_wm.train.heads.dp import DPHead
 from toy_wm.train.trunk import Trunk
 from toy_wm.world.raster import OBS_PX
@@ -40,7 +41,7 @@ ARMS = ("dp",)
 TRUNKS = ("ssm", "ssm_aux")
 SAMPLERS = ("ddpm100", "ddim10")
 INSTR_MODES = ("film", "filmg")
-INSTR_EMB = 16                 # per-token embedding width
+INSTR_EMB = 32                 # per-token embedding width
 INSTR_VEC = INSTR_LEN * INSTR_EMB   # 64-d instruction vector
 
 
@@ -74,21 +75,20 @@ def config_for(arm: str, horizon: int, trunk: str, instr: str) -> ModelConfig:
 
 
 class InstrEncoder(nn.Module):
-    """ids int64 [B, 4] = [obj1, goal1, obj2, goal2] -> [B, 64]: the four
-    embeddings concatenated; both pairs share the two tables."""
+    """ids int64 [B, 2] = [object colour, destination] -> [B, 64]: the two
+    embeddings concatenated."""
 
     def __init__(self):
         super().__init__()
         self.obj_emb = nn.Embedding(N_OBJ_IDS, INSTR_EMB)
-        self.goal_emb = nn.Embedding(N_GOAL_IDS, INSTR_EMB)
+        self.dest_emb = nn.Embedding(N_DEST_IDS, INSTR_EMB)
 
     def forward(self, ids: torch.Tensor) -> torch.Tensor:
         if ids.dim() != 2 or ids.shape[1] != INSTR_LEN:
             raise ValueError(f"instr ids must be [B, {INSTR_LEN}], got "
                              f"{tuple(ids.shape)}")
         ids = ids.long()
-        return torch.cat([self.obj_emb(ids[:, 0]), self.goal_emb(ids[:, 1]),
-                          self.obj_emb(ids[:, 2]), self.goal_emb(ids[:, 3])],
+        return torch.cat([self.obj_emb(ids[:, 0]), self.dest_emb(ids[:, 1])],
                          dim=-1)
 
 
@@ -105,7 +105,7 @@ class PolicyModel(nn.Module):
                            film_dim=INSTR_VEC, ssm_grid=cfg.obs_px // 8)
         # ssm_aux (R4.5 B10 candidate b): attribute-reconstruction head
         # on the cond vector, trained jointly (weight AUX_W), discarded
-        # at deploy. Layout: aux_targets_instr (12); "filmg" adds the
+        # at deploy. Layout: aux_targets_instr (22); "filmg" adds the
         # instruction-grounded targets (aux_targets_ground).
         aux_dim = AUX_DIM_INSTR
         if cfg.instr == "filmg":
@@ -120,7 +120,7 @@ class PolicyModel(nn.Module):
 
     def encode(self, obs_t, obs_tm1, proprio, instr) -> dict:
         """-> {"cond": trunk cond, "head_cond": what the head conditions
-        on, "pfeat"}. instr: int64 [B, 4] ids (None raises)."""
+        on, "pfeat"}. instr: int64 [B, 2] ids (None raises)."""
         if instr is None:
             raise ValueError("the model requires instruction ids (got None)")
         ivec = self.instr_enc(instr)
@@ -138,25 +138,27 @@ class PolicyModel(nn.Module):
             main = main + AUX_W * self._aux_loss_instr(
                 pred[:, :AUX_DIM_INSTR], batch["aux_instr"])
             if self.cfg.instr == "filmg":
-                tg = batch["aux_ground"]             # [B, 6]
+                tg = batch["aux_ground"]             # [B, 3]
                 pg = pred[:, AUX_DIM_INSTR:]
-                pm = tg[:, 0::3]                     # [B, 2] pair present
-                l1g = ((pg[:, 1::3] - tg[:, 1::3]).abs()
-                       + (pg[:, 2::3] - tg[:, 2::3]).abs()) * pm
+                pm = tg[:, 0]                        # [B] present
+                l1g = ((pg[:, 1] - tg[:, 1]).abs()
+                       + (pg[:, 2] - tg[:, 2]).abs()) * pm
                 main = main + AUX_W * l1g.sum() / pm.sum().clamp(min=1.0)
         return main
 
     @staticmethod
     def _aux_loss_instr(pred: torch.Tensor, tgt: torch.Tensor) -> torch.Tensor:
-        """aux_targets_instr layout: [:6] 2 slots x (present, x0n, block),
-        [6:] 3 landmarks x (present, xn). Present entries are masks (not
-        predicted): L1 on x0/landmark x, BCE on block, mean over present."""
-        sp = tgt[:, 0:6:3]                           # [B, 2] slot present
-        l1 = (pred[:, 1:6:3] - tgt[:, 1:6:3]).abs() * sp
+        """aux_targets_instr layout (dataset.py): [:12] 4 object colours x
+        (present, x0n, block), [12:] 5 landmarks (4 tile colours, pedestal)
+        x (present, xn). Present entries are masks (not predicted): L1 on
+        x0/landmark x, BCE on block, mean over present."""
+        e = AUX_OBJ_END
+        sp = tgt[:, 0:e:3]                           # [B, 4] colour present
+        l1 = (pred[:, 1:e:3] - tgt[:, 1:e:3]).abs() * sp
         bce = torch.nn.functional.binary_cross_entropy_with_logits(
-            pred[:, 2:6:3], tgt[:, 2:6:3], reduction="none") * sp
-        lp = tgt[:, 6::2]                            # [B, 3] landmark present
-        l1_lm = (pred[:, 7::2] - tgt[:, 7::2]).abs() * lp
+            pred[:, 2:e:3], tgt[:, 2:e:3], reduction="none") * sp
+        lp = tgt[:, e::2]                            # [B, 5] landmark present
+        l1_lm = (pred[:, e + 1::2] - tgt[:, e + 1::2]).abs() * lp
         denom = (sp.sum() + lp.sum()).clamp(min=1.0)
         return (l1.sum() + bce.sum() + l1_lm.sum()) / denom
 

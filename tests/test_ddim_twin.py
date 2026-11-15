@@ -72,7 +72,7 @@ def test_sample_chunk_rejects_unknown_sampler():
     z = torch.zeros(1, 3, OBS_PX, OBS_PX)
     with pytest.raises(ValueError):
         m.sample_chunk(z, z, torch.zeros(1, 4),
-                       torch.zeros(1, 4, dtype=torch.long),
+                       torch.zeros(1, 2, dtype=torch.long),
                        torch.Generator(), "ddim20")
 
 
