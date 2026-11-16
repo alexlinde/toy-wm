@@ -1,7 +1,9 @@
 /**
  * ALL user-facing copy for the viewer. To show a different model later,
  * edit this data (and re-export the manifest), not the components.
- * Every lab number on the page lives in the LAB block below.
+ * Every lab number on the page lives in the LAB block below. The copy of
+ * the /model write-up lives in app/model/content.ts (it reads LAB and the
+ * moved DETAILS sentences from here).
  */
 
 import { C, WORLD_VERSION } from "../lib/scenes";
@@ -18,7 +20,7 @@ import { NEVER_TRAINED, OBJ_COLOR_NAMES, Pairing, TILE_COLOR_NAMES }
 export interface Frac { k: number; n: number }
 export const fmtFrac = (f: Frac): string =>
   `${f.k.toLocaleString("en-US")} of ${f.n.toLocaleString("en-US")}`;
-const pct = (f: Frac): string => `${(100 * f.k / f.n).toFixed(1)}%`;
+export const pct = (f: Frac): string => `${(100 * f.k / f.n).toFixed(1)}%`;
 export const LAB = {
   // ---- the policy alone, instruction ids given directly ----------------
   /** this seed: trained instructions, 850 fresh scenes */
@@ -74,6 +76,7 @@ export const SITE = {
     + "is done. A controller then pushes, carries or places the object. "
     + "You can also ask questions about the scene. Nudge the object to "
     + "see how they cope.",
+  modelLink: "How the model works",
 };
 
 /** The scene the page opens on: an EXAMPLE, labelled as such. Seed 35
@@ -105,7 +108,7 @@ export const TASK = {
 export const pairText = (oc: string, dw: string) => `${oc} → ${dw}`;
 const pairingText = ([o, d]: Pairing) => pairText(OBJ_COLOR_NAMES[o],
   d < TILE_COLOR_NAMES.length ? TILE_COLOR_NAMES[d] : "pedestal");
-const NEVER_TRAINED_TEXT = NEVER_TRAINED.map(pairingText).join(", ");
+export const NEVER_TRAINED_TEXT = NEVER_TRAINED.map(pairingText).join(", ");
 
 /** The text box, the chips and the language-layer panel. */
 export const LANG = {
@@ -235,6 +238,10 @@ export const LEGEND = {
 
 export const DETAILS = {
   heading: "Details for the curious",
+  headline: "In the lab this model carries out a trained instruction on "
+    + `${fmtFrac(LAB.singleTrained)} fresh scenes, and typed instructions `
+    + `end to end on ${fmtFrac(LAB.systemSingle)}.`,
+  modelLink: "How the model works: architecture, training and full results",
   contract: "Scenes, rendering and physics are bit-exact with the Python "
     + `lab (owned engine, PCG32 seed contract, world version ${WORLD_VERSION}), `
     + "and the success check is a tested twin of the lab’s. Policy "

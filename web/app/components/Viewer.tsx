@@ -13,6 +13,7 @@
  * loop, a question), and a new run waits for the previous one to finish.
  */
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NUDGE_MAX, NUDGE_MIN, World } from "../../lib/episode";
 import {
@@ -433,6 +434,9 @@ export default function Viewer() {
       <header>
         <h1 className={styles.h1}>{SITE.heading}</h1>
         <p className={styles.lede}>{SITE.intro}</p>
+        <p className={styles.modelLink}>
+          <Link href="/model">{SITE.modelLink}</Link>
+        </p>
       </header>
 
       <form className={styles.ask}

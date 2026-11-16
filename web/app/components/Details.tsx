@@ -1,6 +1,7 @@
 import { LangManifest } from "../../lib/lang";
 import { Manifest } from "../../lib/policy";
-import { DETAILS, LANG, TASK } from "../content";
+import Link from "next/link";
+import { DETAILS, LANG } from "../content";
 import { PanelState } from "./ScenePanel";
 import styles from "./viewer.module.css";
 
@@ -16,21 +17,13 @@ export default function Details({ manifest, langManifest, panel, s2ms }: {
     <details className={styles.disclosure}>
       <summary>{DETAILS.heading}</summary>
       <div className={styles.disclosureBody}>
-        <p><b>{DETAILS.resultsTitle}</b> {DETAILS.results}</p>
-        <p><b>{DETAILS.heldoutTitle}</b> {DETAILS.heldoutResults}</p>
-        <p><b>{DETAILS.robustTitle}</b> {DETAILS.robust}</p>
-        <p><b>{DETAILS.langTitle}</b> {DETAILS.lang}</p>
-        <p><b>{DETAILS.langResultsTitle}</b> {DETAILS.langResults}</p>
-        <p><b>{DETAILS.systemTitle}</b> {DETAILS.system}</p>
+        <p>
+          {DETAILS.headline}{" "}
+          <Link href="/model">{DETAILS.modelLink}</Link>
+        </p>
         <p>{DETAILS.langHonest}</p>
         <p><b>{DETAILS.routingTitle}</b> {LANG.routingNote}</p>
-        <p><b>{DETAILS.seedTitle}</b> {DETAILS.seed} {DETAILS.langModel}</p>
-        <p>{DETAILS.tokens}</p>
-        <p>{DETAILS.contract}</p>
-        <p>{DETAILS.compute}</p>
-        <p>{DETAILS.langCompute}</p>
         <p>{DETAILS.interactive}</p>
-        <p><b>{DETAILS.goalLab}:</b> {TASK.goalLab}.</p>
         {manifest && (
           <p className={`${styles.mono} ${styles.small}`}>
             {DETAILS.provenance}: {manifest.arm} · {manifest.ckpt.path}
