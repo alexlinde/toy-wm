@@ -146,11 +146,11 @@ class PolicyModel(nn.Module):
 
     def cotrain_ground_loss(self, obs_t, obs_tm1, proprio, instr,
                             ground) -> torch.Tensor:
-        """R8 #33/#36 grounding co-training term (unweighted): the trunk sees
-        `instr` (an instruction naming the object the demonstration leaves alone) and the aux
-        head's two grounded outputs are fit to `ground` [B, 3] (that
-        instruction's aux_targets_ground; column 0 = present, always 1,
-        not predicted). Mean over samples; no action loss."""
+        """R8 #38 grounding co-training term (unweighted): the trunk sees
+        `instr` (a random instruction of the scene) and the aux head's two
+        grounded outputs are fit to `ground` [B, 3] (that instruction's
+        aux_targets_ground with the object x replaced by its CURRENT x at
+        the frame; column 0 = present, always 1, not predicted). Mean over samples; no action loss."""
         feats = self.encode(obs_t, obs_tm1, proprio, instr)
         pg = self.aux_head(feats["cond"])[:, AUX_DIM_INSTR:]
         return ((pg[:, 1] - ground[:, 1]).abs()
@@ -159,9 +159,9 @@ class PolicyModel(nn.Module):
     @staticmethod
     def _aux_loss_instr(pred: torch.Tensor, tgt: torch.Tensor) -> torch.Tensor:
         """aux_targets_instr layout (dataset.py): [:12] 4 object colours x
-        (present, x0n, block), [12:] 5 landmarks (4 tile colours, pedestal)
+        (present, object xn, block), [12:] 5 landmarks (4 tile colours, pedestal)
         x (present, xn). Present entries are masks (not predicted): L1 on
-        x0/landmark x, BCE on block, mean over present."""
+        object/landmark x (object x is per-frame current x, R8 #38), BCE on block, mean over present."""
         e = AUX_OBJ_END
         sp = tgt[:, 0:e:3]                           # [B, 4] colour present
         l1 = (pred[:, 1:e:3] - tgt[:, 1:e:3]).abs() * sp

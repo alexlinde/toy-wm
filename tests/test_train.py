@@ -208,7 +208,8 @@ def _psum(ck):
 # golden; the plain-film one went with the option); re-pinned when the
 # additive FiLM generators (film_obj + film_dest) replaced the joint one
 # (different parameter set and init draws)
-GOLDEN_STEP = {"loss": 1.4911065101623535, "psum": 1654.7074193103358}
+# re-pinned 2026-11-16 (R8 #38): aux object-x labels are per-frame current positions
+GOLDEN_STEP = {"loss": 1.4951483011245728, "psum": 1654.794302091472}
 
 
 @pytest.fixture(scope="module")
@@ -238,6 +239,12 @@ def test_default_step_unchanged_and_init_roundtrip(golden_corpus, tmp_path,
     assert loss == pytest.approx(GOLDEN_STEP["loss"], rel=1e-3)
     assert _psum(a) == pytest.approx(GOLDEN_STEP["psum"], rel=1e-5)
     assert a["dev_result"]["n"] == 1        # the dev-eval path ran (once)
+    # --cotrain-ground 0 is identical to no flag
+    z = torch.load(_train(corpus, dev, str(tmp_path / "z"),
+                          ["--cotrain-ground", "0"]),
+                   map_location="cpu", weights_only=False)
+    for k in a["model_state"]:
+        assert torch.equal(a["model_state"][k], z["model_state"][k])
     # --init-ckpt at lr 0: weights round-trip bit-exactly (dev rollout
     # stubbed; it reads EMA weights only and cannot affect model_state)
     from toy_wm.train import train as train_mod

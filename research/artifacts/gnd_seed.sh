@@ -1,5 +1,5 @@
 #!/bin/bash
-# Box-side GND2 chain for one seed. usage: gnd_seed.sh <arm> <seed> <eval-conc>
+# Box-side GND3 chain for one seed. usage: gnd_seed.sh <arm> <seed> <eval-conc>
 # Final line of ~/gnd/seed_<seed>.chain: SEED_DONE | SEED_FAILED <stage> | SEED_FAILED slow <hours>
 ARM=$1; SEED=$2; EC=$3
 ROOT=/home/ubuntu/toy-wm; cd $ROOT; mkdir -p ~/gnd

@@ -17,7 +17,8 @@ from toy_wm.data.collect import (_POLICY_SCENE, any_scene_from_dict,  # noqa: E4
                                  scene_dict_of)
 from toy_wm.train.dataset import (NULL_INSTR, alt_instr_tables,  # noqa: E402
                                   aux_targets_ground, aux_targets_instr,
-                                  instr_ids, load_corpus)
+                                  frame_object_labels, instr_ids,
+                                  load_corpus, object_x_frames)
 from toy_wm.train.model import (INSTR_EMB, PolicyModel, config_for,  # noqa: E402
                                 config_from_dict, config_to_dict)
 from toy_wm.train.policy import CheckpointPolicy  # noqa: E402
@@ -355,35 +356,101 @@ def test_film_generators_are_additive_and_both_get_gradient():
             assert w.grad is not None and float(w.grad.abs().sum()) > 0
 
 
-# ------------------------------------------- R8 #36 grounding co-training
+# ------------------------------------------- R8 #38 grounding co-training
 
 def test_alt_instr_tables_match_the_real_binder():
-    dests = [g for o, g in INSTRUCTIONS4 if o == 0]
     for sp in ("test/alt/0", "test/alt/1", "test/alt/2"):
         sc = generate_scene4(sp, C)
-        for own_slot in (0, 1):
-            own = scene4_to_dict(bind_instruction(sc, own_slot, "ped"))
-            ids, gr = alt_instr_tables(own)
-            assert ids.dtype == np.int64 and ids.shape == (3, 2)
-            assert gr.dtype == np.float32 and gr.shape == (3, 3)
-            for k, g in enumerate(dests):
-                d = scene4_to_dict(bind_instruction(sc, 1 - own_slot, g))
-                assert ids[k].tolist() == instr_ids(d).tolist()
-                assert np.array_equal(gr[k], aux_targets_ground(d))
-            own_obj = int(instr_ids(own)[0])
-            assert all(int(r[0]) != own_obj for r in ids)
-            assert len({int(r[1]) for r in ids}) == 3
-            assert len({tuple(r) for r in ids.tolist()}) == 3
+        own = scene4_to_dict(bind_instruction(sc, 1, "ped"))
+        ids, gr = alt_instr_tables(own)
+        assert ids.dtype == np.int64 and ids.shape == (6, 2)
+        assert gr.dtype == np.float32 and gr.shape == (6, 3)
+        for k, (o, g) in enumerate(INSTRUCTIONS4):
+            d = scene4_to_dict(bind_instruction(sc, o, g))
+            assert ids[k].tolist() == instr_ids(d).tolist()
+            assert np.array_equal(gr[k], aux_targets_ground(d))
+        assert len({tuple(r) for r in ids.tolist()}) == 6
+        k_own = INSTRUCTIONS4.index((1, "ped"))
+        assert ids[k_own].tolist() == instr_ids(own).tolist()
+        assert np.array_equal(gr[k_own], aux_targets_ground(own))
 
 
-def test_alt_tables_in_dataset_never_name_the_own_object(instr_corpus):
+def test_frame_object_labels_per_frame_x():
+    sc = generate_scene4("test/alt/0", C)
+    for slot, goal in ((0, "ped"), (1, "tile_a")):
+        d = scene4_to_dict(bind_instruction(sc, slot, goal))
+        T = 5
+        x = np.zeros((T, 2), dtype=np.float32)
+        x[:, 0] = np.linspace(3.0, 20.0, T)        # object 0 moves
+        x[:, 1] = 11.0                             # object 1 does not
+        ai, ag, ali, alg = frame_object_labels(d, x)
+        assert ai.shape == (T, 22) and ag.shape == (T, 3)
+        assert ali.shape == (T, 6, 2) and alg.shape == (T, 6, 3)
+        xn = x / 32.0 - 1.0
+        oc = [o["color_idx"] for o in d["objects"]]
+        static_i = aux_targets_instr(d)
+        static_g = aux_targets_ground(d)
+        st_ids, st_gr = alt_instr_tables(d)
+        obj_cols = {3 * c + 1 for c in oc}
+        for t in range(T):
+            for i, c in enumerate(oc):
+                assert ai[t, 3 * c + 1] == xn[t, i]
+            for j in range(22):
+                if j not in obj_cols:
+                    assert ai[t, j] == static_i[j]
+            assert ag[t, 1] == xn[t, slot]
+            assert ag[t, 0] == static_g[0] and ag[t, 2] == static_g[2]
+            assert np.array_equal(ali[t], st_ids)
+            for k, (o, _g) in enumerate(INSTRUCTIONS4):
+                assert alg[t, k, 1] == xn[t, o]
+                assert alg[t, k, 0] == st_gr[k, 0]
+                assert alg[t, k, 2] == st_gr[k, 2]
+
+
+def test_object_x_frames_reads_and_refuses():
+    ps = np.arange(4 * 12, dtype=np.float32).reshape(4, 12)
+    x = object_x_frames({"priv_state": ps}, 2, 3)
+    assert x.dtype == np.float32 and x.shape == (3, 2)
+    assert np.array_equal(x, ps[:3][:, [2, 7]])
+    with pytest.raises(ValueError, match="priv_state"):
+        object_x_frames({}, 2, 3)
+    with pytest.raises(ValueError, match="shape"):
+        object_x_frames({"priv_state": ps[:, :11]}, 2, 3)
+    with pytest.raises(ValueError, match="rows"):
+        object_x_frames({"priv_state": ps}, 2, 5)
+
+
+def test_alt_tables_in_dataset_own_row_matches(instr_corpus):
     train_ds, _, _ = load_corpus([(0, instr_corpus)], 16, 1, "cpu")
-    assert train_ds.alt_instr.shape == (train_ds.n_samples, 3, 2)
-    assert train_ds.alt_ground.shape == (train_ds.n_samples, 3, 3)
-    assert (train_ds.alt_instr[..., 0] != train_ds.instr[:, None, 0]).all()
-    assert (train_ds.alt_instr != train_ds.instr[:, None, :]).any(-1).all()
+    assert train_ds.alt_instr.shape == (train_ds.n_samples, 6, 2)
+    assert train_ds.alt_ground.shape == (train_ds.n_samples, 6, 3)
+    own = (train_ds.alt_instr == train_ds.instr[:, None, :]).all(-1)
+    assert own.any(-1).all()
+    k = own.int().argmax(-1)
+    ar = torch.arange(train_ds.n_samples)
+    assert torch.equal(train_ds.alt_ground[ar, k], train_ds.aux_ground)
     b = train_ds.batch(torch.arange(3))
-    assert b["alt_instr"].shape == (3, 3, 2) and b["alt_ground"].shape == (3, 3, 3)
+    assert b["alt_instr"].shape == (3, 6, 2) and b["alt_ground"].shape == (3, 6, 3)
+
+
+def test_corpus_object_x_labels_are_per_frame(instr_corpus):
+    from toy_wm.data.schema import read_episode
+    train_ds, _, _ = load_corpus([(0, instr_corpus)], 16, 1, "cpu")
+    with open(os.path.join(instr_corpus, "index.json")) as f:
+        rows = json.load(f)["episodes"]
+    # train episodes are the first two rows (the third is validation)
+    pos, moved = 0, False
+    for r in rows[:2]:
+        arrays, meta = read_episode(os.path.join(
+            instr_corpus, f"{r['episode_id']}.npz"))
+        T = arrays["actions"].shape[0]
+        seg = train_ds.aux_ground[pos:pos + T, 1]
+        assert seg[0].item() == pytest.approx(
+            float(aux_targets_ground(meta["scene"])[1]), abs=1e-6)
+        moved = moved or bool((seg != seg[0]).any())
+        pos += T
+    assert moved
+    assert pos == train_ds.n_samples
 
 
 def test_cotrain_ground_loss_gradients():
