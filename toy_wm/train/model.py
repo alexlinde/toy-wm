@@ -146,8 +146,8 @@ class PolicyModel(nn.Module):
 
     def cotrain_ground_loss(self, obs_t, obs_tm1, proprio, instr,
                             ground) -> torch.Tensor:
-        """R8 #33 grounding co-training term (unweighted): the trunk sees
-        `instr` (an alternative valid instruction of the scene) and the aux
+        """R8 #33/#36 grounding co-training term (unweighted): the trunk sees
+        `instr` (an instruction naming the object the demonstration leaves alone) and the aux
         head's two grounded outputs are fit to `ground` [B, 3] (that
         instruction's aux_targets_ground; column 0 = present, always 1,
         not predicted). Mean over samples; no action loss."""

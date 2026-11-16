@@ -355,37 +355,35 @@ def test_film_generators_are_additive_and_both_get_gradient():
             assert w.grad is not None and float(w.grad.abs().sum()) > 0
 
 
-# ------------------------------------------------ R8 #33 grounding co-training
+# ------------------------------------------- R8 #36 grounding co-training
 
 def test_alt_instr_tables_match_the_real_binder():
-    from toy_wm.world.scenes4 import GOALS4  # noqa: F401
+    dests = [g for o, g in INSTRUCTIONS4 if o == 0]
     for sp in ("test/alt/0", "test/alt/1", "test/alt/2"):
         sc = generate_scene4(sp, C)
-        own = scene4_to_dict(bind_instruction(sc, 1, "ped"))
-        ids, gr = alt_instr_tables(own)
-        assert ids.dtype == np.int64 and ids.shape == (6, 2)
-        assert gr.dtype == np.float32 and gr.shape == (6, 3)
-        for k, (o, g) in enumerate(INSTRUCTIONS4):
-            d = scene4_to_dict(bind_instruction(sc, o, g))
-            assert ids[k].tolist() == instr_ids(d).tolist()
-            assert np.array_equal(gr[k], aux_targets_ground(d))
-        assert len({tuple(r) for r in ids.tolist()}) == 6
-        k_own = INSTRUCTIONS4.index((1, "ped"))
-        assert ids[k_own].tolist() == instr_ids(own).tolist()
-        assert np.array_equal(gr[k_own], aux_targets_ground(own))
+        for own_slot in (0, 1):
+            own = scene4_to_dict(bind_instruction(sc, own_slot, "ped"))
+            ids, gr = alt_instr_tables(own)
+            assert ids.dtype == np.int64 and ids.shape == (3, 2)
+            assert gr.dtype == np.float32 and gr.shape == (3, 3)
+            for k, g in enumerate(dests):
+                d = scene4_to_dict(bind_instruction(sc, 1 - own_slot, g))
+                assert ids[k].tolist() == instr_ids(d).tolist()
+                assert np.array_equal(gr[k], aux_targets_ground(d))
+            own_obj = int(instr_ids(own)[0])
+            assert all(int(r[0]) != own_obj for r in ids)
+            assert len({int(r[1]) for r in ids}) == 3
+            assert len({tuple(r) for r in ids.tolist()}) == 3
 
 
-def test_alt_tables_in_dataset_own_row_matches(instr_corpus):
+def test_alt_tables_in_dataset_never_name_the_own_object(instr_corpus):
     train_ds, _, _ = load_corpus([(0, instr_corpus)], 16, 1, "cpu")
-    assert train_ds.alt_instr.shape == (train_ds.n_samples, 6, 2)
-    assert train_ds.alt_ground.shape == (train_ds.n_samples, 6, 3)
-    own = (train_ds.alt_instr == train_ds.instr[:, None, :]).all(-1)
-    assert own.any(-1).all()
-    k = own.int().argmax(-1)
-    ar = torch.arange(train_ds.n_samples)
-    assert torch.equal(train_ds.alt_ground[ar, k], train_ds.aux_ground)
+    assert train_ds.alt_instr.shape == (train_ds.n_samples, 3, 2)
+    assert train_ds.alt_ground.shape == (train_ds.n_samples, 3, 3)
+    assert (train_ds.alt_instr[..., 0] != train_ds.instr[:, None, 0]).all()
+    assert (train_ds.alt_instr != train_ds.instr[:, None, :]).any(-1).all()
     b = train_ds.batch(torch.arange(3))
-    assert b["alt_instr"].shape == (3, 6, 2) and b["alt_ground"].shape == (3, 6, 3)
+    assert b["alt_instr"].shape == (3, 3, 2) and b["alt_ground"].shape == (3, 3, 3)
 
 
 def test_cotrain_ground_loss_gradients():

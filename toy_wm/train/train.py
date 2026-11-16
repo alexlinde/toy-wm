@@ -107,8 +107,8 @@ def main():
                    help="famId:dir[,...] corpora whose successes go to "
                         "train ONLY (never val); R6 own rollouts")
     p.add_argument("--cotrain-ground", type=int, default=0,
-                   help="R8 #33: K batch samples/step also run under a "
-                        "random alternative instruction (grounding loss only)")
+                   help="R8 #36: K batch samples/step also run under a "
+                        "random instruction naming the OTHER object (grounding loss only)")
     a = p.parse_args()
     if not 0 <= a.cotrain_ground <= a.batch:
         raise SystemExit(f"--cotrain-ground {a.cotrain_ground} must be in "
@@ -196,7 +196,7 @@ def main():
             b = train_ds.batch(idx)
             loss = model.loss(b, gen_loss)
             if k_alt > 0:
-                j = torch.randint(0, 6, (k_alt,), generator=gen_alt).to(
+                j = torch.randint(0, 3, (k_alt,), generator=gen_alt).to(
                     train_ds.frame_t.device)
                 ar = torch.arange(k_alt, device=j.device)
                 cg = model.cotrain_ground_loss(

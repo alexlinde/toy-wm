@@ -146,15 +146,24 @@ def aux_targets_ground(sc: dict) -> np.ndarray:
 
 
 def alt_instr_tables(sc: dict) -> tuple:
-    """(ids int64 [6, 2], ground float32 [6, 3]): instr_ids and
-    aux_targets_ground of the scene under each of its six slot
-    instructions, in INSTRUCTIONS4 order. Takes any bound
+    """(ids int64 [3, 2], ground float32 [3, 3]): instr_ids and
+    aux_targets_ground of the scene rebound to the object the
+    demonstration does NOT command (obj_slot = 1 - sc["obj_slot"]), under
+    each of the three destinations, in the order they appear in
+    INSTRUCTIONS4. The grounded target is the object's START x, true only
+    while the object has not been moved; the demonstration moves only its
+    own commanded object, so only the other object is still at its start
+    on ~97% of frames (R8 design amendments #35/#36). Takes any bound
     single-instruction scene dict (same validation as instr_ids). Both
     functions read only objects/colours/tile_x*/ped_x/obj_slot/goal_slot,
     so rebinding the two slot keys is exact (band, goal_x etc. unused)."""
+    instr_ids(sc)
+    other = 1 - sc["obj_slot"]
     ids, ground = [], []
     for o, g in INSTRUCTIONS4:
-        alt = {**sc, "obj_slot": o, "goal_slot": g}
+        if o != 0:
+            continue
+        alt = {**sc, "obj_slot": other, "goal_slot": g}
         ids.append(instr_ids(alt))
         ground.append(aux_targets_ground(alt))
     return np.stack(ids), np.stack(ground)
@@ -173,9 +182,9 @@ class ChunkDataset:
     aux_ground: torch.Tensor  # [S, 3] float32 instruction-grounded aux
     # targets (aux_targets_ground) for instr == "filmg" models
     instr: torch.Tensor      # [S, 2] int64 instruction ids (instr_ids)
-    alt_instr: torch.Tensor  # [S, 6, 2] int64 ids under each instruction
-    alt_ground: torch.Tensor  # [S, 6, 3] float32 grounded targets under each
-    # (alt_instr_tables; INSTRUCTIONS4 order; grounding co-training)
+    alt_instr: torch.Tensor  # [S, 3, 2] int64 ids of the OTHER object under each destination
+    alt_ground: torch.Tensor  # [S, 3, 3] float32 grounded targets under each
+    # (alt_instr_tables; INSTRUCTIONS4 destination order; grounding co-training)
     n_samples: int
 
     def batch(self, idx: torch.Tensor) -> dict:
