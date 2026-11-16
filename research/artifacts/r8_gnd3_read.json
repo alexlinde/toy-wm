@@ -1,0 +1,114 @@
+{
+ "control": {
+  "blue_ped": [
+   275,
+   303
+  ],
+  "blue_ped_by_seed": {
+   "0": [
+    93,
+    101
+   ],
+   "1": [
+    87,
+    101
+   ],
+   "2": [
+    95,
+    101
+   ]
+  },
+  "trained": [
+   3038,
+   3072
+  ],
+  "tile_holdouts": [
+   378,
+   387
+  ],
+  "blue_ped_near_miss": [
+   30,
+   39
+  ]
+ },
+ "arms": {
+  "GND3": {
+   "blue_ped": [
+    302,
+    303
+   ],
+   "blue_ped_by_seed": {
+    "0": [
+     101,
+     101
+    ],
+    "1": [
+     101,
+     101
+    ],
+    "2": [
+     100,
+     101
+    ]
+   },
+   "verdict": "FIXED",
+   "blue_ped_vs_control": {
+    "n": 303,
+    "s_arm": 302,
+    "s_ref": 275,
+    "arm_only": 27,
+    "ref_only": 0,
+    "p": 1.4901161193847656e-08,
+    "delta": 27
+   },
+   "trained": [
+    3055,
+    3072
+   ],
+   "trained_by_census": {
+    "f5": [
+     2536,
+     2550
+    ],
+    "rec": [
+     519,
+     522
+    ]
+   },
+   "trained_vs_control": {
+    "n": 3072,
+    "s_arm": 3055,
+    "s_ref": 3038,
+    "arm_only": 31,
+    "ref_only": 14,
+    "p": 0.016094360031274846,
+    "delta": 17,
+    "regress": false
+   },
+   "tile_holdouts": [
+    380,
+    387
+   ],
+   "tile_by_pairing": {
+    "green-magenta": [
+     119,
+     120
+    ],
+    "red-cyan": [
+     127,
+     129
+    ],
+    "pink-yellow": [
+     134,
+     138
+    ]
+   },
+   "guard": "HELD",
+   "blue_ped_near_miss": [
+    39,
+    39
+   ],
+   "adopt": true
+  }
+ }
+}

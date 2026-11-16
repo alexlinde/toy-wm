@@ -5,7 +5,8 @@ stages (seed ignored unless noted):
   train_base eval_base collect_take train_take eval_take      per policy seed
   lang_train lang_eval                 System 2 (variant D of #19: 2,400 x2 demos, never-trained teacher demos, 40k steps, final ckpt)
   sys                                  whole-system arms with policy seed M (SYS-2 trained phrasings, held-out phrasings)
-All outputs under <root>/runs/r8p4. Recipe = #8 (WIDE) and #19/#22 (System 2), command lines as stripped in #24."""
+All outputs under <root>/runs/r8p4. Recipe = #8 (WIDE) and #19/#22 (System 2), command lines as stripped in #24;
+both policy stages add grounding co-training (--cotrain-ground 16, adopted in #40)."""
 import json, shlex, sys
 root, PY, stage, s, out = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5]
 R = f"{root}/runs/r8p4"
@@ -15,6 +16,7 @@ SHK = ["--shake-count", "3", "--shake-speed", "16", "--shake-window", "60"]
 BST = ["--perturb-bursts", "2", "--perturb-len", "4", "--perturb-motion", "0.8",
        "--perturb-grip-prob", "0.3", "--perturb-window", "60"]
 A4, A4X2 = "teacher:auto4_v2", "teacher:auto4x2_v2"
+GND = ["--cotrain-ground", "16"]   # #40: adopted from pilot GND3, both policy stages
 F5, F5REC = f"{R}/corpus_f5", f"{R}/corpus_f5rec"
 X2 = f"{R}/lang_corpus_f5x2"
 NT = [f"{R}/lang_nt_f5", f"{R}/lang_nt_f5rec", f"{R}/lang_nt_f5x2"]
@@ -58,7 +60,7 @@ elif stage == "train_base":
         PY, "-m", "toy_wm.train.train", "--demos", f"instr:{F5}", "--train-only-demos", f"instr:{F5REC}",
         "--steps", "274000", "--batch", "64", "--seed", str(s), "--lr", "1e-4",
         "--device", "cuda:0", "--out", base_dir(s), "--dev-suite", DEVSUITE, "--val-episodes", "20",
-        "--warmup", "500", "--horizon", "16"]})
+        "--warmup", "500", "--horizon", "16"] + GND})
 elif stage == "eval_base":
     jobs += [ck_census(f"base_s{s}_f5", base_ck(s), f"{base_dir(s)}/heldout_f5", "f5_heldout", []),
              ck_census(f"base_s{s}_rec", base_ck(s), f"{base_dir(s)}/heldout_rec", "f5_recovery", [])]
@@ -75,7 +77,7 @@ elif stage == "train_take":
         "--train-only-demos", ",".join(f"instr:{d}" for d in (F5REC, tko(s), rtk(s))),
         "--init-ckpt", base_ck(s), "--steps", "40000", "--batch", "64", "--seed", str(s),
         "--lr", "5e-5", "--device", "cuda:0", "--out", f"{take_dir(s)}/train",
-        "--dev-suite", DEVSUITE, "--val-episodes", "20", "--warmup", "500", "--horizon", "16"]})
+        "--dev-suite", DEVSUITE, "--val-episodes", "20", "--warmup", "500", "--horizon", "16"] + GND})
 elif stage == "eval_take":
     jobs += [ck_census(f"take_s{s}_f5", take_ck(s), f"{take_dir(s)}/heldout_f5", "f5_heldout", []),
              ck_census(f"take_s{s}_rec", take_ck(s), f"{take_dir(s)}/heldout_rec", "f5_recovery", []),

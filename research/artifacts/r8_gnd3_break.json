@@ -1,0 +1,160 @@
+{
+ "trained_f5_s0": [
+  839,
+  838,
+  848,
+  850
+ ],
+ "trained_f5_s1": [
+  843,
+  838,
+  843,
+  850
+ ],
+ "trained_f5_s2": [
+  841,
+  839,
+  845,
+  850
+ ],
+ "trained_rec_s0": [
+  172,
+  168,
+  172,
+  174
+ ],
+ "trained_rec_s1": [
+  171,
+  161,
+  173,
+  174
+ ],
+ "trained_rec_s2": [
+  172,
+  164,
+  174,
+  174
+ ],
+ "trained_f5_tile": [
+  1751,
+  1739,
+  1759,
+  1773,
+  20,
+  12
+ ],
+ "trained_f5_ped": [
+  772,
+  776,
+  777,
+  777,
+  5,
+  0
+ ],
+ "trained_rec_tile": [
+  302,
+  301,
+  306,
+  309,
+  6,
+  2
+ ],
+ "trained_rec_ped": [
+  213,
+  192,
+  213,
+  213,
+  0,
+  0
+ ],
+ "heldout_f5_blue-ped": [
+  275,
+  302,
+  302,
+  303,
+  101,
+  101,
+  100
+ ],
+ "heldout_f5_green-magenta": [
+  118,
+  117,
+  119,
+  120,
+  39,
+  40,
+  40
+ ],
+ "heldout_f5_pink-yellow": [
+  133,
+  132,
+  134,
+  138,
+  45,
+  44,
+  45
+ ],
+ "heldout_f5_red-cyan": [
+  127,
+  121,
+  127,
+  129,
+  43,
+  42,
+  42
+ ],
+ "heldout_rec_blue-ped": [
+  30,
+  22,
+  39,
+  39,
+  13,
+  13,
+  13
+ ],
+ "heldout_rec_green-magenta": [
+  33,
+  33,
+  33,
+  33,
+  11,
+  11,
+  11
+ ],
+ "heldout_rec_pink-yellow": [
+  30,
+  30,
+  30,
+  30,
+  10,
+  10,
+  10
+ ],
+ "heldout_rec_red-cyan": [
+  30,
+  29,
+  30,
+  30,
+  10,
+  10,
+  10
+ ],
+ "nm_ped_trained_off_tiles": [
+  78,
+  76,
+  78,
+  78
+ ],
+ "nm_ped_trained_on_tile": [
+  135,
+  116,
+  135,
+  135
+ ],
+ "gnd3_failures": {
+  "('f5', False, 'timeout', '>10u')": 14,
+  "('f5', True, 'timeout', '>10u')": 7,
+  "('f5', True, 'timeout', 'never moved')": 1,
+  "('rec', False, 'timeout', '>10u')": 3
+ }
+}
