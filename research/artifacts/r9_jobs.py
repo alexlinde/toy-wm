@@ -43,7 +43,7 @@ for arm, k in runs:
     od = f"{R9}/wm/{arm}_s{k}"
     if stage == "train":
         jobs.append({"name": f"train_{arm}_s{k}", "out": od, "done": f"{od}/train_done.json", "cmd": [
-            PY, "-m", "toy_wm.wm.train", "--demos", DEMOS[arm], "--steps", steps, "--batch", "64", "--seed", str(k),
+            PY, "-m", "toy_wm.wm.train", "--variant", "jump", "--demos", DEMOS[arm], "--steps", steps, "--batch", "64", "--seed", str(k),
             "--lr", "1e-4", "--warmup", "500", "--device", dev_of[(arm, k)], "--out", od, "--log-every", log_every]})
     elif stage == "eval":
         jobs.append({"name": f"eval_{arm}_s{k}", "out": f"{od}/eval", "done": f"{od}/eval/eval.json", "cmd": [

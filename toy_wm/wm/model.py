@@ -1,5 +1,6 @@
-"""R9 grounded world model (design `research/2026-11-17_r9_design.md` §3;
-every value here is design-pinned, a change is an amendment).
+"""R9 grounded world model (design `research/2026-11-17_r9_design.md` §3,
+predictor variants of amendment #8; every value here is design-pinned, a
+change is an amendment).
 
   E  encoder: the policy's keypoint Trunk on (frame t, frame t-1,
      proprioception), called with a ZERO FiLM vector (no instruction input:
@@ -7,10 +8,23 @@ every value here is design-pinned, a change is an amendment).
      are frozen (requires_grad False) so the zero-initialised FiLM stays
      exactly inert through training, not only at init. z = trunk "cond".
   G  read-out: MLP 128 -> 64 -> STATE_DIM (toy_wm/wm/state.py layout).
-  P  predictor: z' = z + MLP(128 + CHUNK*3 -> 256 -> 256 -> 128) on z and
-     the next CHUNK EXECUTED actions (raw values, flattened). One
-     application is CHUNK control steps; longer horizons apply P to its
-     own output.
+  P  predictor, one of five pinned VARIANTS (amendment #8):
+       jump        z' = z + MLP(128 + 8*3 -> 256 -> 256 -> 128) on z and the
+                   next 8 EXECUTED actions (raw, flattened); one
+                   application = 8 control steps (the step-1/1b predictor);
+       jump_wide   the same, MLP 152 -> 512 -> 512 -> 512 -> 128;
+       step        z' = z + MLP(128 + 3 -> 256 -> 256 -> 128) on z and ONE
+                   executed action; one application = one control step,
+                   8 applications (shared weights) per chunk;
+       step_wide   the same, MLP 131 -> 512 -> 512 -> 512 -> 128;
+       step_dense  `step`, supervised every 4 steps instead of every 8.
+     Longer horizons apply P to its own output. For every variant the
+     public predict() advances one CHUNK (8 control steps) and rollout()
+     returns the latent after each CHUNK.
+
+Supervision points (loss): t + sup_every*j, j = 1 .. HORIZON / sup_every
+(HORIZON = CHUNK*UNROLL = 32), from a roll self-forwarded from z_t through
+all 32 steps (roll_points).
 
 Inputs and labels are kept apart: the model reads observations,
 proprioception and executed actions (batch["inputs"]) and nothing else;
@@ -33,18 +47,37 @@ from toy_wm.world.raster import OBS_PX
 ACT_DIM = 3
 LATENT_W = 0.1         # weight of the latent forecast term (design §3)
 SMOOTH_L1_BETA = 1.0   # smooth-L1 transition point of the latent term
-N_TIMES = UNROLL + 1   # time points per sample: t, t+8, ..., t+8*UNROLL
+HORIZON = CHUNK * UNROLL   # control steps of the training roll (32)
 KIND = "wm_r9"         # checkpoint kind tag
+
+# amendment #8: name -> (pred_step, pred_hidden, pred_layers, sup_every)
+#   pred_step   control steps per predictor application (its action input
+#               is pred_step executed actions);
+#   pred_hidden width of the predictor MLP's hidden layers;
+#   pred_layers number of hidden layers;
+#   sup_every   control steps between supervision points.
+VARIANT_TABLE = {
+    "jump":       (CHUNK, 256, 2, CHUNK),
+    "jump_wide":  (CHUNK, 512, 3, CHUNK),
+    "step":       (1, 256, 2, CHUNK),
+    "step_wide":  (1, 512, 3, CHUNK),
+    "step_dense": (1, 256, 2, CHUNK // 2),
+}
+VARIANTS = tuple(VARIANT_TABLE)
 
 
 @dataclass(frozen=True)
 class WMConfig:
+    variant: str
     num_kp: int
     cond_dim: int
     film_dim: int
     readout_hidden: int
     state_dim: int
+    pred_step: int
     pred_hidden: int
+    pred_layers: int
+    sup_every: int
     chunk: int
     act_dim: int
     unroll: int
@@ -52,12 +85,25 @@ class WMConfig:
     obs_px: int
 
 
-def wm_config() -> WMConfig:
-    """The pinned R9 step-1 configuration (design §3)."""
-    return WMConfig(num_kp=32, cond_dim=128, film_dim=64, readout_hidden=64,
-                    state_dim=STATE_DIM, pred_hidden=256, chunk=CHUNK,
-                    act_dim=ACT_DIM, unroll=UNROLL, latent_w=LATENT_W,
-                    obs_px=OBS_PX)
+def wm_config(variant: str) -> WMConfig:
+    """The pinned R9 configuration of `variant` (design §3, amendment #8);
+    an unknown name raises."""
+    if variant not in VARIANT_TABLE:
+        raise ValueError(f"unknown world-model variant {variant!r}; pinned "
+                         f"variants: {list(VARIANTS)}")
+    pred_step, pred_hidden, pred_layers, sup_every = VARIANT_TABLE[variant]
+    return WMConfig(variant=variant, num_kp=32, cond_dim=128, film_dim=64,
+                    readout_hidden=64, state_dim=STATE_DIM,
+                    pred_step=pred_step, pred_hidden=pred_hidden,
+                    pred_layers=pred_layers, sup_every=sup_every,
+                    chunk=CHUNK, act_dim=ACT_DIM, unroll=UNROLL,
+                    latent_w=LATENT_W, obs_px=OBS_PX)
+
+
+def n_sup_points(cfg: WMConfig) -> int:
+    """Later supervision points per sample: HORIZON / sup_every (4 or 8);
+    a batch carries 1 + this many time points (t and each point)."""
+    return HORIZON // cfg.sup_every
 
 
 def config_to_dict(cfg: WMConfig) -> dict:
@@ -66,16 +112,20 @@ def config_to_dict(cfg: WMConfig) -> dict:
 
 def config_from_dict(d: dict) -> WMConfig:
     """Strict load: exactly the WMConfig fields (unknown or missing fields
-    raise TypeError), and every value equal to the pinned wm_config()
-    (anything else is a model this code does not build: ValueError). No
-    compatibility path."""
+    raise TypeError), a pinned variant name, and every value equal to that
+    variant's wm_config() (anything else is a model this code does not
+    build: ValueError). No compatibility path."""
     cfg = WMConfig(**d)
-    want = wm_config()
+    if cfg.variant not in VARIANT_TABLE:
+        raise ValueError(f"world-model config names variant "
+                         f"{cfg.variant!r}, not one of the pinned "
+                         f"{list(VARIANTS)}")
+    want = wm_config(cfg.variant)
     bad = {k: (v, getattr(want, k)) for k, v in asdict(cfg).items()
            if getattr(want, k) != v}
     if bad:
         raise ValueError(f"world-model config differs from the pinned R9 "
-                         f"config (got, pinned): {bad}")
+                         f"{cfg.variant!r} config (got, pinned): {bad}")
     return cfg
 
 
@@ -96,11 +146,13 @@ class WorldModel(nn.Module):
         self.readout_mlp = nn.Sequential(
             nn.Linear(cfg.cond_dim, cfg.readout_hidden), nn.ReLU(),
             nn.Linear(cfg.readout_hidden, cfg.state_dim))
-        self.pred_mlp = nn.Sequential(
-            nn.Linear(cfg.cond_dim + cfg.chunk * cfg.act_dim, cfg.pred_hidden),
-            nn.ReLU(),
-            nn.Linear(cfg.pred_hidden, cfg.pred_hidden), nn.ReLU(),
-            nn.Linear(cfg.pred_hidden, cfg.cond_dim))
+        # built in the step-1 layer order (same init draws for `jump`)
+        layers = [nn.Linear(cfg.cond_dim + cfg.pred_step * cfg.act_dim,
+                            cfg.pred_hidden), nn.ReLU()]
+        for _ in range(cfg.pred_layers - 1):
+            layers += [nn.Linear(cfg.pred_hidden, cfg.pred_hidden), nn.ReLU()]
+        layers.append(nn.Linear(cfg.pred_hidden, cfg.cond_dim))
+        self.pred_mlp = nn.Sequential(*layers)
 
     # ---- the public pieces -------------------------------------------
     def encode(self, obs_t: torch.Tensor, obs_tm1: torch.Tensor,
@@ -125,56 +177,101 @@ class WorldModel(nn.Module):
         """G. z [..., cond_dim] -> [..., STATE_DIM] (state.py layout)."""
         return self.readout_mlp(z)
 
+    def step_once(self, z: torch.Tensor, actions: torch.Tensor) -> torch.Tensor:
+        """ONE application of the predictor MLP: z [B, cond_dim], actions
+        [B, pred_step, 3] raw executed actions (pred_step = 8 for the jump
+        variants, 1 for the step variants). -> z' = z + MLP(z, actions)."""
+        c = self.cfg
+        if actions.dim() != 3 \
+                or actions.shape[1:] != (c.pred_step, c.act_dim) \
+                or actions.shape[0] != z.shape[0]:
+            raise ValueError(f"step_once: actions {tuple(actions.shape)} "
+                             f"must be [{z.shape[0]}, {c.pred_step}, "
+                             f"{c.act_dim}]")
+        return z + self.pred_mlp(torch.cat([z, actions.flatten(1)], dim=-1))
+
+    def roll_points(self, z: torch.Tensor, actions: torch.Tensor,
+                    every: int) -> torch.Tensor:
+        """The predictor self-forwarded from z over actions [B, n, 3] (n
+        control steps, raw executed), one application per pred_step steps.
+        -> [B, n / every, cond_dim]: the latent after every `every` steps
+        (every a positive multiple of pred_step, n a multiple of every)."""
+        c = self.cfg
+        if every < 1 or every % c.pred_step:
+            raise ValueError(f"roll_points: every={every} is not a positive "
+                             f"multiple of pred_step {c.pred_step}")
+        if actions.dim() != 3 or actions.shape[1] % every \
+                or actions.shape[1] == 0 or actions.shape[2] != c.act_dim \
+                or actions.shape[0] != z.shape[0]:
+            raise ValueError(f"roll_points: actions {tuple(actions.shape)} "
+                             f"must be [{z.shape[0]}, {every}*k, "
+                             f"{c.act_dim}], k >= 1")
+        ps = c.pred_step
+        out = []
+        for i in range(actions.shape[1] // ps):
+            z = self.step_once(z, actions[:, i * ps:(i + 1) * ps])
+            if ((i + 1) * ps) % every == 0:
+                out.append(z)
+        return torch.stack(out, dim=1)
+
     def predict(self, z: torch.Tensor, actions: torch.Tensor) -> torch.Tensor:
-        """P, one application. z [B, cond_dim]; actions [B, CHUNK, 3] raw
-        executed actions. -> z' [B, cond_dim]."""
+        """P over one CHUNK (8 control steps): z [B, cond_dim]; actions
+        [B, CHUNK, 3] raw executed actions. -> z' [B, cond_dim]. A jump
+        variant applies its MLP once; a step variant applies it CHUNK
+        times, feeding action k to application k."""
         c = self.cfg
         if actions.dim() != 3 or actions.shape[1:] != (c.chunk, c.act_dim) \
                 or actions.shape[0] != z.shape[0]:
             raise ValueError(f"predict: actions {tuple(actions.shape)} must "
                              f"be [{z.shape[0]}, {c.chunk}, {c.act_dim}]")
-        return z + self.pred_mlp(torch.cat([z, actions.flatten(1)], dim=-1))
+        return self.roll_points(z, actions, c.chunk)[:, 0]
 
     def rollout(self, z: torch.Tensor, actions: torch.Tensor) -> torch.Tensor:
-        """P applied k times to its own output. actions [B, CHUNK*k, 3]
-        -> [B, k, cond_dim] (the latent after each application)."""
+        """P self-forwarded over k chunks. actions [B, CHUNK*k, 3]
+        -> [B, k, cond_dim] (the latent after each CHUNK)."""
         c = self.cfg
         if actions.dim() != 3 or actions.shape[1] % c.chunk \
                 or actions.shape[1] == 0:
             raise ValueError(f"rollout: actions {tuple(actions.shape)} must "
                              f"be [B, {c.chunk}*k, {c.act_dim}], k >= 1")
-        out = []
-        for j in range(actions.shape[1] // c.chunk):
-            z = self.predict(z, actions[:, j * c.chunk:(j + 1) * c.chunk])
-            out.append(z)
-        return torch.stack(out, dim=1)
+        return self.roll_points(z, actions, c.chunk)
 
     # ---- training loss -------------------------------------------------
     def loss(self, batch: dict) -> tuple:
         """Design §3 loss for a batch from toy_wm/wm/dataset.py.
 
-        batch["inputs"]: obs_t, obs_tm1 [B, N_TIMES, 3, H, W] normalised,
-          proprio [B, N_TIMES, 4] normalised, actions [B, CHUNK*UNROLL, 3]
-          raw executed actions (zero where invalid).
-        batch["labels"]: state, state_mask [B, N_TIMES, STATE_DIM] (from
+        With P = n_sup_points(cfg) and d = cfg.sup_every (the batch must be
+        drawn with every = d: ds.batch(idx, cfg.sup_every)):
+        batch["inputs"]: obs_t, obs_tm1 [B, 1+P, 3, H, W] normalised (time
+          points t, t+d, ..., t+HORIZON), proprio [B, 1+P, 4] normalised,
+          actions [B, HORIZON, 3] raw executed actions (zero where invalid).
+        batch["labels"]: state, state_mask [B, 1+P, STATE_DIM] (from
           state_targets; label side only).
-        batch["valid"]: [B, UNROLL] float, 1 where time point t + 8j
-          (j = 1..UNROLL) is inside the episode; a valid prefix.
+        batch["valid"]: [B, P] float, 1 where time point t + d*j
+          (j = 1..P) is valid (in the episode, no shake before it); a
+          valid prefix.
 
         Terms (each a mean over its unmasked entries):
-          read     L1(G(E(frame)), label) at t and every valid t + 8j;
-          forecast L1(G(z_hat_j), stopgrad G(E(frame_{t+8j}))), valid j;
-          latent   smooth-L1(z_hat_j, stopgrad E(frame_{t+8j})), valid j;
-        z_hat is the self-forwarded roll from z_t. Total = read + forecast
+          read     L1(G(E(frame)), label) at t and every valid t + d*j;
+          forecast L1(G(z_hat_j), stopgrad G(E(frame_{t+dj}))), valid j;
+          latent   smooth-L1(z_hat_j, stopgrad E(frame_{t+dj})), valid j;
+        z_hat is the roll self-forwarded from z_t through all HORIZON
+        steps, read after every d steps. Total = read + forecast
         + latent_w * latent. -> (total, {"read", "forecast", "latent"}),
         the parts as graph-carrying tensors (callers float() them)."""
         inp, lab = batch["inputs"], batch["labels"]
         valid = batch["valid"]
+        npt = n_sup_points(self.cfg)
         B, nt = inp["obs_t"].shape[:2]
-        if nt != N_TIMES or valid.shape != (B, UNROLL):
+        if nt != npt + 1 or valid.shape != (B, npt) \
+                or inp["actions"].shape[1] != HORIZON:
             raise ValueError(f"loss: {nt} time points / valid "
-                             f"{tuple(valid.shape)}; expected {N_TIMES} / "
-                             f"({B}, {UNROLL})")
+                             f"{tuple(valid.shape)} / actions "
+                             f"{tuple(inp['actions'].shape)}; the "
+                             f"{self.cfg.variant!r} variant expects "
+                             f"{npt + 1} / ({B}, {npt}) / [{B}, {HORIZON}, "
+                             f"3] (batch drawn with every="
+                             f"{self.cfg.sup_every}?)")
         z_all = self.encode(inp["obs_t"].flatten(0, 1),
                             inp["obs_tm1"].flatten(0, 1),
                             inp["proprio"].flatten(0, 1)).reshape(B, nt, -1)
@@ -184,13 +281,14 @@ class WorldModel(nn.Module):
         read_mask = lab["state_mask"] * vfull[:, :, None]
         read = _masked_mean((g_all - lab["state"]).abs(), read_mask)
 
-        z_hat = self.rollout(z_all[:, 0], inp["actions"])   # [B, U, D]
+        z_hat = self.roll_points(z_all[:, 0], inp["actions"],
+                                 self.cfg.sup_every)        # [B, P, D]
         tgt_z = z_all[:, 1:].detach()
         tgt_g = g_all[:, 1:].detach()
         fc_mask = lab["state_mask"][:, 1:] * valid[:, :, None]
         forecast = _masked_mean((self.readout(z_hat) - tgt_g).abs(), fc_mask)
         lat = F.smooth_l1_loss(z_hat, tgt_z, reduction="none",
-                               beta=SMOOTH_L1_BETA).mean(-1)  # [B, U]
+                               beta=SMOOTH_L1_BETA).mean(-1)  # [B, P]
         latent = _masked_mean(lat, valid)
         total = read + forecast + self.cfg.latent_w * latent
         return total, {"read": read, "forecast": forecast, "latent": latent}
@@ -212,12 +310,20 @@ def save_checkpoint(path: str, model: WorldModel, meta: dict) -> None:
 
 
 def load_checkpoint(path: str, device: str) -> tuple:
-    """-> (WorldModel in eval mode on device, the checkpoint dict). Refuses
-    another kind, a config that is not the pinned one, and any state-dict
-    key mismatch (strict)."""
+    """-> (WorldModel in eval mode on device, the checkpoint dict). Builds
+    the variant the saved config names. Refuses another kind, a checkpoint
+    written before the variant registry (R9 amendment #8: its config has
+    no `variant`), a config that is not one of the pinned variants, and
+    any state-dict key mismatch (strict)."""
     ck = torch.load(path, map_location="cpu", weights_only=False)
     if ck.get("kind") != KIND:
         raise ValueError(f"{path}: kind {ck.get('kind')!r} is not {KIND!r}")
+    if not isinstance(ck.get("config"), dict) or "variant" not in ck["config"]:
+        raise ValueError(f"{path}: this world-model checkpoint predates the "
+                         f"predictor variant registry (R9 amendment #8; "
+                         f"step 1 / 1b checkpoints): its config has no "
+                         f"'variant'. There is no compatibility path; the "
+                         f"saved evaluations (case files) are the record.")
     model = WorldModel(config_from_dict(ck["config"]))
     model.load_state_dict(ck["model_state"], strict=True)
     model.to(device).eval()

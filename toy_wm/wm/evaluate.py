@@ -856,7 +856,8 @@ def main():
     eps = sum(s["episodes"] for s in rep["sets"].values())
     frames = sum(s["frames"] for s in rep["sets"].values())
     head = {"argv": sys.argv, "ckpt": a.ckpt,
-            "ckpt_meta": {"seed": ck["seed"], "corpora": ck["corpora"],
+            "ckpt_meta": {"variant": ck["config"]["variant"],
+                          "seed": ck["seed"], "corpora": ck["corpora"],
                           "step": ck["step"]},
             "device": a.device, "batch": a.batch,
             "max_episodes_per_set": a.max_episodes_per_set,

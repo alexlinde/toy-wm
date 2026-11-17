@@ -1,5 +1,6 @@
 """R9 world-model data selection (DIR@N), executed actions, refusals, shake
-masking (amendment #5), and the trainer CLI (toy_wm/wm/train.py) on a tiny fixture corpus."""
+masking (amendment #5), and the trainer CLI (toy_wm/wm/train.py) on a tiny
+fixture corpus, for every predictor variant (amendment #8)."""
 
 import json
 import os
@@ -14,9 +15,12 @@ torch = pytest.importorskip("torch")
 from toy_wm.data.collect import run_collection  # noqa: E402
 from toy_wm.data.rollout import PerturbSpec  # noqa: E402
 from toy_wm.data.schema import read_episode  # noqa: E402
-from toy_wm.wm.dataset import (anchor_jvalid, load_wm_corpus,  # noqa: E402
+from toy_wm.wm.dataset import (WMDataset, anchor_free_steps,  # noqa: E402
+                               anchor_jvalid, load_wm_corpus,
                                parse_corpus_spec)
-from toy_wm.wm.model import load_checkpoint  # noqa: E402
+from toy_wm.wm.model import (HORIZON, VARIANTS, load_checkpoint,  # noqa: E402
+                             wm_config)
+from toy_wm.world.rng import seed_from_path  # noqa: E402
 from toy_wm.wm.state import CHUNK, UNROLL  # noqa: E402
 
 
@@ -149,6 +153,11 @@ def test_shaken_episode_masks_forecast_points(corpus, tmp_path):
     assert jv[4] == 2 and jv[5:13].tolist() == [1] * 8
     assert jv[13:21].tolist() == [0] * 8
     assert jv[21] == UNROLL
+    # free steps (what the 4-step spacing reads): anchor 4 has 16 (t + 16
+    # = 20 = s), anchor 12 has 8, anchor 21 the full horizon
+    free = anchor_free_steps(T, sorted(shakes))
+    assert free[4] == 16 and free[12] == 8 and free[21] == HORIZON
+    assert (free // CHUNK).clip(max=UNROLL).tolist() == jv.tolist()
     ds, rep = load_wm_corpus([d], "cpu")
     ds0, rep0 = load_wm_corpus([corpus], "cpu")
     sh = rep["shakes"]
@@ -166,9 +175,17 @@ def test_shaken_episode_masks_forecast_points(corpus, tmp_path):
     assert ds.anchor_jvalid[first].tolist() == [int(x) for x in jv[keep]]
     # the batch valid mask is the prefix J_valid; anchor t = 4 -> [1,1,0,0]
     i4 = int(torch.nonzero(first & (ds.anchor_t == 4))[0, 0])
-    b = ds.batch(torch.tensor([i4]))
+    b = ds.batch(torch.tensor([i4]), CHUNK)
     assert b["valid"][0].tolist() == [1.0, 1.0, 0.0, 0.0]
     assert not b["inputs"]["actions"][0, CHUNK * 2:].any()
+    # step_dense spacing: t + 4j valid for 4j <= 16 (j = 1..4), masked after
+    b4 = ds.batch(torch.tensor([i4]), 4)
+    assert b4["valid"][0].tolist() == [1.0] * 4 + [0.0] * 4
+    assert not b4["inputs"]["actions"][0, 16:].any()
+    # anchor 12 (free 8): only t + 8 at either spacing; at 4 also t + 4
+    i12 = int(torch.nonzero(first & (ds.anchor_t == 12))[0, 0])
+    assert ds.batch(torch.tensor([i12]), 4)["valid"][0].tolist() == \
+        [1.0, 1.0] + [0.0] * 6
     # read-out labels and every frame row are unaffected by the shake
     assert torch.equal(ds.state, ds0.state)
     assert torch.equal(ds.state_mask, ds0.state_mask)
@@ -190,9 +207,10 @@ def test_driver_phase_shake_masks_nothing(corpus, tmp_path):
     assert torch.equal(ds.anchor_jvalid, ds0.anchor_jvalid)
 
 
-def _train(demos, out, steps, lr, log_every, seed):
+def _train(demos, out, steps, lr, log_every, seed, variant):
     from toy_wm.wm import train
-    argv = ["train.py", "--demos", demos, "--steps", str(steps),
+    argv = ["train.py", "--variant", variant, "--demos", demos,
+            "--steps", str(steps),
             "--batch", "8", "--seed", str(seed), "--lr", lr,
             "--warmup", "5", "--device", "cpu", "--out", out,
             "--log-every", str(log_every)]
@@ -204,11 +222,29 @@ def _train(demos, out, steps, lr, log_every, seed):
         sys.argv = old
 
 
+@pytest.mark.parametrize("variant", VARIANTS)
 def test_short_run_lowers_loss_and_writes_outputs(corpus, pert_corpus,
-                                                  tmp_path):
+                                                  tmp_path, monkeypatch,
+                                                  variant):
     out = str(tmp_path / "run")
     demos = f"{corpus}@3,{pert_corpus}"
-    _train(demos, out, 40, "1e-3", 10, 0)
+    # record the anchor draws: the same for every variant (the seeded
+    # generator, independent of the variant)
+    drawn = []
+    real_draw = WMDataset.draw
+
+    def rec_draw(self, n, gen):
+        idx = real_draw(self, n, gen)
+        drawn.append(idx.clone())
+        return idx
+    monkeypatch.setattr(WMDataset, "draw", rec_draw)
+    _train(demos, out, 40, "1e-3", 10, 0, variant)
+    g = torch.Generator().manual_seed(seed_from_path("train/wm/0")
+                                      & ((1 << 63) - 1))
+    n_anchors = load_wm_corpus(demos.split(","), "cpu")[1]["anchors"]
+    want = [torch.randint(n_anchors, (8,), generator=g) for _ in range(40)]
+    assert len(drawn) == 40
+    assert all(torch.equal(x, y) for x, y in zip(drawn, want))
     rows = [json.loads(ln) for ln in open(os.path.join(out,
                                                        "train_log.jsonl"))]
     assert [r["step"] for r in rows] == [10, 20, 30, 40]
@@ -224,19 +260,44 @@ def test_short_run_lowers_loss_and_writes_outputs(corpus, pert_corpus,
     assert done["steps"] == 40
     assert done["final_loss_parts"]["total"] == rows[-1]["total"]
     assert done["dataset"]["episodes"] == 5
+    assert done["variant"] == variant
+    assert done["config"]["variant"] == variant
     model, ck = load_checkpoint(os.path.join(out, "ckpt.pt"), "cpu")
-    assert ck["step"] == 40 and ck["seed"] == 0
+    assert model.cfg == wm_config(variant)
+    assert ck["step"] == 40 and ck["seed"] == 0 and ck["variant"] == variant
     assert ck["corpora"] == demos.split(",")
+    n_all = sum(q.numel() for q in model.parameters())
+    n_tr = sum(q.numel() for q in model.parameters() if q.requires_grad)
+    n_pr = sum(q.numel() for q in model.pred_mlp.parameters())
+    assert (done["n_params"], done["n_trainable"],
+            done["n_predictor_params"]) == (n_all, n_tr, n_pr)
+    assert (ck["n_params"], ck["n_trainable"],
+            ck["n_predictor_params"]) == (n_all, n_tr, n_pr)
     # refuses to start over an existing run
     with pytest.raises(SystemExit, match="exists"):
-        _train(demos, out, 40, "1e-3", 10, 0)
+        _train(demos, out, 40, "1e-3", 10, 0, variant)
+
+
+def test_variant_is_required_and_pinned(corpus, tmp_path):
+    from toy_wm.wm import train
+    old = sys.argv
+    for extra in ([], ["--variant", "step_dense_wide"]):
+        sys.argv = ["train.py", *extra, "--demos", corpus, "--steps", "1",
+                    "--batch", "2", "--seed", "0", "--lr", "1e-3",
+                    "--warmup", "1", "--device", "cpu", "--out",
+                    str(tmp_path / "x"), "--log-every", "1"]
+        try:
+            with pytest.raises(SystemExit):
+                train.main()
+        finally:
+            sys.argv = old
 
 
 def test_training_is_deterministic(corpus, tmp_path):
     a, b, c = (str(tmp_path / k) for k in "abc")
-    _train(f"{corpus}@2", a, 3, "1e-3", 3, 0)
-    _train(f"{corpus}@2", b, 3, "1e-3", 3, 0)
-    _train(f"{corpus}@2", c, 3, "1e-3", 3, 1)
+    _train(f"{corpus}@2", a, 3, "1e-3", 3, 0, "step")
+    _train(f"{corpus}@2", b, 3, "1e-3", 3, 0, "step")
+    _train(f"{corpus}@2", c, 3, "1e-3", 3, 1, "step")
     sa = load_checkpoint(os.path.join(a, "ckpt.pt"), "cpu")[1]["model_state"]
     sb = load_checkpoint(os.path.join(b, "ckpt.pt"), "cpu")[1]["model_state"]
     sc = load_checkpoint(os.path.join(c, "ckpt.pt"), "cpu")[1]["model_state"]

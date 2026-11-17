@@ -7,33 +7,40 @@ reported. Frames stay uint8 on the training device, as in the policy
 dataset (toy_wm/train/dataset.py); normalisation is the policy's
 (norm_pixels, norm_proprio) at batch time.
 
-A sample is an anchor (episode, t) with 0 <= t <= T - CHUNK and
-J_valid = min(UNROLL, (T - t) // CHUNK, shake limit) >= 1 later time
-points t + 8j (shake limit: (s - t) // CHUNK for the first impulse step
-s >= t of a shake applied inside the saved segment; none otherwise).
-A batch returns, for the N_TIMES points t, t+8, ..., t+8*UNROLL:
+A sample is an anchor (episode, t) with 0 <= t <= T - CHUNK whose FREE
+steps L = min(HORIZON, T - t, s - t) are >= CHUNK (s: the first impulse
+step s >= t of a shake applied inside the saved segment; none otherwise).
+Equivalently J_valid = min(UNROLL, L // CHUNK) >= 1 later points at the
+8-step spacing. The anchor set does not depend on the predictor variant
+(R9 amendment #8): every variant draws the same anchors.
+
+A batch is drawn at a supervision spacing `every` (the model's
+cfg.sup_every: 8, or 4 for step_dense) and returns, for the 1 + P time
+points t, t+every, ..., t+HORIZON (P = HORIZON / every):
 
   INPUTS (batch["inputs"], the only tensors the model reads)
-    obs_t, obs_tm1  [B, N_TIMES, 3, H, W] normalised frames (frame t-1 of
+    obs_t, obs_tm1  [B, 1+P, 3, H, W] normalised frames (frame t-1 of
                     an episode's frame 0 is frame 0, as in the policy);
-    proprio         [B, N_TIMES, 4] normalised;
-    actions         [B, CHUNK*UNROLL, 3] the EXECUTED actions of steps
-                    t .. t+8*UNROLL-1 (`exec_actions` when the episode
-                    has them, else `actions`), zero where invalid.
+    proprio         [B, 1+P, 4] normalised;
+    actions         [B, HORIZON, 3] the EXECUTED actions of steps
+                    t .. t+HORIZON-1 (`exec_actions` when the episode
+                    has them, else `actions`), zero past the last valid
+                    point.
   LABELS (batch["labels"], read-out loss only; never a model input)
-    state, state_mask [B, N_TIMES, STATE_DIM] from `state_targets`: object
+    state, state_mask [B, 1+P, STATE_DIM] from `state_targets`: object
                     x and z of THAT frame (priv_state, label side, SPEC
                     §9) and the effector from proprioception.
-  valid             [B, UNROLL] float: point j = 1..UNROLL is in the
-                    episode AND no shake impulse step s has
-                    t <= s < t + 8j (R9 amendment #5: impulses are applied
-                    before the world step at s, windows.shake_steps; the
-                    impulse cannot be predicted from the actions). Valid
-                    points are a prefix (J_valid of them); invalid points
-                    repeat the last valid point and are masked out of
-                    every loss term. An anchor needs J_valid >= 1, so an
-                    anchor with an impulse in its first 8 steps is dropped.
-                    Read-out labels of every frame are unaffected.
+  valid             [B, P] float: point j = 1..P (offset every*j) is in
+                    the episode AND no shake impulse step s has
+                    t <= s < t + every*j (R9 amendment #5: impulses are
+                    applied before the world step at s,
+                    windows.shake_steps; the impulse cannot be predicted
+                    from the actions), i.e. every*j <= L. Valid points
+                    are a prefix; invalid points repeat the last valid
+                    point and are masked out of every loss term. Since
+                    L >= CHUNK, every point up to t + CHUNK is valid for
+                    every anchor. Read-out labels of every frame are
+                    unaffected.
 
 priv_state is read only through `object_xz_frames` to build the labels;
 nothing derived from it is placed in batch["inputs"].
@@ -48,7 +55,7 @@ import torch
 
 from toy_wm.data.schema import read_episode
 from toy_wm.train.dataset import _schedule_of, norm_pixels, norm_proprio
-from toy_wm.wm.model import ACT_DIM, N_TIMES
+from toy_wm.wm.model import ACT_DIM, HORIZON
 from toy_wm.wm.state import (CHUNK, STATE_DIM, UNROLL, object_xz_frames,
                              state_targets)
 from toy_wm.wm.windows import shake_steps
@@ -57,7 +64,7 @@ from toy_wm.world.raster import OBS_PX
 FRAME_BYTES = OBS_PX * OBS_PX * 3                  # uint8 pixels per frame
 # float32 per frame beside the pixels: proprio 4, action 3, state + mask
 FRAME_EXTRA_BYTES = 4 * (4 + ACT_DIM + 2 * STATE_DIM)
-ANCHOR_BYTES = 8 * 5                               # five int64 per anchor
+ANCHOR_BYTES = 8 * 6                               # six int64 per anchor
 
 
 @dataclass
@@ -70,7 +77,8 @@ class WMDataset:
     state_mask: torch.Tensor     # [F, STATE_DIM] LABEL mask
     anchor_frame: torch.Tensor   # [A] long global frame index of t
     anchor_start: torch.Tensor   # [A] long the episode's frame-0 index
-    anchor_jvalid: torch.Tensor  # [A] long J_valid in 1..UNROLL
+    anchor_jvalid: torch.Tensor  # [A] long J_valid in 1..UNROLL (8-step)
+    anchor_free: torch.Tensor    # [A] long free steps L in CHUNK..HORIZON
     anchor_ep: torch.Tensor      # [A] long episode number (load order)
     anchor_t: torch.Tensor       # [A] long t within the episode
     n_anchors: int
@@ -81,19 +89,24 @@ class WMDataset:
         return torch.randint(self.n_anchors, (n,), generator=gen).to(
             self.anchor_frame.device)
 
-    def batch(self, idx: torch.Tensor) -> dict:
-        """{"inputs", "labels", "valid"} for anchors idx (module doc)."""
+    def batch(self, idx: torch.Tensor, every: int) -> dict:
+        """{"inputs", "labels", "valid"} for anchors idx at supervision
+        spacing `every` (a divisor of CHUNK; module doc)."""
+        if every < 1 or CHUNK % every:
+            raise ValueError(f"batch: every={every} must divide CHUNK "
+                             f"{CHUNK}")
+        npt = HORIZON // every
         dev = self.anchor_frame.device
         f0 = self.anchor_frame[idx]
         st = self.anchor_start[idx]
-        jv = self.anchor_jvalid[idx]
-        j = torch.arange(N_TIMES, device=dev)
-        f = f0[:, None] + CHUNK * torch.minimum(j[None], jv[:, None])
+        jv = torch.clamp(self.anchor_free[idx] // every, max=npt)
+        j = torch.arange(npt + 1, device=dev)
+        f = f0[:, None] + every * torch.minimum(j[None], jv[:, None])
         fm1 = torch.maximum(f - 1, st[:, None])
-        valid = (torch.arange(1, UNROLL + 1, device=dev)[None]
+        valid = (torch.arange(1, npt + 1, device=dev)[None]
                  <= jv[:, None]).to(torch.float32)
-        k = torch.arange(CHUNK * UNROLL, device=dev)
-        a_ok = k[None] < CHUNK * jv[:, None]
+        k = torch.arange(HORIZON, device=dev)
+        a_ok = k[None] < every * jv[:, None]
         a_idx = torch.where(a_ok, f0[:, None] + k[None], f0[:, None])
         actions = self.actions[a_idx] * a_ok[..., None].to(torch.float32)
         return {
@@ -151,17 +164,25 @@ def segment_shake_steps(meta: dict) -> list:
     return shake_steps(meta)
 
 
+def anchor_free_steps(T: int, shakes: list) -> np.ndarray:
+    """int64 [T - CHUNK + 1]: free steps L of anchors t = 0 .. T - CHUNK:
+    the largest L <= HORIZON with t + L <= T and no impulse step s with
+    t <= s < t + L. A time point t + o (o >= 1) is valid iff o <= L."""
+    ts = np.arange(0, T - CHUNK + 1, dtype=np.int64)
+    free = np.minimum(HORIZON, T - ts)
+    for s in shakes:
+        hit = ts <= s
+        free[hit] = np.minimum(free[hit], s - ts[hit])
+    return free
+
+
 def anchor_jvalid(T: int, shakes: list) -> np.ndarray:
     """int64 [T - CHUNK + 1]: J_valid of anchors t = 0 .. T - CHUNK: the
     largest j <= UNROLL with t + CHUNK*j <= T and no impulse step s with
     t <= s < t + CHUNK*j (0 = no valid later point; such anchors are
-    dropped). Validity is a prefix in j by construction."""
-    ts = np.arange(0, T - CHUNK + 1, dtype=np.int64)
-    jv = np.minimum(UNROLL, (T - ts) // CHUNK)
-    for s in shakes:
-        hit = ts <= s
-        jv[hit] = np.minimum(jv[hit], (s - ts[hit]) // CHUNK)
-    return jv
+    dropped), i.e. min(UNROLL, L // CHUNK). Validity is a prefix in j by
+    construction."""
+    return np.minimum(UNROLL, anchor_free_steps(T, shakes) // CHUNK)
 
 
 def _episode(path: str) -> dict:
@@ -197,7 +218,7 @@ def load_wm_corpus(specs: list, device: str) -> tuple:
         raise ValueError(f"a corpus is listed twice: {specs}")
     lists = {k: [] for k in ("obs", "proprio", "actions", "state",
                              "state_mask")}
-    a_frame, a_start, a_jv, a_ep, a_t = [], [], [], [], []
+    a_frame, a_start, a_jv, a_free, a_ep, a_t = [], [], [], [], [], []
     per_corpus = []
     offset, n_ep = 0, 0
     for (d, n), spec in zip(parsed, specs):
@@ -217,6 +238,7 @@ def load_wm_corpus(specs: list, device: str) -> tuple:
             T = ep["T"]
             for k in lists:
                 lists[k].append(ep[k])
+            free_all = anchor_free_steps(T, ep["shakes"])
             jv_all = anchor_jvalid(T, ep["shakes"])
             jv_free = anchor_jvalid(T, [])
             keep = jv_all >= 1
@@ -225,6 +247,7 @@ def load_wm_corpus(specs: list, device: str) -> tuple:
                 a_frame.append(offset + ts)
                 a_start.append(np.full(ts.size, offset))
                 a_jv.append(jv_all[keep])
+                a_free.append(free_all[keep])
                 a_ep.append(np.full(ts.size, n_ep))
                 a_t.append(ts)
             else:
@@ -258,6 +281,7 @@ def load_wm_corpus(specs: list, device: str) -> tuple:
         anchor_frame=cat(a_frame, np.int64),
         anchor_start=cat(a_start, np.int64),
         anchor_jvalid=torch.from_numpy(jv.astype(np.int64)).to(device),
+        anchor_free=cat(a_free, np.int64),
         anchor_ep=cat(a_ep, np.int64),
         anchor_t=cat(a_t, np.int64),
         n_anchors=int(jv.size),

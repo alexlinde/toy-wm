@@ -11,8 +11,9 @@ z of a frame are quantities that single frame shows (SPEC §9; R9 design
 §9 item 2, signed 2026-11-17). priv_state never enters a model input.
 The effector entries come from proprioception, which is a model input.
 
-One predictor application advances CHUNK control steps; training unrolls
-UNROLL applications.
+CHUNK control steps are the unit of the public forecast (`predict`); training
+unrolls UNROLL chunks. How many predictor applications make a chunk depends on
+the variant (toy_wm/wm/model.py: 1 for the jump variants, 8 for the step ones).
 """
 import numpy as np
 

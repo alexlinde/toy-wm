@@ -275,11 +275,12 @@ def test_batch_size_does_not_change_cases(fx, oracle):
         np.testing.assert_array_equal(C1[k], C2[k])
 
 
-def test_outputs_recompute_bars_and_cli(fx, tmp_path):
+@pytest.mark.parametrize("variant", ["jump", "step_dense"])
+def test_outputs_recompute_bars_and_cli(fx, tmp_path, variant):
     from toy_wm.wm.model import WorldModel, save_checkpoint, wm_config
     torch.manual_seed(0)
     ck = str(tmp_path / "ckpt.pt")
-    save_checkpoint(ck, WorldModel(wm_config()),
+    save_checkpoint(ck, WorldModel(wm_config(variant)),
                     {"step": 0, "seed": 0, "corpora": ["x"],
                      "corpus_report": {}})
     out = str(tmp_path / "eval")
@@ -297,7 +298,8 @@ def test_outputs_recompute_bars_and_cli(fx, tmp_path):
         sys.argv = old
     with open(os.path.join(out, "eval.json")) as f:
         ev = json.load(f)
-    assert ev["ckpt_meta"] == {"seed": 0, "corpora": ["x"], "step": 0}
+    assert ev["ckpt_meta"] == {"variant": variant, "seed": 0,
+                               "corpora": ["x"], "step": 0}
     C = EV.load_npz(os.path.join(out, "cases.npz"))
     BC = EV.load_npz(os.path.join(out, "branch_cases.npz"))
     again = json.loads(json.dumps(EV.compute_bars(C, BC)))
