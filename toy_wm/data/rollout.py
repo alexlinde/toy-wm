@@ -171,9 +171,14 @@ def _run_steps(world: World, policy, tracker, n_steps: int,
                record_obs: bool, noise_rng, action_noise: float,
                schedule, shake) -> _Steps:
     """The shared step loop. Runs at most n_steps; stops early when the
-    tracker fires. Does NOT append the final (post-loop) frame/state."""
+    tracker fires, except under the play policy (R9 amendment #5: it has
+    no task, so a finish is an accident; it always runs n_steps and is
+    never recorded as a success). Does NOT append the final (post-loop)
+    frame/state."""
+    from toy_wm.data.play import PlayPolicy
     from toy_wm.teachers.base import PixelPolicy
     is_pixel = isinstance(policy, PixelPolicy)
+    task_free = isinstance(policy, PlayPolicy)
     st = _Steps([], [], [], [], [], [], [], TERM_TIMEOUT, -1)
     for t in range(n_steps):
         frame = world.render_obs() if (record_obs or is_pixel) else None
@@ -214,7 +219,7 @@ def _run_steps(world: World, policy, tracker, n_steps: int,
             _apply_shake(world, shake, t)
         world.step(executed)
 
-        if tracker.update(world.priv_state()):
+        if tracker.update(world.priv_state()) and not task_free:
             st.termination = TERM_SUCCESS
             st.t_success = t
             break

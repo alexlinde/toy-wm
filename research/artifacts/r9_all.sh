@@ -1,22 +1,22 @@
 #!/bin/bash
 # Box-side R9 step 1 chain: train the world-model runs of this box, then evaluate them.
-# usage: r9_all.sh <repo root> <python exe> <layout> <concurrency> <steps> <log_every> <devices> <pace_max_h> <state dir>
-#   layout / devices as in r9_jobs.py (which must sit in <state dir>); pace_max_h: stop if the first logged
+# usage: r9_all.sh <repo root> <python exe> <arms> <layout> <concurrency> <steps> <log_every> <devices> <pace_max_h> <state dir>
+#   arms / layout / devices as in r9_jobs.py (which must sit in <state dir>); pace_max_h: stop if the first logged
 #   pace projects the training alone past this many hours.
 # <state dir>/status final line: R9_DONE | R9_FAILED <what> | R9_STOP slow <projected hours>
-ROOT=$1; PY=$2; LAYOUT=$3; CONC=$4; STEPS=$5; LOGE=$6; DEVS=$7; PACE_MAX_H=$8; SD=$9
-[ -n "$SD" ] || { echo "usage: r9_all.sh root py layout conc steps log_every devices pace_max_h statedir"; exit 2; }
+ROOT=$1; PY=$2; ARMS=$3; LAYOUT=$4; CONC=$5; STEPS=$6; LOGE=$7; DEVS=$8; PACE_MAX_H=$9; SD=${10}
+[ -n "$SD" ] || { echo "usage: r9_all.sh root py arms layout conc steps log_every devices pace_max_h statedir"; exit 2; }
 cd "$ROOT" || exit 2; mkdir -p "$SD"
 ST=$SD/status; : > "$ST"
 git log --oneline 2>/dev/null | sed -n 1p | cut -c1-70 >> "$ST"
 plan() {  # $1 stage
-  $PY -I "$SD/r9_jobs.py" "$ROOT" "$PY" "$1" "$LAYOUT" "$STEPS" "$LOGE" "$DEVS" "$SD/$1.json" >> "$ST" 2>&1
+  $PY -I "$SD/r9_jobs.py" "$ROOT" "$PY" "$1" "$ARMS" "$LAYOUT" "$STEPS" "$LOGE" "$DEVS" "$SD/$1.json" >> "$ST" 2>&1
 }
 pace_guard() {  # $1 = runner pid. Reads the first logged row (step == LOGE) of any run of this box.
   local RUNNER=$1 W H F
   while kill -0 "$RUNNER" 2>/dev/null; do
     for F in "$ROOT"/runs/r9/wm/*/train_log.jsonl; do
-      if [ -f "$F" ]; then
+      if [ -f "$F" ] && [ ! -f "$(dirname "$F")/train_done.json" ]; then
         W=$($PY -I -c '
 import json,sys
 for l in open(sys.argv[1]):

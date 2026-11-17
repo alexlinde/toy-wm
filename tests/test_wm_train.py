@@ -1,5 +1,5 @@
-"""R9 world-model data selection (DIR@N), executed actions, refusals, and
-the trainer CLI (toy_wm/wm/train.py) on a tiny fixture corpus."""
+"""R9 world-model data selection (DIR@N), executed actions, refusals, shake
+masking (amendment #5), and the trainer CLI (toy_wm/wm/train.py) on a tiny fixture corpus."""
 
 import json
 import os
@@ -14,9 +14,10 @@ torch = pytest.importorskip("torch")
 from toy_wm.data.collect import run_collection  # noqa: E402
 from toy_wm.data.rollout import PerturbSpec  # noqa: E402
 from toy_wm.data.schema import read_episode  # noqa: E402
-from toy_wm.wm.dataset import load_wm_corpus, parse_corpus_spec  # noqa: E402
+from toy_wm.wm.dataset import (anchor_jvalid, load_wm_corpus,  # noqa: E402
+                               parse_corpus_spec)
 from toy_wm.wm.model import load_checkpoint  # noqa: E402
-from toy_wm.wm.state import CHUNK  # noqa: E402
+from toy_wm.wm.state import CHUNK, UNROLL  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -83,24 +84,110 @@ def test_executed_actions_are_used(pert_corpus, tmp_path):
         assert not ds.actions[off + T].any()      # last frame row: no step
         off += T + 1
     assert differ        # the bursts changed some executed action
-    # a perturbed segment without exec_actions, and an in-segment shake,
-    # are refused
-    for name, edit in (("noexec", "noexec"), ("shake", "shake")):
-        d = str(tmp_path / name)
-        shutil.copytree(pert_corpus, d)
-        r = _index(d)[0]
-        p = os.path.join(d, f"{r['episode_id']}.npz")
-        arrays, meta = read_episode(p)
-        if edit == "noexec":
-            del arrays["exec_actions"]
-        else:
-            meta["shake"] = {"spec": {}, "schedule": [
-                {"t": 1, "impulses": [[1.0, 0.0], [0.0, 0.0]]}]}
-        np.savez_compressed(p, meta=np.array(json.dumps(meta, sort_keys=True)),
-                            **arrays)
-        with pytest.raises(ValueError, match="exec_actions" if edit ==
-                           "noexec" else "shake"):
-            load_wm_corpus([d], "cpu")
+    # a perturbed segment without exec_actions is refused
+    d = str(tmp_path / "noexec")
+    shutil.copytree(pert_corpus, d)
+    r = _index(d)[0]
+    p = os.path.join(d, f"{r['episode_id']}.npz")
+    arrays, meta = read_episode(p)
+    del arrays["exec_actions"]
+    _rewrite(p, arrays, meta)
+    with pytest.raises(ValueError, match="exec_actions"):
+        load_wm_corpus([d], "cpu")
+
+
+def _rewrite(p, arrays, meta):
+    np.savez_compressed(p, meta=np.array(json.dumps(meta, sort_keys=True)),
+                        **arrays)
+
+
+def _shaken_copy(src, dst, shake_ts, phase):
+    """Copy corpus src to dst with a hand-written shake schedule on its
+    first episode (phase None = inside the segment, "driver" = before)."""
+    shutil.copytree(src, dst)
+    r = _index(dst)[0]
+    p = os.path.join(dst, f"{r['episode_id']}.npz")
+    arrays, meta = read_episode(p)
+    meta["shake"] = {"spec": {}, "schedule": [
+        {"t": t, "impulses": [[1.0, 0.0], [0.0, 0.0]]} for t in shake_ts]}
+    if phase is not None:
+        meta["shake"]["phase"] = phase
+    _rewrite(p, arrays, meta)
+    return r["T"]
+
+
+def _brute_jvalid(T, t, shakes):
+    """The masking rule by its definition: point j is valid iff
+    t + 8j <= T and no impulse s with t <= s < t + 8j, and every earlier
+    point is valid."""
+    j = 0
+    while j < UNROLL:
+        nxt = j + 1
+        if t + CHUNK * nxt > T or any(t <= s < t + CHUNK * nxt
+                                      for s in shakes):
+            break
+        j = nxt
+    return j
+
+
+def test_shaken_episode_masks_forecast_points(corpus, tmp_path):
+    """Hand-checked masking on a fixture episode with impulses at steps 3
+    and 20 (applied before the world step at s): anchors 0-3 and 13-20
+    have no valid later point and are dropped; anchor 4 keeps j = 1, 2
+    (t + 16 = 20 <= s is allowed, t + 24 is not); anchors 5-12 keep
+    j = 1 only; anchor 21 is past both impulses."""
+    shakes = [20, 3]                       # unsorted on purpose
+    d = str(tmp_path / "shaken")
+    T = _shaken_copy(corpus, d, shakes, None)
+    assert T >= 21 + CHUNK * UNROLL        # the fixture is long enough
+    assert anchor_jvalid(T, []).tolist() == [_brute_jvalid(T, t, [])
+                                             for t in range(T - CHUNK + 1)]
+    jv = anchor_jvalid(T, sorted(shakes))
+    assert jv.tolist() == [_brute_jvalid(T, t, shakes)
+                           for t in range(T - CHUNK + 1)]
+    assert jv[0:4].tolist() == [0, 0, 0, 0]
+    assert jv[4] == 2 and jv[5:13].tolist() == [1] * 8
+    assert jv[13:21].tolist() == [0] * 8
+    assert jv[21] == UNROLL
+    ds, rep = load_wm_corpus([d], "cpu")
+    ds0, rep0 = load_wm_corpus([corpus], "cpu")
+    sh = rep["shakes"]
+    assert sh["episodes_with_shakes"] == 1
+    assert sh["anchors_dropped_by_shakes"] == 12
+    free = anchor_jvalid(T, [])
+    keep = jv >= 1
+    assert sh["time_points_masked_by_shakes"] == int((free - jv)[keep].sum())
+    assert rep["anchors"] == rep0["anchors"] - 12
+    assert rep["corpora"][0]["episodes_with_shakes"] == 1
+    # first episode's anchors: kept t and their J_valid
+    first = ds.anchor_ep == 0
+    assert ds.anchor_t[first].tolist() == [t for t in range(T - CHUNK + 1)
+                                           if jv[t] >= 1]
+    assert ds.anchor_jvalid[first].tolist() == [int(x) for x in jv[keep]]
+    # the batch valid mask is the prefix J_valid; anchor t = 4 -> [1,1,0,0]
+    i4 = int(torch.nonzero(first & (ds.anchor_t == 4))[0, 0])
+    b = ds.batch(torch.tensor([i4]))
+    assert b["valid"][0].tolist() == [1.0, 1.0, 0.0, 0.0]
+    assert not b["inputs"]["actions"][0, CHUNK * 2:].any()
+    # read-out labels and every frame row are unaffected by the shake
+    assert torch.equal(ds.state, ds0.state)
+    assert torch.equal(ds.state_mask, ds0.state_mask)
+    assert torch.equal(ds.frames, ds0.frames)
+    assert torch.equal(ds.actions, ds0.actions)
+    # other episodes untouched
+    assert torch.equal(ds.anchor_jvalid[~first], ds0.anchor_jvalid[
+        ds0.anchor_ep != 0])
+
+
+def test_driver_phase_shake_masks_nothing(corpus, tmp_path):
+    d = str(tmp_path / "driver")
+    _shaken_copy(corpus, d, [3, 20], "driver")
+    ds, rep = load_wm_corpus([d], "cpu")
+    ds0, rep0 = load_wm_corpus([corpus], "cpu")
+    assert rep["shakes"] == {"episodes_with_shakes": 0,
+                             "anchors_dropped_by_shakes": 0,
+                             "time_points_masked_by_shakes": 0}
+    assert torch.equal(ds.anchor_jvalid, ds0.anchor_jvalid)
 
 
 def _train(demos, out, steps, lr, log_every, seed):

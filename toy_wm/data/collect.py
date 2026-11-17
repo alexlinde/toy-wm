@@ -173,6 +173,10 @@ def make_policy(name: str, seed_path: str, device: str):
         return _auto4_policy(STOP_FRAC_V2)
     if name == "teacher:auto4x2_v2":
         return _auto4x2_policy()
+    if name == "play:v1":
+        # R9 amendment #5: seeded task-free play (never imitated)
+        from toy_wm.data.play import PlayPolicy
+        return PlayPolicy(CONSTANTS, seed_path)
     if name.startswith("ckpt:"):
         if not device:
             raise ValueError("ckpt policies require an explicit --device")
