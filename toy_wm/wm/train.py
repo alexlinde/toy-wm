@@ -60,6 +60,13 @@ def main():
     torch.backends.cudnn.deterministic = True
     torch.backends.cudnn.benchmark = False
 
+    # provenance first: a repo without git must fail before training, not
+    # at the checkpoint write after it
+    repo = os.path.dirname(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))))
+    code_sha = git_sha(repo)
+    versions = {**dep_versions(), "torch": torch.__version__}
+
     specs = a.demos.split(",")
     ds, report = load_wm_corpus(specs, a.device)
     print("DATASET:", json.dumps(report, indent=1), flush=True)
@@ -118,13 +125,11 @@ def main():
                 t_last, s_last = now, step
 
     seconds = time.time() - t0
-    repo = os.path.dirname(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))))
     save_checkpoint(ckpt_path, model, {
         "step": a.steps, "seed": a.seed, "corpora": specs,
         "corpus_report": report, "argv": sys.argv,
-        "code_git_sha": git_sha(repo), "constants_hash": CONSTANTS_HASH,
-        "versions": {**dep_versions(), "torch": torch.__version__},
+        "code_git_sha": code_sha, "constants_hash": CONSTANTS_HASH,
+        "versions": versions,
         "n_params": n_params,
     })
     done = {"steps": a.steps, "seconds": round(seconds, 1),
