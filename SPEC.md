@@ -1,5 +1,13 @@
 # toy-wm — SPEC (founded 2026-08-20)
 
+> **How to read this file (2026-11-17).** §1–§10 are the contract and
+> history of the VLA phase, closed and tagged `vla-v1`. In force for
+> the world-model phase: §4 (discipline), §5 (compute posture, with
+> the $500 program cap), §9 (`priv_state` is never a model input;
+> labels only for what a single frame shows), §11 (this phase), and
+> the iron rules in CLAUDE.md. Code comments that cite "SPEC §N" or
+> "SPEC A7" mean this file.
+
 **The contract.** This project is a RECIPE LAB. Its product is mechanism
 knowledge — which ingredients make end-to-end learned control work, and
 where each one stops — not checkpoints, not a deployed system. It exists
@@ -328,3 +336,30 @@ things are in the current frame. It does not predict future
 observations or states and does not plan through predictions, so it
 is not a world model in the usual sense; THESIS B4's full
 future-prediction objective was never run here.
+
+## 11. Amendment 2026-11-17 — reopened for a world-model phase (user gate)
+
+**Decision (user, 2026-11-17, the same day as §10):** asked whether
+the result counts as a world model and told it does not, the user
+chose to "label this version as 'VLA' and continue in this project to
+see if we can train a future prediction target", then: "Occlusion is
+a good test, we can consider if step 1 is successful. Let's apply the
+VLA tag and write a spec for step 1." And: "I still consider the
+frontier parity for the VLA phase a success for the project."
+
+- §10's parity declaration stands. The VLA phase is closed at tag
+  `vla-v1`; the shipped pair and the live page are unchanged by this
+  phase until a design says otherwise.
+- The project keeps its name. A rename to toy-vla was considered and
+  dropped.
+- **The world-model phase.** Question: can a model that predicts
+  what happens next be built in this world and trusted as a model.
+  Step 1 is `research/2026-11-17_r9_design.md` (R9). Each later step
+  (a job for the model; an occlusion world) needs its own design and
+  the user's go.
+- **Rules carried unchanged:** the iron rules (CLAUDE.md), §9's label
+  rule, design of record with pre-registered bars before data, the
+  RUNBOOK launch gate, the $500 program cap (about $328 spent).
+- **Records.** The VLA phase's THESIS.md and RESULTS.md moved to
+  `archive/vla/` with a one-page summary. RESULTS.md at the top level
+  starts again for this phase.

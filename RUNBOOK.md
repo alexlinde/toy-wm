@@ -127,7 +127,7 @@ Standing launch rules (each one paid-for upstream):
     verified: `toywm_r7` (59,155 files, 6.15 GB), `toywm_r7b` (32,300,
     4.60 GB), `toywm_r7c` (89,345, 3.63 GB), `toywm_r8` (94,318,
     4.39 GB; includes runs/bind and runs/r8p4). Manifest sha256s are
-    in RESULTS R8.
+    in `archive/vla/RESULTS.md` R8.
   - The tool refuses symlinks. Stage with `cp -al` into a scratch dir
     on the same filesystem, write the links and their targets to a
     `SYMLINKS.tsv` in the staged root, delete the staged links, then

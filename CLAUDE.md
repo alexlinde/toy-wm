@@ -1,24 +1,22 @@
 # toy-wm — entry point
 
-Orientation order (every session): SPEC.md → THESIS.md → LEARNINGS.md
-(section B before writing code) → RUNBOOK.md → research/README.md.
-**PROJECT CLOSED 2026-11-17 (user gate, SPEC §10):** the user declared
-frontier parity at this scale after R8; no rung is active or planned.
-Possible later work: UX refinement of the web page (not a rung). It
-was reopened above R5 on 2026-11-07 (SPEC §7). **R7, R7b, R7c CLOSED 2026-11-13/14** (RESULTS.md
-entries, newest first; `research/2026-11-10_r7_design.md`,
-`2026-11-13_r7b_retrain_design.md`, `2026-11-13_r7c_instruction_design.md`):
-R7 joint RL cleared the F2 endgame class but cost F4 and failed
-distillation; R7b's recovery bundle (R3) stands, RL not adopted; R7c
-swapped the marker for instruction tokens (FILMG-J + TAKE). **R6
-CLOSED 2026-11-07:** RESULTS.md R6 + `research/2026-11-07_r6_design.md`
-(amendments #1–#6) + THESIS B11 annotation. **R8 CLOSED
-2026-11-17** (RESULTS.md R8; `research/2026-11-14_r8_design.md`
-amendments #43, #44): 128 px world, wider instruction space, a
-language layer that owns "done"; the from-scratch retrain is the
-shipped pair (`p4_take_s0` + `p4_lang_s0`). Closed ladder
-R0–R5: RESULTS.md + `research/2026-08-22_r5_stepup_memo.md`.
-Grep research/ before designing anything (LEARNINGS B11).
+**Phase: WORLD MODEL (reopened 2026-11-17, SPEC §11).** The VLA phase
+is closed and tagged `vla-v1`; the user counts its frontier parity as
+a success. The open question is whether a world model can be built
+here. Active design: `research/2026-11-17_r9_design.md` (step 1:
+build it and measure it as a model; PROPOSED until the user signs its
+§9). Occlusion and any control use wait for step 1.
+
+Orientation order (every session): this file → SPEC.md §11 and the
+"in force" list at its top → LEARNINGS.md (A6 on world models;
+section B before writing code) → RUNBOOK.md → the active design.
+
+The VLA phase's records are closed and NOT part of orientation; open
+them only when a question needs them: `archive/vla/README.md` (one
+page: what was built, the recipe of record, what carries over),
+`archive/vla/RESULTS.md`, `archive/vla/THESIS.md`, SPEC §1–§10, the
+R0–R8 designs in `research/` (index: research/README.md). Grep
+research/ before designing anything (LEARNINGS B11).
 
 ## Commands
 
