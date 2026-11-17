@@ -136,6 +136,17 @@ Standing launch rules (each one paid-for upstream):
 - Pull renders/JSONs to local before teardown, always; boxes are
   transient.
 
+- **SSH on a fresh box can be throttled (R9, 2026-11-17).** Internet
+  scanners filled the box's unauthenticated slots (`MaxStartups`) and
+  most new connections were dropped for ten minutes at $15.92/h. Open
+  one persistent connection and run everything through it:
+  `-o ControlMaster=auto -o ControlPath=$HOME/.ssh/cm-<box>
+  -o ControlPersist=120m` (the path must be short), for ssh, scp and
+  `rsync -e`. Retry until the first connection lands.
+- **World-model runs (R9):** one run needs about 15 GB on the card
+  (frames held on the GPU) and does 80,000 steps in 30 min alone on an
+  A100.
+
 ## Teardown checklist (every session)
 
 0. **Idle rule (user directive 2026-11-07): any box idle > 1 h is torn

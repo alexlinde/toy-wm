@@ -45,7 +45,12 @@ def mcnemar_exact(b: int, c: int) -> float:
     n = b + c
     if n == 0:
         return 1.0
-    t = sum(math.comb(n, i) for i in range(0, min(b, c) + 1)) * 0.5 ** n
+    # exact binomial tail in log space (n can be in the thousands: the
+    # integer sum times 0.5 ** n overflows a float)
+    ln2 = math.log(2.0)
+    t = sum(math.exp(math.lgamma(n + 1) - math.lgamma(i + 1)
+                     - math.lgamma(n - i + 1) - n * ln2)
+            for i in range(0, min(b, c) + 1))
     return min(1.0, 2.0 * t)
 
 
