@@ -11,11 +11,12 @@ import { NEVER_TRAINED, OBJ_COLOR_NAMES, Pairing, TILE_COLOR_NAMES }
   from "../lib/scenes4";
 
 /* =========================================================================
- * LAB NUMBERS — the shipped pair (R8): the widened-instruction policy,
- * seed 1 of 3 (the median), and System 2 language seed 1 (the median by
- * SYS-2 trained rows). 128 px world. Every figure below is the lab's
- * measurement (R8 design amendments #20 and #22); the sentences in
- * DETAILS quote them. Nothing here is computed by the page.
+ * LAB NUMBERS — the shipped pair (R8 Phase 4, the from-scratch retrain):
+ * policy `p4_take_s0` (seed 0 of 3, the median) and System 2
+ * `p4_lang_s0` (language seed 0, the median by SYS-2 trained rows).
+ * 128 px world. Every figure below is the lab's measurement (R8 design
+ * amendment #43); the sentences in DETAILS quote them. Nothing here is
+ * computed by the page.
  * ======================================================================= */
 export interface Frac { k: number; n: number }
 export const fmtFrac = (f: Frac): string =>
@@ -24,41 +25,43 @@ export const pct = (f: Frac): string => `${(100 * f.k / f.n).toFixed(1)}%`;
 export const LAB = {
   // ---- the policy alone, instruction ids given directly ----------------
   /** this seed: trained instructions, 850 fresh scenes */
-  singleTrained: { k: 850, n: 850 } as Frac,
+  singleTrained: { k: 848, n: 850 } as Frac,
   /** this seed: near-miss starts, trained instructions */
-  nearMissTrained: { k: 172, n: 174 } as Frac,
+  nearMissTrained: { k: 173, n: 174 } as Frac,
   /** this seed: a tile colour never paired with that object in training */
   neverTile: { k: 128, n: 129 } as Frac,
-  /** this seed: blue to the pedestal (blue is never put on the pedestal in training) */
-  neverBluePed: { k: 15, n: 101 } as Frac,
+  /** this seed: blue to the pedestal (never demonstrated; located in co-training) */
+  neverBluePed: { k: 101, n: 101 } as Frac,
   /** this seed: shoved mid-episode, trained instructions */
-  disturbedTrained: { k: 764, n: 850 } as Frac,
+  disturbedTrained: { k: 792, n: 850 } as Frac,
   /** three policy seeds pooled */
-  pooledTrained: { k: 2546, n: 2550 } as Frac,
+  pooledTrained: { k: 2544, n: 2550 } as Frac,
   pooledNearMiss: { k: 519, n: 522 } as Frac,
-  pooledNeverTile: { k: 386, n: 387 } as Frac,
-  pooledNeverBluePed: { k: 121, n: 303 } as Frac,
+  pooledNeverTile: { k: 384, n: 387 } as Frac,
+  pooledNeverBluePed: { k: 303, n: 303 } as Frac,
   // ---- the whole system (typed words -> System 2 -> policy) ------------
   /** shipped pair: trained instructions, fresh scenes + near-miss starts */
-  systemSingle: { k: 1022, n: 1024 } as Frac,
+  systemSingle: { k: 1021, n: 1024 } as Frac,
   /** the same rows, the policy given the instruction ids directly */
-  systemTok: { k: 1022, n: 1024 } as Frac,
+  systemTok: { k: 1021, n: 1024 } as Frac,
+  /** shipped pair, the same rows: said done when the lab's rule did not hold */
+  systemFalseDone: { k: 1, n: 1024 } as Frac,
   /** two instructions in one sentence */
-  systemTwo: { k: 248, n: 272 } as Frac,
+  systemTwo: { k: 255, n: 272 } as Frac,
   /** phrasings built from reference combinations never seen in training */
-  systemNewPhrasing: { k: 688, n: 694 } as Frac,
+  systemNewPhrasing: { k: 691, n: 694 } as Frac,
   /** three language seeds pooled */
   pooledSystem: { k: 3062, n: 3072 } as Frac,
-  pooledSystemTok: { k: 3066, n: 3072 } as Frac,
+  pooledSystemTok: { k: 3063, n: 3072 } as Frac,
   pooledFalseDone: { k: 4, n: 3072 } as Frac,
-  pooledTwo: { k: 739, n: 816 } as Frac,
+  pooledTwo: { k: 765, n: 816 } as Frac,
   // ---- the language layer alone (shipped seed) -------------------------
-  groundingTrained: { k: 1999, n: 2000 } as Frac,
-  groundingHeldout: { k: 1918, n: 2000 } as Frac,
-  /** done checks: 99.2% of 8,000 frames */
-  doneAcc: "99.2%",
+  groundingTrained: { k: 2000, n: 2000 } as Frac,
+  groundingHeldout: { k: 1986, n: 2000 } as Frac,
+  /** done checks: 99.0% of 8,000 frames */
+  doneAcc: "99.0%",
   doneN: 8000,
-  questionAcc: { k: 2986, n: 3000 } as Frac,
+  questionAcc: { k: 2991, n: 3000 } as Frac,
   whatNow: { k: 2987, n: 3000 } as Frac,
 };
 
@@ -250,7 +253,7 @@ export const DETAILS = {
     + "identical actions cannot.",
   resultsTitle: "How often it succeeds.",
   results: "The policy alone, given the instruction directly, is the "
-    + "widened-instruction policy, seed 1 of 3 (the median). On "
+    + "median of three training seeds. On "
     + `${LAB.singleTrained.n} fresh scenes with trained instructions it `
     + `succeeds ${fmtFrac(LAB.singleTrained)}; from near-miss starts `
     + `${fmtFrac(LAB.nearMissTrained)}. Pooled over the three seeds: `
@@ -258,24 +261,24 @@ export const DETAILS = {
     + "near-miss.",
   heldoutTitle: "The never-demonstrated pairings",
   heldoutResults: ` (${NEVER_TRAINED_TEXT}). A tile colour never paired `
-    + `with that object in training: ${fmtFrac(LAB.neverTile)} (three seeds `
-    + `pooled: ${fmtFrac(LAB.pooledNeverTile)}). Blue to the pedestal, which `
-    + `it does not manage: ${fmtFrac(LAB.neverBluePed)} (three seeds pooled: `
-    + `${fmtFrac(LAB.pooledNeverBluePed)}). In training blue is picked up only to be `
-    + "carried to a tile past the other object (179 of its 717 "
-    + "demonstrations), never to be placed on the pedestal; the policy "
-    + "mostly closes its gripper on nothing, and sometimes lifts "
-    + "the other object instead. A request like “move the blue one to the "
-    + "pedestal” is a real weakness of this model.",
+    + `with that object in a demonstration: ${fmtFrac(LAB.neverTile)} (three `
+    + `seeds pooled: ${fmtFrac(LAB.pooledNeverTile)}). Blue to the pedestal: `
+    + `${fmtFrac(LAB.neverBluePed)} (three seeds pooled: `
+    + `${fmtFrac(LAB.pooledNeverBluePed)}). No demonstration shows any of `
+    + "these four tasks. They are not unseen in every sense, though: "
+    + "during training the policy is asked to locate the object and the "
+    + "destination of every pairing in the scene, these four included, "
+    + "without being shown the actions. The previous model on this page, "
+    + "trained without that step, managed blue to the pedestal on 15 of "
+    + "101.",
   robustTitle: "Disturbance.",
   robust: "Shoved mid-episode (objects shaken and the gripper’s actions "
     + "briefly overridden), trained instructions: "
     + `${fmtFrac(LAB.disturbedTrained)}, against ${fmtFrac(LAB.singleTrained)} `
     + "undisturbed. “Nudge it” is a milder version of the same test.",
   seedTitle: "This page’s model.",
-  seed: "The policy is the widened-instruction policy, seed 1 of 3 (the "
-    + "median), on 128-pixel observations; the numbers above are that "
-    + "seed’s.",
+  seed: "The policy is the median of three training seeds, on "
+    + "128-pixel observations; the numbers above are that seed’s.",
   langTitle: "The language layer.",
   lang: "A small vision-language model (about 5 million parameters, "
     + "trained from scratch in the lab) reads one 128-pixel frame and a "
@@ -300,7 +303,7 @@ export const DETAILS = {
     + `Trained instructions, fresh scenes plus near-miss starts: `
     + `${fmtFrac(LAB.systemSingle)}, the same as feeding the policy the `
     + `instruction ids directly (${fmtFrac(LAB.systemTok)}). Said done when `
-    + "the lab’s rule did not hold: 0; never said done when it held: 0; "
+    + `the lab’s rule did not hold: ${fmtFrac(LAB.systemFalseDone)}; never said done when it held: 0; `
     + "wrong object or destination: 0. Two instructions in one sentence "
     + `(“… then …”): ${fmtFrac(LAB.systemTwo)} (${pct(LAB.systemTwo)}). `
     + "Phrasings built from reference combinations never seen in training: "
@@ -311,8 +314,8 @@ export const DETAILS = {
     + `${LAB.pooledFalseDone.n.toLocaleString("en-US")}, wrong pair 0 of `
     + `${LAB.pooledFalseDone.n.toLocaleString("en-US")}; two instructions `
     + `${fmtFrac(LAB.pooledTwo)} (${pct(LAB.pooledTwo)}).`,
-  langModel: "The language layer is language seed 1 of 3, the median by "
-    + "trained rows of the whole-system test, final checkpoint.",
+  langModel: "The language layer is the median of three language seeds "
+    + "by trained rows of the whole-system test, final checkpoint.",
   routingTitle: "Instruction or question?",
   langCompute: "Browser compute: the language model writes one word per "
     + "pass and keeps what it has already read in a cache, so a done "

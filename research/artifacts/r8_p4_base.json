@@ -1,0 +1,293 @@
+{
+ "stage": "base",
+ "seeds": [
+  0,
+  1,
+  2
+ ],
+ "root": "runs/r8p4/wide",
+ "tol_success": 5.0,
+ "base": {
+  "census": {
+   "f5": {
+    "per_seed": {
+     "0": {
+      "trained": [
+       848,
+       850
+      ],
+      "never_trained": [
+       228,
+       230
+      ]
+     },
+     "1": {
+      "trained": [
+       843,
+       850
+      ],
+      "never_trained": [
+       227,
+       230
+      ]
+     },
+     "2": {
+      "trained": [
+       845,
+       850
+      ],
+      "never_trained": [
+       227,
+       230
+      ]
+     }
+    },
+    "pooled": {
+     "trained": [
+      2536,
+      2550
+     ],
+     "never_trained": [
+      682,
+      690
+     ]
+    },
+    "pairing": {
+     "per_seed": {
+      "0": {
+       "green-magenta": [
+        39,
+        40
+       ],
+       "red-cyan": [
+        43,
+        43
+       ],
+       "blue-ped": [
+        101,
+        101
+       ],
+       "pink-yellow": [
+        45,
+        46
+       ]
+      },
+      "1": {
+       "green-magenta": [
+        40,
+        40
+       ],
+       "red-cyan": [
+        42,
+        43
+       ],
+       "blue-ped": [
+        101,
+        101
+       ],
+       "pink-yellow": [
+        44,
+        46
+       ]
+      },
+      "2": {
+       "green-magenta": [
+        40,
+        40
+       ],
+       "red-cyan": [
+        42,
+        43
+       ],
+       "blue-ped": [
+        100,
+        101
+       ],
+       "pink-yellow": [
+        45,
+        46
+       ]
+      }
+     },
+     "pooled": {
+      "green-magenta": [
+       119,
+       120
+      ],
+      "red-cyan": [
+       127,
+       129
+      ],
+      "blue-ped": [
+       302,
+       303
+      ],
+      "pink-yellow": [
+       134,
+       138
+      ]
+     },
+     "tile_three_pooled": [
+      380,
+      387
+     ],
+     "blue-ped_pooled": [
+      302,
+      303
+     ]
+    }
+   },
+   "rec": {
+    "per_seed": {
+     "0": {
+      "trained": [
+       172,
+       174
+      ],
+      "never_trained": [
+       44,
+       44
+      ]
+     },
+     "1": {
+      "trained": [
+       173,
+       174
+      ],
+      "never_trained": [
+       44,
+       44
+      ]
+     },
+     "2": {
+      "trained": [
+       174,
+       174
+      ],
+      "never_trained": [
+       44,
+       44
+      ]
+     }
+    },
+    "pooled": {
+     "trained": [
+      519,
+      522
+     ],
+     "never_trained": [
+      132,
+      132
+     ]
+    },
+    "pairing": {
+     "per_seed": {
+      "0": {
+       "green-magenta": [
+        11,
+        11
+       ],
+       "red-cyan": [
+        10,
+        10
+       ],
+       "blue-ped": [
+        13,
+        13
+       ],
+       "pink-yellow": [
+        10,
+        10
+       ]
+      },
+      "1": {
+       "green-magenta": [
+        11,
+        11
+       ],
+       "red-cyan": [
+        10,
+        10
+       ],
+       "blue-ped": [
+        13,
+        13
+       ],
+       "pink-yellow": [
+        10,
+        10
+       ]
+      },
+      "2": {
+       "green-magenta": [
+        11,
+        11
+       ],
+       "red-cyan": [
+        10,
+        10
+       ],
+       "blue-ped": [
+        13,
+        13
+       ],
+       "pink-yellow": [
+        10,
+        10
+       ]
+      }
+     },
+     "pooled": {
+      "green-magenta": [
+       33,
+       33
+      ],
+      "red-cyan": [
+       30,
+       30
+      ],
+      "blue-ped": [
+       39,
+       39
+      ],
+      "pink-yellow": [
+       30,
+       30
+      ]
+     },
+     "tile_three_pooled": [
+      93,
+      93
+     ],
+     "blue-ped_pooled": [
+      39,
+      39
+     ]
+    }
+   }
+  },
+  "classes": {
+   "failed": 17,
+   "stall": 7,
+   "overshoot": 0,
+   "both": 0,
+   "neither": 10,
+   "per_census": {
+    "f5": {
+     "failed": 14,
+     "stall": 7,
+     "overshoot": 0,
+     "both": 0,
+     "neither": 7
+    },
+    "rec": {
+     "failed": 3,
+     "stall": 0,
+     "overshoot": 0,
+     "both": 0,
+     "neither": 3
+    }
+   }
+  }
+ }
+}

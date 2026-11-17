@@ -46,8 +46,10 @@ export const RECIPE = {
     groundedTrained: frac(3_055, 3_072),
     ungroundedTrained: frac(3_038, 3_072),
     staleLabelTrained: frac(3_008, 3_072),
-    wallBefore: frac(1_034, 1_071),
-    wallAfter: frac(1_067, 1_071),
+    shovedBefore: frac(2_164, 2_550),
+    shovedAfter: frac(2_386, 2_550),
+    calmBefore: frac(3_055, 3_072),
+    calmAfter: frac(3_063, 3_072),
   },
   lang: {
     vocab: 143, words: 130, imageTokens: 64, grid: 8, layers: 6, heads: 4,
@@ -298,7 +300,9 @@ export const TRAINING = {
     + "teaches the instruction pathway to find any object under any "
     + "instruction, including pairings with no demonstrations. Every "
     + "location label is the object’s position at that frame, including "
-    + "while it is being carried.",
+    + "while it is being carried. The labels are read from the simulator "
+    + "and are used only as training targets; no model ever receives them "
+    + "as an input.",
     "The optimiser is AdamW. The weights that ship are an exponential "
     + `moving average of the training weights. Three seeds are trained and the median one is shipped.`,
   ],
@@ -313,8 +317,9 @@ export const TRAINING = {
     "Truthful location labels: an earlier version labelled every frame "
     + "with the object’s starting position, which was wrong once it had "
     + `moved and cost trained tasks (${fmtFrac(E.staleLabelTrained)}).`,
-    "Takeover fine-tuning: on scenes where the object starts against a "
-    + `wall, success went from ${num(E.wallBefore.k)} to ${num(E.wallAfter.k)} of ${num(E.wallAfter.n)} in the last full run.`,
+    "Takeover fine-tuning buys robustness, not everyday success: shoved "
+    + `mid-episode, trained tasks went from ${num(E.shovedBefore.k)} to ${num(E.shovedAfter.k)} of ${num(E.shovedAfter.n)} across three seeds; `
+    + `left alone, from ${num(E.calmBefore.k)} to ${num(E.calmAfter.k)} of ${num(E.calmAfter.n)}, which is within noise.`,
   ],
 };
 
@@ -451,4 +456,11 @@ export const LIMITS: string[] = [
   + "forms.",
   "All training data comes from a scripted teacher. No human "
   + "demonstrations and no reinforcement learning are used.",
+  "Training uses more than demonstrations: the location labels come from "
+  + "the simulator. On a real robot they would have to come from a "
+  + "tracker or from annotation. At run time the policy sees only "
+  + "pixels, its gripper state and the instruction.",
+  "The four never-demonstrated tasks are never shown as actions, but the "
+  + "policy is asked to locate their objects and destinations during "
+  + "training, so they are not unseen in every sense.",
 ];
