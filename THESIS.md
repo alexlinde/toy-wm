@@ -196,6 +196,11 @@ runtime.**
   often-repeated "generalists lose to matched specialists" folklore
   did not survive our own measurement.
 
+- **R7c wrinkle (2026-11-14, RESULTS R7c):** breadth paid for
+  COMPOSITION even where it did not pay for per-family success: a
+  marker model trained on F4 alone did the never-trained pairing
+  52 / 216, R7b's joint marker model (its arm R3) 143 (p = 2e-18).
+
 **B6. Distillation does not absorb a population; conditioning might.**
 - **R4 annotation (2026-08-22, RESULTS R4): the third family's
   falsifier FIRED.** Trained-for prompt-tape conditioning ≈ the flat
@@ -274,6 +279,30 @@ backbones (the frontier's answer — see the 2026-08-22 revision §1).
 Falsifier: an attribute-preserving trunk fails to lift the F4 marker
 ceiling above the position-proxy regime → the binding diagnosis is
 wrong or incomplete. This belief is the tile-rerun phase's subject.
+
+- **R7c annotation (2026-11-14, RESULTS R7c): the supervision B10
+  asks for can be small and from scratch, and WHERE the instruction
+  enters matters as much.** With the marker replaced by instruction
+  tokens, the never-trained pairing went late fusion 74 / 216, FiLM
+  early fusion 92, FiLM plus a grounding auxiliary (regress the
+  commanded object's and the destination's x) 176 (p = 2e-31 against
+  the marker model's 52). The supervised quantity that installs
+  binding is the INSTRUCTION-CONDITIONED position: a few auxiliary
+  outputs, no reconstruction, no pretrained backbone. This weakens
+  the 2026-08-22 revision §1 reading that a pretrained backbone is
+  what supplies binding — at this scale a grounding loss does.
+- **R8 interim (2026-11-16, design `2026-11-14_r8_design.md` #31,
+  #40; pilot reads at the base stage — final numbers at R8 close).**
+  In the wider instruction space one never-demonstrated pairing
+  (blue → pedestal) stayed at 126 / 303 with one joint FiLM
+  generator. Separate object and destination generators took it to
+  275; per-frame position labels plus grounding co-training (the
+  grounded outputs trained under all six instructions of each scene,
+  no action loss) to 302 / 303, with trained rows up as well (3,055
+  against 3,038 of 3,072). The policy has then been ASKED where every
+  pairing's object and destination are without being shown that
+  pairing's actions: composition is bought by supervising grounding
+  over the whole instruction space, which costs no demonstrations.
 
 **B9. Measurement is the product.** Per-scene truth tables, paired
 dominance reads, pre-registered bars/kills, and eyes-on-video are what
@@ -357,3 +386,25 @@ B11 **supported in part; neither falsifier cleanly fired.**
   when the actor was carried to a new family. Gains made by
   deploy-time argmax live in the critic/actor, not the base, and are
   as fragile as the critic.
+
+**R7 / R7b annotation (2026-11-13, RESULTS R7, R7b).** B11
+**challenged at this scale: RL reached the residual and still did not
+earn its place.**
+- **R7:** joint RL removed the endgame stop class that survived R6
+  (Q-e PASS, 32 of 34). The gain could not be distilled into the base
+  (Q-d FAIL: F2 retention 18 / 33, so the critic and edit actor had
+  to stay at deploy), and at full edit strength RL cost F4.
+- **R7b:** on a from-scratch base with recovery starts, RL passed
+  "no cost" only at select-only, and the teacher-free families were
+  NOT ACQUIRED at every rule (TF1 2 / 4 / 2 of 36 per seed).
+  Falsifier (ii) fired at the budgets tried.
+- **What closed the residuals instead was demonstration coverage:**
+  teacher recovery demos from near-miss starts (1,308 against 858 on
+  near-miss starts, p ≈ 3e-86; R7 #12–#14) and, in R7c, a fine-tune on
+  states where the teacher takes over from the running policy (TAKE,
+  DAgger-shaped). The adopted recipe from R7b on is imitation only.
+- **Read:** with a scripted teacher available, widening the state
+  distribution of the demonstrations was cheaper than learning from
+  reward. B11's premise (imitation is capped at the demonstrator)
+  binds only where no better demonstrator can be queried — which is
+  the frontier's situation, not this lab's.

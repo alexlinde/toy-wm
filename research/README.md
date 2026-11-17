@@ -31,3 +31,16 @@ the Traj-LeWM read, the parent's three-month review, and
 project that reopened it (SPEC §7). Same rule as above: internal paths
 resolve in the parent. The parent's `2026-11-07_code_inventory.md` was
 not copied (parent-only cleanup map).
+
+**This project's own records** (designs of record with their dated
+amendment logs; each rung's headline numbers are in `../RESULTS.md`):
+`2026-08-20_r0_design.md`, `…_r1_design.md`, `2026-08-21_r2_design.md`,
+`…_r3_design.md`, `2026-08-22_r4_design.md`, `…_r45_design.md`,
+`2026-08-22_r5_stepup_memo.md`, `2026-11-07_r6_design.md`,
+`2026-11-10_r7_design.md` (+ `…_r7_plan.md`),
+`2026-11-13_r7b_retrain_design.md`,
+`2026-11-13_r7c_instruction_design.md`, `2026-11-14_r8_design.md`
+(active); the web viewer's design is `2026-08-20_web_viewer_design.md`.
+`artifacts/` holds each read's per-scene JSON with the script that
+produced it, the job generators (`*_jobs.py`) and the box-side chain
+scripts (`*.sh`).

@@ -15,7 +15,7 @@ Rent a GPU only when a rung's training grid warrants it:
 | R0 substrate, teachers, suites, videos | local |
 | Single training run (R1-scale, small nets; 128 px since world v4) | local if <~30 min, else 1×A100 |
 | Seed grids / lever grids (R2+) | 1×A100 first; 4×/8× flat-rate only when the grid is wide (width is free per GPU-h — the parent's rule) |
-| Independent arms on one card | RUN CONCURRENTLY (paid for at R3: our nets use ~40% GPU / 1.3 GB VRAM / one CPU core per run — serial chains waste half the card. Two nohup chains with separate logs, e.g. `R3_W2_ARMS=x` per shell, halved wave-2 wall-clock and cost at zero science change. Author future chain scripts arm-parallel by default.) |
+| Independent arms on one card | RUN CONCURRENTLY (paid for at R3: our nets use ~40% GPU / 1.3 GB VRAM / one CPU core per run — serial chains waste half the card. Two nohup chains with separate logs, e.g. `R3_W2_ARMS=x` per shell, halved wave-2 wall-clock and cost at zero science change. Author future chain scripts arm-parallel by default. At 128 px (R8) three seeds of the full recipe fill one A100-40GB: 31.9 GB at batch 64, 92 s per 2,000 steps each.) |
 | Anything reproduction-bearing | pin the GPU CLASS in the read's record (the parent measured A100-vs-H100 trajectory divergence; class is scope) |
 
 ## Lambda Cloud
@@ -30,8 +30,11 @@ sync/setup/fetch/push cycle, and crib the parent's
 Setup: `.env` (gitignored) with `LAMBDA_API_KEY`, `LAMBDA_SSH_KEY_NAME`
 (the Lambda-registered key name — the parent uses `space-audio`, shared
 across projects, not a typo), `LAMBDA_SSH_KEY_PATH`
-(`~/.ssh/id_ed25519` — note: NOT id_rsa). Name instances `toywm-dev` so
-teardown targeting never collides with the parent's `jepawm*` boxes.
+(`~/.ssh/id_ed25519` — note: NOT id_rsa). Name instances
+`toywm-<run>` (e.g. `toywm-r8-p4`) so teardown targeting never
+collides with the parent's `jepawm*` boxes. Read the hourly price from
+`lambda_cli.py types` at each launch and use that figure in the
+estimate (1×A100 was $1.99/h on 2026-11-16).
 
 Standing launch rules (each one paid-for upstream):
 1. Check https://status.lambda.ai (`curl -s
@@ -60,10 +63,19 @@ Standing launch rules (each one paid-for upstream):
   markers, unique terminal sentinel (`<NAME>_DONE` /
   `<NAME>_FAILED: reason`), set -euEo pipefail + ERR trap that emits
   the FAILED sentinel.
+- **The whole chain runs ON THE BOX** (nohup, its own status file),
+  from the first stage to the last, including stage-to-stage hand-offs.
+  Nothing a chain needs may live in a local session: local waiters die
+  with the session. (Paid for at R7, 2026-11-11: the local waiter
+  died, step 2 was never launched and the box idled 39.5 h ≈ $79.)
+  The local side
+  is a READ-ONLY watcher that polls the status file and exits on the
+  sentinel. Reference: `research/artifacts/p4_all.sh` + `p4_seed.sh`
+  (status lines `STAGE <name> start|done <time>`, final line
+  `P4_DONE` | `P4_FAILED <what>` | `P4_STOP <why>`).
 - Monitors grep the SENTINEL and watch log/artifact MTIME (stall
   detection); never pgrep-only (ssh self-match), never reusable
-  markers. The parent's `scripts/watch_remote_run.py` is the reference
-  implementation — copy it in when the first detached chain exists.
+  markers.
 - Both-direction load check at launch and each stage transition: GPU
   util AND cpu load must match the stage's shape; idle-while-billing
   is the failure whichever chip is idle.
@@ -88,8 +100,8 @@ Standing launch rules (each one paid-for upstream):
 - Preflight diffs every driven CLI's REQUIRED args (from --help)
   against the chain's invocations before anything runs.
 - Never edit/rsync a script file a remote bash is executing.
-- Fixture-run every chain path (success/kill/fail/resume/wind-down)
-  locally BEFORE the box launches; heredoc fixtures pre-written.
+- Fixture-run every chain path (success/kill/fail/resume) locally
+  BEFORE the box launches; heredoc fixtures pre-written.
 
 ## Artifacts
 
@@ -111,17 +123,27 @@ Standing launch rules (each one paid-for upstream):
   - R6 close: `toywm_r6:v0` (R6 dirs only, staged by hardlink copy;
     38,082 files, 9.33 GB, manifest sha256 `d9a5fa29…`), verified
     2026-11-07.
+  - **NOT YET ARCHIVED (checked 2026-11-17: the bucket holds only the
+    two datasets above):** the R7, R7b, R7c and R8 run dirs. They
+    exist only on the VM disk until the R8 close pushes them.
 - Pull renders/JSONs to local before teardown, always; boxes are
   transient.
 
 ## Teardown checklist (every session)
 
 0. **Idle rule (user directive 2026-11-07): any box idle > 1 h is torn
-   down** (idle = no job running on it). Extra capacity (another
-   1×A100, or 2×/4×A100) is fine when it shortens a phase; tear down
-   by name only.
+   down** (idle = no job running on it). Within that hour a box may
+   be kept after a run for a fast restart (user directive, R7c). Extra
+   capacity (another 1×A100, or 2×/4×A100) is fine when it shortens a
+   phase; tear down by name only.
 1. Terminal sentinel read + artifacts pulled + (if GCS) push
    verified-line checked.
-2. `lambda_cli.py down --name toywm-dev` (never --all; the parent may
-   have boxes up).
+2. `lambda_cli.py down --name toywm-<run>` (never --all; the parent
+   may have boxes up), then `lambda_cli.py status` to confirm it is
+   gone.
 3. Stop local monitors; note $ spent vs cap in the rung's record.
+
+## Web viewer
+
+https://toy-wm.vercel.app is re-exported and redeployed when a new
+model ships (median-seed checkpoints). Procedure: `web/README.md`.

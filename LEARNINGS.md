@@ -56,8 +56,9 @@ history/. Read THIS file before designing any rung.)
 ## B. Operational rules (the immune system; every one was paid for)
 
 1. **Inspect visual artifacts before trusting any cascade.** The 20+20
-   sampled-video protocol with goal markers, eyes-on before any
-   downstream step. It caught data-gen pathologies stats never would
+   sampled-video protocol with goal markers (here, since R7c: there is no
+   marker; the sheet header gives the scene id and band),
+   eyes-on before any downstream step. It caught data-gen pathologies stats never would
    (wrong-side spawns, zeroed det arrays, degenerate scenes). A run
    without videos is not gate-eligible.
 2. **Audit the instrument before blaming the model.** Gates that
@@ -102,7 +103,8 @@ history/. Read THIS file before designing any rung.)
 10. **Pre-register everything that gates:** design-of-record before
     build, amendment log with dates, bars + kill conditions committed
     before launch, budget cap at the launch gate with wind-down armed
-    at 90%, verdicts DERIVED from cells by a tested layer (fixture
+    at 90% (here, since 2026-11-07: a budget CHECK and a warning at
+    90%, no automatic wind-down — SPEC §4), verdicts DERIVED from cells by a tested layer (fixture
     matrices include MIXED cases), and priced negatives honored as
     results. This is what made the parent's negatives findings.
 11. **Grep the research folder before designing a probe** — the answer

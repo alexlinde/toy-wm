@@ -7,7 +7,7 @@ description: Manage Lambda Labs GPU instances via the Lambda Cloud REST API — 
 
 Operate Lambda Labs GPUs via the [Lambda Cloud API](https://cloud.lambda.ai/api/v1) (OpenAPI spec bundled at `openapi.json`).
 
-A self-contained Python CLI lives at `scripts/lambda_cli.py` — stdlib only, no extra deps. Use it for everything that maps to a single API call. For multi-step project workflows (uploading code, transferring data, launching training), wrap it in a project-local script — in this repo that wrapper is **`scripts/cloud.py`** (see [Wrapping for a project](#wrapping-for-a-project)).
+A self-contained Python CLI lives at `scripts/lambda_cli.py` — stdlib only, no extra deps. Use it for everything that maps to a single API call. For multi-step project workflows (uploading code, transferring data, launching training), wrap it in a project-local script (see [Wrapping for a project](#wrapping-for-a-project); toy-wm has none and uses per-run chain scripts).
 
 This skill lives **inside the repo** at `.claude/skills/lambda-cloud/` (moved here 2026-08-09 from `~/.claude/skills/`), so it travels with a clone — including onto the `jepawm-dev` GCP session VM.
 
@@ -25,7 +25,7 @@ export LAMBDA_IMAGE_FAMILY=...      # default lambda-stack-24-04 (see Gotchas)
 export LAMBDA_GPU_PREFERENCE=...    # comma-separated, ordered, e.g. "gpu_1x_h100_sxm5,gpu_1x_a100_sxm4"
 ```
 
-In this repo all five live in `.env` (gitignored) and `scripts/cloud.py` loads them for you. Note `LAMBDA_SSH_KEY_NAME=space-audio` — the Lambda-registered key name is shared across projects; it is not a typo.
+In this repo (toy-wm) they live in `.env` (gitignored); load it with `set -a; . ./.env; set +a` before calling the CLI — there is no `scripts/cloud.py` wrapper here (the parent `~/dev/toy-jepa` has one). Note `LAMBDA_SSH_KEY_NAME=space-audio` — the Lambda-registered key name is shared across projects; it is not a typo.
 
 ## Most-used commands
 
@@ -91,7 +91,7 @@ After `--wait-ready` succeeds:
 2. `ssh ubuntu@$IP 'cd ~/proj && pip install -q -r requirements.txt'`
 3. Launch training with `< /dev/null > log 2>&1 &` and `ssh -n` so SSH disconnects immediately. See [Detached launch pattern](#detached-launch-pattern) below.
 
-In this repo, don't hand-roll those steps — `scripts/cloud.py sync` then `scripts/cloud.py setup` do them (`uv sync`, not `pip`), and `RUNBOOK.md` gives the current bootstrap sequence.
+In toy-wm each run has its own bootstrap script and box-side chain (`research/artifacts/*.sh`; `uv sync`, not `pip`), and `RUNBOOK.md` gives the standing rules: the whole chain runs on the box, the local side only watches.
 
 ### Kill a stuck training run remotely
 
@@ -107,7 +107,7 @@ lc up --auto --filesystem my-data-fs --wait-ready
 # Mounted at /lambda/nfs/my-data-fs/ inside the VM by default
 ```
 
-Filesystems are region-scoped — you can only mount one whose region matches the instance's region, and **a filesystem can only be attached at launch** (there is no attach-to-running-instance endpoint). Filter `lc images --region <region>` and `lc types` accordingly. This repo's `tapes` volume is pinned to `us-southeast-1`; mounting it means accepting whatever GPU has capacity *there*, so it is only worth it when the round re-reads the 256px shards (RUNBOOK, "Lambda tapes volume").
+Filesystems are region-scoped — you can only mount one whose region matches the instance's region, and **a filesystem can only be attached at launch** (there is no attach-to-running-instance endpoint). Filter `lc images --region <region>` and `lc types` accordingly. toy-wm mounts no filesystem; the `tapes` volume in the account belongs to the parent project (pinned to `us-southeast-1`).
 
 ## Detached launch pattern
 
@@ -139,7 +139,7 @@ def lc(*args, capture=False):
 # scp -r src/ ubuntu@$ip:~/proj/, ssh ... pip install ..., etc.
 ```
 
-**This repo's worked example is `scripts/cloud.py`** — it loads `.env`, shims the skill CLI through `lc()`/`lc_json()`, and adds `sync` / `setup` / `collect` / `pipeline` / `pull` / `logs` on top. Read it before writing any new deploy logic; `RUNBOOK.md` documents the operational rules around it (which box to pick, monitoring, teardown timing). A second consumer lives at `scripts/cloud.py` in the `space-audio` project — it still expects the skill under `~/.claude/skills/`, so it needs re-pointing (or its own copy) after this move.
+**The worked example is the parent's `~/dev/toy-jepa/scripts/cloud.py`** — it loads `.env`, shims the skill CLI through `lc()`/`lc_json()`, and adds `sync` / `setup` / `collect` / `pipeline` / `pull` / `logs` on top. toy-wm has no such wrapper; `RUNBOOK.md` documents its operational rules (which box to pick, monitoring, teardown timing).
 
 The pretty-print subcommands (`status`, `types`, …) print tables, not JSON. Wrappers that need structured data should go through `raw` — that's what `lc_json()` in `scripts/cloud.py` does.
 

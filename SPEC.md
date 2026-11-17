@@ -239,3 +239,63 @@ unchanged (§1's "64×64 px" and §3's "64px" describe R0–R7c). Why: at
 record: `research/2026-11-14_r8_design.md`. Corpora and checkpoints
 from before world v4 are refused at load; there is no compatibility
 path.
+
+## 9. Amendment 2026-11-17 — `priv_state` as a label source; the rungs since R6 (user)
+
+**Decision (user, 2026-11-17).** Told that the policy's per-frame
+position labels are read from the stored `priv_state` and asked
+whether to ship that: "why would i not ship it if they're only used
+as training labels?", then "yes, update CLAUDE.md". This replaces the
+"ONE new training-time use" sentence of §7's iron-rule amendment.
+
+**The rule as it now stands.** `priv_state` never enters any model's
+INPUT — policy or language layer, at training or at run time. It has
+three permitted uses:
+1. evaluation truth (unchanged);
+2. the sparse terminal reward of §7 (R6, R7; the current recipe has
+   no RL);
+3. **training labels for quantities a single frame shows.** Two users
+   today: the language layer's answers and "done" labels
+   (`toy_wm/lang/facts.py`; R8 design §5 "Training signal" note and
+   amendment #9), and the policy's auxiliary object-x labels, per
+   frame (`toy_wm/train/dataset.object_x_frames`; R8 #38–#40). The
+   object x is `ObsObject.x`, which teachers already receive.
+
+A label for anything a frame does not show (a velocity, a force)
+needs a new amendment. What this means for claims: the policy is
+trained from demonstrations PLUS per-frame object-position labels,
+not from demonstrations alone; on a real robot those labels would
+come from a tracker or from annotation.
+
+**The rungs since §7's map (a record of decisions already made, with
+their designs of record; headline numbers are in RESULTS).**
+- **R7** (closed 2026-11-13, `research/2026-11-10_r7_design.md`):
+  joint RL removed the endgame class; distilling it into the base
+  failed.
+- **R7b** (closed 2026-11-13, `2026-11-13_r7b_retrain_design.md`):
+  from-scratch retrain with recovery starts; imitation only, RL not
+  adopted.
+- **R7c** (closed 2026-11-14, user decision 2026-11-13,
+  `2026-11-13_r7c_instruction_design.md`): the visual goal marker is
+  replaced by an instruction given to the policy — two tokens (object
+  colour, destination). The north star's "a language token" is these
+  two tokens, and §4's "goal-marker overlaid" no longer applies: the
+  video sheets carry no overlay on the frame (their header gives the
+  scene id and band).
+- **R8** (active, user decisions 2026-11-14,
+  `2026-11-14_r8_design.md`): 128 px observations (§8); a wider
+  instruction space (world v5: two objects drawn from four colours,
+  two tiles drawn from four colours, a pedestal; 20 pairings, four of
+  them never demonstrated); and a LANGUAGE LAYER — a small
+  vision-language model trained from scratch that turns a typed
+  sentence into the two instruction tokens, answers questions about
+  the frame and declares "done" (two consecutive yes answers).
+  Against §3: it is learned and from scratch and it is not a
+  hand-written planner. Its training sentences are template-generated;
+  the fixed code at deploy time is the tokenizer, the reading of its
+  answer into the two tokens, and the two-yes rule. Episodes are
+  still T ≤ 150 steps (300 for two instructions).
+
+**Superseded wording elsewhere in this file:** §5's "$150–200 total"
+envelope (the program cap is $500, §4 and §7); §1's object count and
+"no containers" (see R8 above).

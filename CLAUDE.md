@@ -58,7 +58,10 @@ uv run python -m toy_wm.train.train --demos instr:runs/DIR \
   changed ONLY via a dated design-doc amendment + world_version bump.
 - Teachers receive ONLY `ObservableState` (toy_wm/world/world.py) and
   must be pure functions of it. Field additions require an amendment
-  arguing pixel-recoverability. `priv_state` is EVAL-ONLY, forever.
+  arguing pixel-recoverability. `priv_state` is NEVER A MODEL INPUT,
+  forever (policy or language layer, training or run time). Besides
+  evaluation truth it may supply TRAINING LABELS, only for quantities
+  a single frame shows (SPEC §9); anything else needs an amendment.
 - No default parameter values outside argparse (AST-linted by tests).
   Missing inputs fail loudly.
 - No videos → no trust: every collection/training round runs the 20+20
