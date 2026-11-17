@@ -2,9 +2,10 @@
 
 Orientation order (every session): SPEC.md → THESIS.md → LEARNINGS.md
 (section B before writing code) → RUNBOOK.md → research/README.md.
-**REOPENED 2026-11-07 (user gate, SPEC §7):** toy-wm is the ACTIVE lab
-until frontier parity at this scale (the parent toy-jepa is paused as
-the step-up target). **R7, R7b, R7c CLOSED 2026-11-13/14** (RESULTS.md
+**PROJECT CLOSED 2026-11-17 (user gate, SPEC §10):** the user declared
+frontier parity at this scale after R8; no rung is active or planned.
+Possible later work: UX refinement of the web page (not a rung). It
+was reopened above R5 on 2026-11-07 (SPEC §7). **R7, R7b, R7c CLOSED 2026-11-13/14** (RESULTS.md
 entries, newest first; `research/2026-11-10_r7_design.md`,
 `2026-11-13_r7b_retrain_design.md`, `2026-11-13_r7c_instruction_design.md`):
 R7 joint RL cleared the F2 endgame class but cost F4 and failed
@@ -15,9 +16,7 @@ CLOSED 2026-11-07:** RESULTS.md R6 + `research/2026-11-07_r6_design.md`
 2026-11-17** (RESULTS.md R8; `research/2026-11-14_r8_design.md`
 amendments #43, #44): 128 px world, wider instruction space, a
 language layer that owns "done"; the from-scratch retrain is the
-shipped pair (`p4_take_s0` + `p4_lang_s0`). No rung is active: whether
-this is frontier parity, and what comes next, is the user's gate
-(SPEC §7). Closed ladder
+shipped pair (`p4_take_s0` + `p4_lang_s0`). Closed ladder
 R0–R5: RESULTS.md + `research/2026-08-22_r5_stepup_memo.md`.
 Grep research/ before designing anything (LEARNINGS B11).
 

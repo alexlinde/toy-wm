@@ -299,3 +299,32 @@ their designs of record; headline numbers are in RESULTS).**
 **Superseded wording elsewhere in this file:** §5's "$150–200 total"
 envelope (the program cap is $500, §4 and §7); §1's object count and
 "no containers" (see R8 above).
+
+## 10. Amendment 2026-11-17 — frontier parity declared; the project is closed (user gate)
+
+**Decision (user, 2026-11-17, after the R8 close):** "I think it counts
+as frontier parity so this project is done. I might refine the ux a
+bit later." This is the gate §7 reserved for the user. No rung is
+active and none is planned; later work on the web page's user
+experience is not a rung and needs no design of record.
+
+**Against §7's four-point target, as measured (the declaration is the
+user's judgement, not a claim that every point was met):**
+1. Imitation base: done (R5; rebuilt from scratch in R8).
+2. Learning from the policy's own experience against an outcome
+   reward: tested in R6 and R7. It closed the measured residual (R6)
+   and removed the endgame failure class (R7), but cost another
+   family and failed distillation; R7b did not adopt it. The shipped
+   recipe's second stage is the takeover fine-tune: the policy's own
+   states with teacher corrections, no reward.
+3. Teacher-free task acquisition: R6, one family not acquired, one
+   partial on one seed. Not in the shipped model.
+4. One generalist: the R8 model, one policy over 20 object →
+   destination pairings (4 never demonstrated) with a language layer.
+
+**What the shipped system is.** A reactive imitation policy with a
+language layer. It predicts actions and, as a training target, where
+things are in the current frame. It does not predict future
+observations or states and does not plan through predictions, so it
+is not a world model in the usual sense; THESIS B4's full
+future-prediction objective was never run here.
