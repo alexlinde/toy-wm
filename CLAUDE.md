@@ -4,8 +4,8 @@
 is closed and tagged `vla-v1`; the user counts its frontier parity as
 a success. The open question is whether a world model can be built
 here. Active design: `research/2026-11-17_r9_design.md` (step 1:
-build it and measure it as a model; PROPOSED until the user signs its
-§9). Occlusion and any control use wait for step 1.
+build it and measure it as a model; signed 2026-11-17, see its
+amendment log for the current phase). Occlusion and any control use wait for step 1.
 
 Orientation order (every session): this file → SPEC.md §11 and the
 "in force" list at its top → LEARNINGS.md (A6 on world models;
