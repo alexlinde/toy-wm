@@ -1,6 +1,138 @@
 # RESULTS — headline numbers per rung
 (created at R0 close, 2026-08-20, per SPEC §6)
 
+## R8 — 128 px world, wider instruction space, a language layer that owns "done" — **CLOSED: THE FROM-SCRATCH RETRAIN MEETS EVERY BAR EXCEPT W-iii; RECIPE OF RECORD = BASE STAGE (SEPARATE OBJECT / DESTINATION FiLM, PER-FRAME POSITION LABELS, GROUNDING CO-TRAINING) + TAKEOVER FINE-TUNE, KEPT BY USER DECISION AGAINST W-iii'S RULE; THE RETRAINED PAIR IS LIVE** (2026-11-17)
+
+**Records:**
+- Design: research/2026-11-14_r8_design.md (amendments #1–#44; #43
+  is the Phase 4 read, #44 the user's decision and the close).
+- Reads in `research/artifacts/`: `r8_res_{base,take}.json`,
+  `r8_wide_{base,take}.json`, `r8_lang_test.json`, `r8_p3_read.json`,
+  `r8_bind_read.json`, `r8_gnd_read.json`, `r8_gnd3_read.json`,
+  `r8_p4_{base,take,sys,pick,lang_test,pert_cmp}.json` (read and job
+  scripts beside them; Phase 4 chain `p4_all.sh`, `p4_seed.sh`).
+- Shipped: policy `p4_take_s0` (1,906,396 parameters) + language
+  layer `p4_lang_s0` (5,237,040), live at https://toy-wm.vercel.app
+  with the write-up at `/model`.
+- Archive (2026-11-17, bucket `gs://toy-wm-artifacts/toy-wm/datasets/`;
+  each staged by hardlink copy, pushed and verified into a fresh dir):
+  - `toywm_r7:v0` (runs/r7, r7_corpus_*; 6.15 GB) **verified
+    59,155/59,155 files**, manifest sha256 `e92940f2…`.
+  - `toywm_r7b:v0` (runs/r7b, r7b_corpus_*; 4.60 GB) **verified
+    32,300/32,300 files**, manifest sha256 `27aafc34…`.
+  - `toywm_r7c:v0` (runs/r7c, r7c_corpus_f4x2; 3.63 GB) **verified
+    89,345/89,345 files**, manifest sha256 `58968fe1…`.
+  - `toywm_r8:v0` (runs/r8, r8_*, bind, r8p4; 4.39 GB) **verified
+    94,318/94,318 files**, manifest sha256 `3d7c18c0…`.
+  - Not uploaded: 3,599 symlinks in runs/r7 and runs/r7b that point
+    at box paths and dangle on the VM (the archive tool refuses
+    symlinks). Each dataset lists its links and targets in
+    `SYMLINKS.tsv` (3,340 and 259 lines). The R8 episode sheets under
+    `runs/r7/eyes/r8_*` are in `toywm_r7`.
+
+**World and interface (user decisions, 2026-11-14/15).**
+- World version 5: 128 px render (2 px per unit); an instruction is
+  finished when the object rests within 5 u of its destination for
+  10 steps.
+- Two objects per scene from four colours; two tiles from four
+  colours, plus the pedestal. 20 object → destination pairings: 16
+  demonstrated, 4 never demonstrated (green → magenta, red → cyan,
+  pink → yellow, blue → pedestal).
+- The policy takes ONE instruction. The language layer reads the
+  typed sentence, grounds it, splits two-instruction sentences,
+  answers questions about the scene and declares done (two
+  consecutive yes answers, asked every 8 steps).
+
+**RES (128 px against 64 px; R7c world and recipe; 3 seeds; 1,920
+paired trained rows).**
+- Base stage 1,819 vs 1,819: NULL.
+- With the takeover fine-tune 1,842 vs 1,817 (p = 0.037): LEVER, a
+  small one; no REGRESS on any suite. 128 px adopted.
+- H-contact NOT SUPPORTED: stalls among failed rows 45 vs 76 (bar
+  ≤ 38). Resolution alone does not remove the stall class.
+
+**WIDE (first full run in the wider space; 3 seeds; #18, #20).**
+- W-i MET: trained 2,546 / 2,550, near-miss starts 519 / 522.
+- W-iii KEEP at that point: fine-tune vs base 3,065 vs 3,038 of
+  3,072 (p = 3.5e-6).
+- W-ii NOT SUPPORTED: never-demonstrated 507 / 690. The three tile
+  pairings 386 / 387; blue → pedestal 121 / 303.
+
+**Language layer and whole system, first pass (#22).**
+- System bars S-i to S-iv MET: 3,062 vs 3,066 of 3,072 for direct
+  instruction ids; false done 4, missed done 0; wrong pair 0; two
+  instructions in one sentence 739 / 816.
+- Two of three language seeds missed two "done" sub-bars (false yes
+  beyond 7 u: 61 of 2,321 on seed 0, bar ≤ 23; delivered with the
+  effector still on the object: 722 and 724 of 764, bar 726).
+
+**Blue → pedestal pilots (base stage, 3 seeds; #31, #35, #40).**
+
+| arm | blue → pedestal /303 | trained /3,072 | verdict |
+|---|---|---|---|
+| control: one joint FiLM generator | 126 | 3,038 | — |
+| F: separate object and destination generators, added | 275 | 3,038 | adopted |
+| GND: F + grounding co-training, start-position labels | 302 | 3,008 | not adopted (REGRESS; labels stale once the object moves) |
+| GND3: F + co-training, per-frame position labels | **302** | **3,055** | adopted |
+
+- GND3's position labels are read from `priv_state` as training
+  targets only (SPEC §9, user 2026-11-17); no model takes them as an
+  input.
+
+**Phase 4 — from-scratch retrain of the stripped code (one A100,
+7.13 h; 3 policy seeds, 3 language seeds; #43).**
+
+| census (3 seeds pooled) | base stage | + takeover fine-tune | WIDE (last shipped) |
+|---|---|---|---|
+| trained, fresh scenes /2,550 | 2,536 | **2,544** | 2,546 |
+| near-miss starts /522 | 519 | **519** | 519 |
+| never-demonstrated, all /690 | 682 | **687** | 507 |
+| blue → pedestal /303 | 302 | **303** | 121 |
+| tile hold-outs /387 | 380 | **384** | 386 |
+| shoved mid-episode, trained /2,550 | 2,164 | **2,386** | — |
+
+- **W-i MET** (needs 2,474 and 481). **W-ii CLOSED:**
+  never-demonstrated 99.6% against trained 99.8%.
+- **W-iii DROP by its rule:** fine-tune vs base on trained rows
+  3,063 vs 3,055 of 3,072 (+16 / −8, p = 0.152); near-miss 519 vs
+  519. The base stage with co-training is already at 99.5%.
+- **Census added after the W-iii read, NOT PRE-REGISTERED** (the
+  shoved row above): 2,386 vs 2,164 (+287 / −65, p = 2e-34, every
+  seed); never-demonstrated 621 vs 573 of 690 (p = 1e-6).
+- **User decision (2026-11-17, "Yes, keep the fine tune"):** the
+  fine-tune stays in the recipe of record, a recorded departure from
+  W-iii. Its measured value is robustness to disturbance, not
+  undisturbed success, and that support was not pre-registered.
+- **Language layer, test frames:** every bar met on every seed, so
+  the #9 fallback is not used. Grounding 2,000 / 2,000 on trained
+  phrasings (all seeds), 1,986 / 1,966 / 1,929 of 2,000 on held-out
+  phrasing combinations; done 99.0 / 99.2 / 98.9%; false yes beyond
+  7 u 16 / 0 / 13 of 2,320; contact sub-bar 761 / 761 / 767 of 799
+  (bar 760: two seeds pass by one frame); questions 2,991 / 2,996 /
+  2,991 of 3,000.
+- **Whole system (policy seed 0, 3 language seeds):** S-i 3,062 vs
+  3,063 of 3,072 for direct instruction ids; S-ii false done 4,
+  missed done 0; S-iii wrong pair 0; S-iv two instructions 765 / 816
+  (40 timeouts, 11 false done). Never-demonstrated rows 822 / 822.
+  Held-out phrasings 2,067 vs 2,072 of 2,082 (p = 0.062).
+- **Medians shipped:** policy seed 0 (848 / 850 trained, 173 / 174
+  near-miss, 101 / 101 blue → pedestal); language seed 0 (1,021 of
+  1,024 through the system, false done 1, two instructions
+  255 / 272).
+
+**What is left open.**
+- Wall-side starts are 9 of the fine-tuned model's 12 undisturbed
+  failures (1,062 / 1,071 on those rows).
+- Two instructions in one sentence: 51 failures of 816, 40 of them
+  timeouts.
+- The hold-outs are never demonstrated but are located in training;
+  the location labels come from the simulator.
+- The disturbance result has no pre-registered replication.
+
+**Cost.** R8 ≈ $70 of its $130 envelope (RES $8.4, WIDE and first
+language pass $13.5, pilots ≈ $34, Phase 4 $14.18). Program ≈ $328
+of $500.
+
 ## R7c — instruction tokens instead of the visual marker — **CLOSED: MARKER DROPPED FOR INSTRUCTION TOKENS (FILMG-J base); ADOPTED RECIPE = FILMG-J + TAKEOVER FINE-TUNE (TAKE); PERT, PERT-M, v3 TEACHER, COHERENT SAMPLING, 4-STEP EXECUTION NOT ADOPTED** (2026-11-14)
 
 **Records:**

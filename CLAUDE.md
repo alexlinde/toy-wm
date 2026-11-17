@@ -11,10 +11,13 @@ R7 joint RL cleared the F2 endgame class but cost F4 and failed
 distillation; R7b's recovery bundle (R3) stands, RL not adopted; R7c
 swapped the marker for instruction tokens (FILMG-J + TAKE). **R6
 CLOSED 2026-11-07:** RESULTS.md R6 + `research/2026-11-07_r6_design.md`
-(amendments #1–#6) + THESIS B11 annotation. **R8 ACTIVE**
-(`research/2026-11-14_r8_design.md`: 128 px world, wider instruction
-space, language layer that owns "done"); it inherits done-detection,
-wedges, disturbance robustness, never-trained pairings. Closed ladder
+(amendments #1–#6) + THESIS B11 annotation. **R8 CLOSED
+2026-11-17** (RESULTS.md R8; `research/2026-11-14_r8_design.md`
+amendments #43, #44): 128 px world, wider instruction space, a
+language layer that owns "done"; the from-scratch retrain is the
+shipped pair (`p4_take_s0` + `p4_lang_s0`). No rung is active: whether
+this is frontier parity, and what comes next, is the user's gate
+(SPEC §7). Closed ladder
 R0–R5: RESULTS.md + `research/2026-08-22_r5_stepup_memo.md`.
 Grep research/ before designing anything (LEARNINGS B11).
 

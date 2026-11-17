@@ -291,18 +291,32 @@ wrong or incomplete. This belief is the tile-rerun phase's subject.
   outputs, no reconstruction, no pretrained backbone. This weakens
   the 2026-08-22 revision §1 reading that a pretrained backbone is
   what supplies binding — at this scale a grounding loss does.
-- **R8 interim (2026-11-16, design `2026-11-14_r8_design.md` #31,
-  #40; pilot reads at the base stage — final numbers at R8 close).**
-  In the wider instruction space one never-demonstrated pairing
-  (blue → pedestal) stayed at 126 / 303 with one joint FiLM
-  generator. Separate object and destination generators took it to
-  275; per-frame position labels plus grounding co-training (the
-  grounded outputs trained under all six instructions of each scene,
-  no action loss) to 302 / 303, with trained rows up as well (3,055
-  against 3,038 of 3,072). The policy has then been ASKED where every
-  pairing's object and destination are without being shown that
-  pairing's actions: composition is bought by supervising grounding
-  over the whole instruction space, which costs no demonstrations.
+- **R8 annotation (2026-11-17, RESULTS R8; design
+  `2026-11-14_r8_design.md` #31, #40, #43): SUPPORTED again, and the
+  supervision does not need demonstrations.** In the wider instruction
+  space one never-demonstrated pairing (blue → pedestal) stayed at
+  126 / 303 with one joint FiLM generator. Separate object and
+  destination generators took it to 275; per-frame position labels
+  plus grounding co-training (the grounded outputs trained under all
+  six instructions of each scene, no action loss) to 302 / 303, with
+  trained rows up as well (3,055 against 3,038 of 3,072). The
+  from-scratch retrain repeats it: blue → pedestal 303 / 303, all
+  never-demonstrated rows 687 / 690 against 2,544 / 2,550 trained
+  (99.6% against 99.8%), and 822 / 822 through the whole system from
+  typed instructions.
+  - What this claims: the policy is ASKED where every pairing's
+    object and destination are, without being shown that pairing's
+    actions, and the actions then compose. Composition is bought by
+    supervising grounding over the whole instruction space.
+  - What it does not claim: the hold-outs are never demonstrated, but
+    they are not unseen; their object and destination are located in
+    training. The position labels come from the simulator (SPEC §9);
+    a real robot would need a tracker or annotation for them.
+  - The first co-training build regressed trained rows (3,008 against
+    3,038) because its labels were the object's START position and
+    went stale once the object moved; labels of the CURRENT frame
+    fixed it. Auxiliary targets must be true of the frame they are
+    attached to.
 
 **B9. Measurement is the product.** Per-scene truth tables, paired
 dominance reads, pre-registered bars/kills, and eyes-on-video are what

@@ -37,7 +37,7 @@ const feedsOf = (r: PolicyRunner, row: Row) => r.feeds(
 describe("manifest", () => {
   it("one instruction arm, one task, DDIM-10, vocabulary as the twins", () => {
     expect(manifest.tasks).toEqual(["commanded"]);
-    expect(["film", "filmg"]).toContain(manifest.instr_mode);
+    expect(manifest.instr_mode).toBe("filmg");
     expect(manifest.sampler).toEqual({ kind: "ddim", steps: 10, eta: 0 });
     expect(manifest.world_version).toBe(WORLD_VERSION);
     expect(manifest.instr.len).toBe(INSTR_LEN);

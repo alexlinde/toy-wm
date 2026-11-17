@@ -123,9 +123,16 @@ Standing launch rules (each one paid-for upstream):
   - R6 close: `toywm_r6:v0` (R6 dirs only, staged by hardlink copy;
     38,082 files, 9.33 GB, manifest sha256 `d9a5fa29…`), verified
     2026-11-07.
-  - **NOT YET ARCHIVED (checked 2026-11-17: the bucket holds only the
-    two datasets above):** the R7, R7b, R7c and R8 run dirs. They
-    exist only on the VM disk until the R8 close pushes them.
+  - R8 close (2026-11-17), one dataset per rung, all `v0`, all
+    verified: `toywm_r7` (59,155 files, 6.15 GB), `toywm_r7b` (32,300,
+    4.60 GB), `toywm_r7c` (89,345, 3.63 GB), `toywm_r8` (94,318,
+    4.39 GB; includes runs/bind and runs/r8p4). Manifest sha256s are
+    in RESULTS R8.
+  - The tool refuses symlinks. Stage with `cp -al` into a scratch dir
+    on the same filesystem, write the links and their targets to a
+    `SYMLINKS.tsv` in the staged root, delete the staged links, then
+    `manifest` on the staged root. About 700 upload commands per
+    dataset; the four ran side by side in about 1.5 h.
 - Pull renders/JSONs to local before teardown, always; boxes are
   transient.
 
