@@ -16,7 +16,7 @@ usage:
   python r9d_oracle.py extend --base FILE.pt --demos DIR[@N],... --out FILE.pt     (base data followed by more corpora)
   python r9d_oracle.py play --episodes N --seed-namespace NS --out DIR     (play:v1 collection without frames, amendment #14)
   python r9d_oracle.py play-check --ref DIR --episodes N --out DIR     (state-only path against stored play episodes)
-  python r9d_oracle.py train --data FILE.pt --arch mlp|slots|slots_rel --steps N --seed K --batch B --lr LR --sup-every E --device D --compile none|default|reduce-overhead --threads N --log-every N --out DIR
+  python r9d_oracle.py train --data FILE.pt --arch mlp|slots|slots_rel --steps N --seed K --batch B --lr LR --sup-every E --device D --compile none|default|reduce-overhead --tf32 on|off --threads N --log-every N --out DIR
   python r9d_oracle.py sheets --ckpt DIR/ckpt.pt --eval DIR/eval_play --sets play:DIR --n-sample N --n-worst N --seed K --out DIR
   python r9d_oracle.py eval  --ckpt DIR/ckpt.pt --sets name:DIR,... --branch DIR --max-episodes-per-set N --threads N --out DIR
 """
@@ -360,6 +360,10 @@ def train(a) -> None:
             raise SystemExit(f"{path} exists: refusing to overwrite a run")
     os.makedirs(a.out, exist_ok=True)
     torch.set_num_threads(a.threads)
+    # TF32 matrix products (about 3 significant digits inside each product, float32 sums): several
+    # times faster on these GPUs; off reproduces the earlier oracle runs
+    torch.backends.cuda.matmul.allow_tf32 = a.tf32 == "on"
+    torch.backends.cudnn.allow_tf32 = a.tf32 == "on"
     seed64 = seed_from_path(f"train/wm/{a.seed}")       # the trainer's seed path
     torch.manual_seed(seed64 & MASK63)
     data = torch.load(a.data, map_location="cpu", weights_only=False)
@@ -414,7 +418,8 @@ def train(a) -> None:
     with open(os.path.join(a.out, "train_done.json"), "w") as f:
         json.dump({"steps": a.steps, "seconds": round(time.time() - t0, 1), "final": row,
                    "anchors": n_anchors, "n_params": sum(q.numel() for q in model.parameters()),
-                   "n_predictor_params": predictor_params(model), "arch": a.arch,
+                   "n_predictor_params": predictor_params(model), "arch": a.arch, "tf32": a.tf32,
+                   "compile": a.compile,
                    "argv": sys.argv}, f, indent=1)
     print(f"DONE oracle seed={a.seed} -> {ckpt_path}", flush=True)
 
@@ -634,6 +639,7 @@ def main() -> None:
     t.add_argument("--sup-every", type=int, required=True)
     t.add_argument("--device", required=True)
     t.add_argument("--compile", choices=("none", "default", "reduce-overhead"), required=True)
+    t.add_argument("--tf32", choices=("on", "off"), required=True)
     t.add_argument("--threads", type=int, required=True)
     t.add_argument("--log-every", type=int, required=True)
     t.add_argument("--out", required=True)

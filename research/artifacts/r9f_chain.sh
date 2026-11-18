@@ -1,10 +1,10 @@
 #!/bin/bash
 # R9 amendment #14 chain: state-only play shards, three data files, eight oracle runs side by side.
-# usage: r9f_chain.sh <repo root> <python> <base data file> <out dir> <episodes per shard> <steps> <devices, comma separated> <arms, comma separated> <compile mode>
+# usage: r9f_chain.sh <repo root> <python> <base data file> <out dir> <episodes per shard> <steps> <devices, comma separated> <arms, comma separated> <compile mode> <tf32 on|off>
 # <arms>: which of the eight runs this box trains (all data files are built regardless); <compile mode> goes to train --compile.
 # Status lines go to <out>/status: R9F_COLLECT_DONE, R9F_CACHE_DONE, then R9F_DONE; R9F_FAILED <what> on a failure.
 set -u
-ROOT=$1; PY=$2; BASE=$3; OUT=$4; EPS=$5; STEPS=$6; DEVS=$7; WANT=",$8,"; COMPILE=$9
+ROOT=$1; PY=$2; BASE=$3; OUT=$4; EPS=$5; STEPS=$6; DEVS=$7; WANT=",$8,"; COMPILE=$9; TF32=${10}
 cd "$ROOT" || exit 1
 export PYTHONPATH="$ROOT"   # the box runs system python3; the package is not installed there
 export OMP_NUM_THREADS=1    # one thread per collection process; training sets its own
@@ -52,7 +52,7 @@ train() {  # arm, arch, data, device
   [ -f "$OUT/c_$1_s0/ckpt.pt" ] && return 0
   rm -rf "$OUT/c_$1_s0"
   "$PY" "$ORA" train --data "$3" --arch "$2" --seed 0 --batch 512 --lr 3e-4 --sup-every 8 --steps "$STEPS" \
-    --device "$4" --compile "$COMPILE" --threads 2 --log-every 2000 --out "$OUT/c_$1_s0" > "$OUT/train_$1.log" 2>&1
+    --device "$4" --compile "$COMPILE" --tf32 "$TF32" --threads 2 --log-every 2000 --out "$OUT/c_$1_s0" > "$OUT/train_$1.log" 2>&1
 }
 say "STAGE train start"
 PIDS=(); NAMES=()
