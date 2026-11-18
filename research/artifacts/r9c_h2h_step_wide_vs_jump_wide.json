@@ -1,0 +1,97 @@
+{
+ "argv": {
+  "wm": "/tmp/claude-1001/-home-alexlinde-dev-toy-wm/ff272d8e-1218-4f68-92b3-db3249189169/scratchpad/r9/h2h",
+  "baseline": "jw",
+  "variants": "step_wide",
+  "seeds": "0,1",
+  "out": "/tmp/claude-1001/-home-alexlinde-dev-toy-wm/ff272d8e-1218-4f68-92b3-db3249189169/scratchpad/r9/h2h_stepwide_vs_jumpwide.json"
+ },
+ "variants": {
+  "step_wide": {
+   "P-events": {
+    "per_seed": [
+     {
+      "n": 2505,
+      "variant": 1265,
+      "baseline": 1139,
+      "variant_only": 305,
+      "baseline_only": 179,
+      "seed": 0,
+      "p": 1.108812653457415e-08,
+      "word": "LEVER",
+      "by_regime_h8": {
+       "free": 0.5503952569169961,
+       "contact": 0.5356125356125356,
+       "carry": 0.9717533585945574,
+       "release": 0.4197218710493047
+      },
+      "moved_h32_at3": 0.665813715455476,
+      "moved_h8_median": 0.39213132515364124
+     },
+     {
+      "n": 2505,
+      "variant": 1287,
+      "baseline": 1185,
+      "variant_only": 275,
+      "baseline_only": 173,
+      "seed": 1,
+      "p": 1.6554799609358581e-06,
+      "word": "LEVER",
+      "by_regime_h8": {
+       "free": 0.5523715415019763,
+       "contact": 0.5327635327635327,
+       "carry": 0.9727867723045126,
+       "release": 0.4475347661188369
+      },
+      "moved_h32_at3": 0.6615916069600819,
+      "moved_h8_median": 0.42182108256432477
+     }
+    ],
+    "pooled": {
+     "n": 5010,
+     "variant": 2552,
+     "baseline": 2324,
+     "variant_only": 580,
+     "baseline_only": 352,
+     "p": 7.867259126774569e-14,
+     "word": "LEVER"
+    }
+   },
+   "P-follow": {
+    "per_seed": [
+     {
+      "n": 4063,
+      "variant": 2715,
+      "baseline": 2655,
+      "variant_only": 254,
+      "baseline_only": 194,
+      "seed": 0,
+      "p": 0.005254225978134202,
+      "word": "LEVER",
+      "f_ii": 0.6823338735818476
+     },
+     {
+      "n": 4063,
+      "variant": 2801,
+      "baseline": 2699,
+      "variant_only": 286,
+      "baseline_only": 184,
+      "seed": 1,
+      "p": 2.9227232303620615e-06,
+      "word": "LEVER",
+      "f_ii": 0.6782820097244733
+     }
+    ],
+    "pooled": {
+     "n": 8126,
+     "variant": 5516,
+     "baseline": 5354,
+     "variant_only": 540,
+     "baseline_only": 378,
+     "p": 9.980525981588367e-08,
+     "word": "LEVER"
+    }
+   }
+  }
+ }
+}

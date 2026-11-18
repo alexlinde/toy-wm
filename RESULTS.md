@@ -3,6 +3,51 @@
 Headline numbers per rung, newest first. The VLA phase (R0–R8, closed
 2026-11-17, tag `vla-v1`) is in `archive/vla/RESULTS.md`.
 
+## R9 step 1c — a predictor pilot on the play data — **READ 2026-11-18: NO MODEL FOR EVERY VARIANT; A PER-STEP PREDICTOR AND A WIDER ONE BOTH HELP AND STACK, BUT THE MODEL MISSES FOUR IN TEN EVENTS EVEN ON ITS OWN TRAINING EPISODES (R9 open: a free state-oracle probe proposed)**
+
+**Records:** design amendments #8–#10; `research/artifacts/r9c_read.json`
+(script `r9c_read.py`), head-to-head `r9c_h2h_*.json`, jobs
+`r9c_jobs.py`; runs `runs/r9/wm/c_<variant>_s{0,1}`.
+
+**Setup.** Step 1b's PLAY data, loss and bars; only the predictor
+changes. Four variants, two seeds each, 120k steps: one control step
+per application (`step`), the same three layers of 512 wide
+(`step_wide`), the same with targets every 4 steps (`step_dense`),
+and the old 8-step jump made wide (`jump_wide`). Baseline: step 1b's
+`jump` runs. Primary read: events on held-out play (a moving object
+that is free, in contact or released; within 2 u at 8 steps).
+
+| | `jump` (1b) | `step` | `step_dense` | `jump_wide` | `step_wide` |
+|---|---|---|---|---|---|
+| parameters (predictor) | 138k | 132k | 132k | 669k | 659k |
+| held-out play events (primary) | 39.6% | 45.6% | 46.9% | 46.4% | **50.9%** |
+| follows a changed action (bar 85%) | 61.4% | 64.8% | 64.1% | 65.9% | **67.9%** |
+| invents no change (bar 95%) | 70.3% | 68.7% | 69.7% | 67.1% | 68.0% |
+| one chunk, moved within 2 u (bar 95%) | 79.9% | 82.0% | 82.0% | 83.8% | 84.2% |
+| 32-step roll, moved within 3 u (bar 90%) | 90.9% | 91.8% | 91.5% | 91.9% | 92.5% |
+
+- **Verdict: NO MODEL for every variant** (no bar newly met). Every
+  variant beats the baseline on both pre-registered reads (pooled
+  p < 1e-11, each seed p < 1e-4); **`step_wide` is adopted**.
+  (The first two rows pair seeds 0 and 1; `jump`'s bar rows are
+  step 1b's three seeds.)
+- Per-step and width each add about five points on events and stack
+  (`step_wide` over `jump_wide`: p = 8e-14; over `step`: p = 1e-20).
+  Denser targets add nothing. Five times the parameters bought five
+  to seven points against a bar forty away.
+- **The shortfall is a failure to fit.** On 300 of its own training
+  episodes `step_wide` gets 58.2% of events (held-out 50.5%). A
+  quarter of event forecasts cover less than half the true motion:
+  the model hedges between "it moves" and "it stays".
+- Opening or closing the gripper is followed 54–55% of the time in
+  every variant; holding still 91%, mirrored motion 73%.
+- Not separated by this run: whether the latent lacks what the
+  dynamics need (the encoder is only asked for positions) or an MLP
+  regression cannot learn them from any state. A state-oracle probe
+  (free, local) would separate them.
+
+**Cost.** One 8×A100 box, 1.696 h, $27.00. Program ≈ $383 of $500.
+
 ## R9 step 1b — the same model on play data — **READ 2026-11-17: NO MODEL AGAIN; PLAY IS A LEVER BUT THE PREDICTOR DOES NOT LEARN CONTACT, RELEASE OR FLIGHT EVEN ON ITS OWN TRAINING DISTRIBUTION (R9 open: step 1c, a model-class pilot, proposed)**
 
 **Records:** design amendments #5–#7; `research/artifacts/r9b_read.json`;
