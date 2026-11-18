@@ -62,6 +62,9 @@ uv run python -m toy_wm.train.train --demos instr:runs/DIR \
   forever (policy or language layer, training or run time). Besides
   evaluation truth it may supply TRAINING LABELS, only for quantities
   a single frame shows (SPEC §9); anything else needs an amendment.
+  One scoped exception is recorded: the R9 state-oracle probe (R9
+  design #11), an evaluation reference in `research/artifacts`, never
+  a model of record, a label source or a teacher.
 - No default parameter values outside argparse (AST-linted by tests).
   Missing inputs fail loudly.
 - No videos → no trust: every collection/training round runs the 20+20
