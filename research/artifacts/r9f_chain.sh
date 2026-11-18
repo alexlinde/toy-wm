@@ -7,6 +7,7 @@ set -u
 ROOT=$1; PY=$2; BASE=$3; OUT=$4; EPS=$5; STEPS=$6; DEVS=$7; WANT=",$8,"; COMPILE=$9; TF32=${10}
 cd "$ROOT" || exit 1
 export PYTHONPATH="$ROOT"   # the box runs system python3; the package is not installed there
+NCPU=$(nproc --all)          # read before OMP_NUM_THREADS is set: plain `nproc` obeys that variable and would say 1
 export OMP_NUM_THREADS=1    # one thread per collection process; training sets its own
 mkdir -p "$OUT/shards"
 ST="$OUT/status"
@@ -22,7 +23,7 @@ shard() {  # name
 }
 export -f shard; export PY ORA OUT EPS
 say "STAGE collect start"
-seq 0 83 | xargs -P "$(nproc)" -I{} bash -c 'shard "$(printf play_c%03d {})"' || fail "collect"
+seq 0 83 | xargs -P "$NCPU" -I{} bash -c 'shard "$(printf play_c%03d {})"' || fail "collect"
 for i in $(seq 0 83); do [ -f "$OUT/shards/$(printf play_c%03d "$i")/index.json" ] || fail "collect: shard $i has no index"; done
 say "R9F_COLLECT_DONE"
 
