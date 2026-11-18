@@ -1,0 +1,97 @@
+{
+ "argv": {
+  "wm": "runs/r9/oracle",
+  "baseline": "stepwide",
+  "variants": "oracle",
+  "seeds": "0,1",
+  "out": "research/artifacts/r9d_read.json"
+ },
+ "variants": {
+  "oracle": {
+   "P-events": {
+    "per_seed": [
+     {
+      "n": 2505,
+      "variant": 1239,
+      "baseline": 1265,
+      "variant_only": 198,
+      "baseline_only": 224,
+      "seed": 0,
+      "p": 0.22356769224575018,
+      "word": "NULL",
+      "by_regime_h8": {
+       "free": 0.5632411067193676,
+       "contact": 0.4985754985754986,
+       "carry": 0.9679641749913882,
+       "release": 0.40328697850821743
+      },
+      "moved_h32_at3": 0.6411207778915046,
+      "moved_h8_median": 0.48067179512394465
+     },
+     {
+      "n": 2505,
+      "variant": 1256,
+      "baseline": 1287,
+      "variant_only": 208,
+      "baseline_only": 239,
+      "seed": 1,
+      "p": 0.15583514074655,
+      "word": "NULL",
+      "by_regime_h8": {
+       "free": 0.5602766798418972,
+       "contact": 0.5128205128205128,
+       "carry": 0.9627971064416121,
+       "release": 0.415929203539823
+      },
+      "moved_h32_at3": 0.6349795291709315,
+      "moved_h8_median": 0.4539917791159416
+     }
+    ],
+    "pooled": {
+     "n": 5010,
+     "variant": 2495,
+     "baseline": 2552,
+     "variant_only": 406,
+     "baseline_only": 463,
+     "p": 0.057414011359345624,
+     "word": "NULL"
+    }
+   },
+   "P-follow": {
+    "per_seed": [
+     {
+      "n": 4063,
+      "variant": 2708,
+      "baseline": 2715,
+      "variant_only": 203,
+      "baseline_only": 210,
+      "seed": 0,
+      "p": 0.767851711151091,
+      "word": "NULL",
+      "f_ii": 0.6726094003241491
+     },
+     {
+      "n": 4063,
+      "variant": 2686,
+      "baseline": 2801,
+      "variant_only": 154,
+      "baseline_only": 269,
+      "seed": 1,
+      "p": 2.458136139993884e-08,
+      "word": "REGRESS",
+      "f_ii": 0.6815235008103727
+     }
+    ],
+    "pooled": {
+     "n": 8126,
+     "variant": 5394,
+     "baseline": 5516,
+     "variant_only": 357,
+     "baseline_only": 479,
+     "p": 2.767332506199071e-05,
+     "word": "REGRESS"
+    }
+   }
+  }
+ }
+}

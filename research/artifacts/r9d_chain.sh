@@ -15,7 +15,7 @@ fail() { echo "R9D_FAILED $1" >> "$ST"; exit 1; }
 train() {  # run, seed, steps
   [ -f "$OUT/$1/ckpt.pt" ] && return 0
   rm -rf "$OUT/$1"
-  "$PY" research/artifacts/r9d_oracle.py train --data "$DATA" --steps "$3" --seed "$2" --device "$DEV" \
+  "$PY" research/artifacts/r9d_oracle.py train --data "$DATA" --steps "$3" --seed "$2" --batch 64 --lr 1e-4 --sup-every 8 --device "$DEV" \
     --threads 2 --log-every 2000 --out "$OUT/$1" > "$OUT/train_$1.log" 2>&1
 }
 say "STAGE train start"

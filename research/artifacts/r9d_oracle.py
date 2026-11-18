@@ -13,11 +13,13 @@ kind tag KIND below and do not load through toy_wm.wm.model.
 
 usage:
   python r9d_oracle.py cache --demos DIR[@N],... --expect-anchors N --out FILE.pt     (true-state training data, no frames)
-  python r9d_oracle.py train --data FILE.pt --steps N --seed K --device D --threads N --log-every N --out DIR
+  python r9d_oracle.py train --data FILE.pt --steps N --seed K --batch B --lr LR --sup-every E --device D --threads N --log-every N --out DIR
+  python r9d_oracle.py sheets --ckpt DIR/ckpt.pt --eval DIR/eval_play --sets play:DIR --n-sample N --n-worst N --seed K --out DIR
   python r9d_oracle.py eval  --ckpt DIR/ckpt.pt --sets name:DIR,... --branch DIR --max-episodes-per-set N --threads N --out DIR
 """
 
 import argparse
+import dataclasses
 import json
 import math
 import os
@@ -45,7 +47,7 @@ VARIANT = "step_wide"            # the adopted predictor (#10)
 SLOT = 7                         # present, x, z, vx, vz, ball, block
 FEAT = 4 + SLOT * N_OBJ_COLORS + 2   # effector 4, colour slots, pedestal 2 = 34
 ENC_HIDDEN = 256
-BATCH, LR, WARMUP = 64, 1e-4, 500    # the trainer's values in steps 1 to 1c
+WARMUP = 500    # the trainer's value in steps 1 to 1c (batch 64 and lr 1e-4 are passed in)
 MASK63 = (1 << 63) - 1
 PARTS = ("total", "read", "forecast", "latent")
 SHAPES = ("ball", "block")
@@ -85,8 +87,10 @@ class OracleModel(WorldModel):
     the batch carries [.., 2*FEAT] feature pairs where the real batch carries
     frames ("obs_t"), and encode() ignores its other two arguments."""
 
-    def __init__(self):
+    def __init__(self, sup_every: int):
         super().__init__(wm_config(VARIANT))
+        # supervision spacing: 8 is step_wide's; amendment #12's `oracle_sup1` uses 1
+        self.cfg = dataclasses.replace(self.cfg, sup_every=sup_every)
         del self.trunk
         self.state_enc = nn.Sequential(
             nn.Linear(2 * FEAT, ENC_HIDDEN), nn.ReLU(),
@@ -207,9 +211,9 @@ def train(a) -> None:
     n_anchors = int(ds["anchor_frame"].numel())
     print(f"oracle data: {data['episodes']} episodes, {data['frames']} frames, {n_anchors} anchors "
           f"on {a.device}", flush=True)
-    model = OracleModel().to(a.device)
+    model = OracleModel(a.sup_every).to(a.device)
     cfg = model.cfg
-    opt = torch.optim.AdamW(model.parameters(), lr=LR, betas=(0.95, 0.999), weight_decay=1e-6)
+    opt = torch.optim.AdamW(model.parameters(), lr=a.lr, betas=(0.95, 0.999), weight_decay=1e-6)
 
     def lr_lambda(step):
         if step < WARMUP:
@@ -223,7 +227,7 @@ def train(a) -> None:
     model.train()
     with open(log_path, "a") as logf:
         for step in range(1, a.steps + 1):
-            idx = torch.randint(n_anchors, (BATCH,), generator=gen_idx).to(a.device)   # WMDataset.draw
+            idx = torch.randint(n_anchors, (a.batch,), generator=gen_idx).to(a.device)   # WMDataset.draw
             loss, parts = model.loss(batch_of(ds, idx, cfg.sup_every))
             opt.zero_grad(set_to_none=True)
             loss.backward()
@@ -298,12 +302,7 @@ def evaluate(a) -> None:
     if os.path.exists(os.path.join(a.out, "eval.json")):
         raise SystemExit(f"{a.out}/eval.json exists; refusing to overwrite")
     torch.set_num_threads(a.threads)
-    ck = torch.load(a.ckpt, map_location="cpu", weights_only=False)
-    if ck.get("kind") != KIND or ck.get("feat") != FEAT:
-        raise SystemExit(f"{a.ckpt}: not a {KIND} checkpoint with {FEAT} features")
-    model = OracleModel()
-    model.load_state_dict(ck["model_state"], strict=True)
-    model.eval()
+    model, _ck = load_oracle(a.ckpt)
     EV.load_eval_episode = oracle_eval_episode
     EV.load_branch = oracle_branch
     rep, C, BC = EV.evaluate(model, EV.parse_sets(a.sets), a.branch, "cpu", 4096, a.max_episodes_per_set)
@@ -313,6 +312,49 @@ def evaluate(a) -> None:
     EV.write_outputs(a.out, rep, C, BC)
     print("\n".join(EV.bars_table(rep["bars"])))
     print(f"-> {a.out}")
+
+
+def load_oracle(path: str) -> tuple:
+    ck = torch.load(path, map_location="cpu", weights_only=False)
+    if ck.get("kind") != KIND or ck.get("feat") != FEAT:
+        raise SystemExit(f"{path}: not a {KIND} checkpoint with {FEAT} features")
+    model = OracleModel(ck["config"]["sup_every"])
+    model.load_state_dict(ck["model_state"], strict=True)
+    return model.eval(), ck
+
+
+def sheets(a) -> None:
+    """scripts/wm_sheets.py `rollouts` for an oracle checkpoint: the sheet tool
+    draws the true frames; only the forecast call is replaced (true-state
+    features for frames). Its own check against cases.npz stays on."""
+    import importlib.util
+    import toy_wm.wm.model as WM
+    spec = importlib.util.spec_from_file_location("wm_sheets", "scripts/wm_sheets.py")
+    WS = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(WS)
+
+    def window_forecast(model, arrays, t, device):
+        T = arrays["actions"].shape[0]
+        sc = json.loads(str(np.load(window_forecast.path, allow_pickle=False)["meta"]))["scene"]
+        f = state_features(np.asarray(arrays["priv_state"], dtype=np.float32)[:T + 1],
+                           np.asarray(arrays["proprio"], dtype=np.float32), sc)
+        ex = WS.exec_actions_of(arrays)
+        with torch.no_grad():
+            z = model.encode_raw(torch.from_numpy(f[t:t + 1]), torch.from_numpy(f[max(t - 1, 0):max(t - 1, 0) + 1]), None)
+            r0 = EV.readout_np(model, z)
+            R = EV.roll_readout(model, z, ex[None, t:t + 4 * CHUNK], "cpu", 1)
+        return np.concatenate([r0, R[0]], axis=0)
+
+    read_episode = WS.read_episode
+
+    def read_and_note(path):
+        window_forecast.path = path
+        return read_episode(path)
+    WS.read_episode = read_and_note
+    WS.window_forecast = window_forecast
+    WM.load_checkpoint = lambda path, device: load_oracle(path)
+    WS.cmd_rollouts(argparse.Namespace(ckpt=a.ckpt, eval=a.eval, sets=a.sets, n_sample=a.n_sample,
+                                       n_worst=a.n_worst, seed=a.seed, device="cpu", out=a.out))
 
 
 def main() -> None:
@@ -326,6 +368,9 @@ def main() -> None:
     t.add_argument("--data", required=True)
     t.add_argument("--steps", type=int, required=True)
     t.add_argument("--seed", type=int, required=True)
+    t.add_argument("--batch", type=int, required=True)
+    t.add_argument("--lr", type=float, required=True)
+    t.add_argument("--sup-every", type=int, required=True)
     t.add_argument("--device", required=True)
     t.add_argument("--threads", type=int, required=True)
     t.add_argument("--log-every", type=int, required=True)
@@ -337,8 +382,16 @@ def main() -> None:
     e.add_argument("--max-episodes-per-set", type=int, required=True)
     e.add_argument("--threads", type=int, required=True)
     e.add_argument("--out", required=True)
+    h = sub.add_parser("sheets")
+    h.add_argument("--ckpt", required=True)
+    h.add_argument("--eval", required=True)
+    h.add_argument("--sets", required=True)
+    h.add_argument("--n-sample", type=int, required=True)
+    h.add_argument("--n-worst", type=int, required=True)
+    h.add_argument("--seed", type=int, required=True)
+    h.add_argument("--out", required=True)
     a = p.parse_args()
-    {"cache": cache, "train": train, "eval": evaluate}[a.cmd](a)
+    {"cache": cache, "train": train, "eval": evaluate, "sheets": sheets}[a.cmd](a)
 
 
 if __name__ == "__main__":
