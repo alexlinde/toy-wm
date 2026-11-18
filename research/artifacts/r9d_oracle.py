@@ -12,7 +12,8 @@ supplies no labels or targets to any other model. Its checkpoints carry the
 kind tag KIND below and do not load through toy_wm.wm.model.
 
 usage:
-  python r9d_oracle.py train --demos DIR[@N],... --steps N --seed K --threads N --log-every N --out DIR
+  python r9d_oracle.py cache --demos DIR[@N],... --expect-anchors N --out FILE.pt     (true-state training data, no frames)
+  python r9d_oracle.py train --data FILE.pt --steps N --seed K --device D --threads N --log-every N --out DIR
   python r9d_oracle.py eval  --ckpt DIR/ckpt.pt --sets name:DIR,... --branch DIR --max-episodes-per-set N --threads N --out DIR
 """
 
@@ -151,16 +152,34 @@ def load_corpus(specs: list) -> dict:
             "episodes": n_ep, "frames": offset}
 
 
+TENSORS = ("feat", "actions", "state", "state_mask", "anchor_frame", "anchor_start", "anchor_free")
+
+
+def cache(a) -> None:
+    """Write the training data once, so a run needs one file and no corpora."""
+    if os.path.exists(a.out):
+        raise SystemExit(f"{a.out} exists")
+    specs = a.demos.split(",")
+    ds = load_corpus(specs)
+    n = int(ds["anchor_frame"].numel())
+    print(f"oracle data: {ds['episodes']} episodes, {ds['frames']} frames, {n} anchors", flush=True)
+    if a.expect_anchors != n:
+        raise SystemExit(f"{n} anchors, expected {a.expect_anchors}")
+    torch.save({"kind": KIND + "_data", "feat_dim": FEAT, "corpora": specs, **ds}, a.out)
+    print(f"-> {a.out}")
+
+
 def batch_of(ds: dict, idx: torch.Tensor, every: int) -> dict:
     """WMDataset.batch with feature pairs for frames (same indexing)."""
     npt = HORIZON // every
+    dev = idx.device
     f0, st = ds["anchor_frame"][idx], ds["anchor_start"][idx]
     jv = torch.clamp(ds["anchor_free"][idx] // every, max=npt)
-    j = torch.arange(npt + 1)
+    j = torch.arange(npt + 1, device=dev)
     f = f0[:, None] + every * torch.minimum(j[None], jv[:, None])
     fm1 = torch.maximum(f - 1, st[:, None])
-    valid = (torch.arange(1, npt + 1)[None] <= jv[:, None]).to(torch.float32)
-    k = torch.arange(HORIZON)
+    valid = (torch.arange(1, npt + 1, device=dev)[None] <= jv[:, None]).to(torch.float32)
+    k = torch.arange(HORIZON, device=dev)
     a_ok = k[None] < every * jv[:, None]
     a_idx = torch.where(a_ok, f0[:, None] + k[None], f0[:, None])
     x = torch.cat([ds["feat"][f], ds["feat"][fm1]], dim=-1)
@@ -180,13 +199,15 @@ def train(a) -> None:
     torch.set_num_threads(a.threads)
     seed64 = seed_from_path(f"train/wm/{a.seed}")       # the trainer's seed path
     torch.manual_seed(seed64 & MASK63)
-    specs = a.demos.split(",")
-    ds = load_corpus(specs)
+    data = torch.load(a.data, map_location="cpu", weights_only=False)
+    if data.get("kind") != KIND + "_data" or data.get("feat_dim") != FEAT:
+        raise SystemExit(f"{a.data}: not a {KIND} data file with {FEAT} features")
+    specs = data["corpora"]
+    ds = {k: data[k].to(a.device) for k in TENSORS}
     n_anchors = int(ds["anchor_frame"].numel())
-    print(f"oracle data: {ds['episodes']} episodes, {ds['frames']} frames, {n_anchors} anchors", flush=True)
-    if a.expect_anchors != n_anchors:
-        raise SystemExit(f"{n_anchors} anchors, expected {a.expect_anchors}")
-    model = OracleModel()
+    print(f"oracle data: {data['episodes']} episodes, {data['frames']} frames, {n_anchors} anchors "
+          f"on {a.device}", flush=True)
+    model = OracleModel().to(a.device)
     cfg = model.cfg
     opt = torch.optim.AdamW(model.parameters(), lr=LR, betas=(0.95, 0.999), weight_decay=1e-6)
 
@@ -202,7 +223,7 @@ def train(a) -> None:
     model.train()
     with open(log_path, "a") as logf:
         for step in range(1, a.steps + 1):
-            idx = torch.randint(n_anchors, (BATCH,), generator=gen_idx)   # WMDataset.draw
+            idx = torch.randint(n_anchors, (BATCH,), generator=gen_idx).to(a.device)   # WMDataset.draw
             loss, parts = model.loss(batch_of(ds, idx, cfg.sup_every))
             opt.zero_grad(set_to_none=True)
             loss.backward()
@@ -221,7 +242,7 @@ def train(a) -> None:
                 print(row, flush=True)
                 acc, n_acc = {k: 0.0 for k in PARTS}, 0
     torch.save({"kind": KIND, "config": config_to_dict(cfg), "feat": FEAT,
-                "model_state": model.state_dict(), "step": a.steps, "seed": a.seed,
+                "model_state": {k: v.cpu() for k, v in model.state_dict().items()}, "step": a.steps, "seed": a.seed,
                 "corpora": specs, "argv": sys.argv}, ckpt_path)
     with open(os.path.join(a.out, "train_done.json"), "w") as f:
         json.dump({"steps": a.steps, "seconds": round(time.time() - t0, 1), "final": row,
@@ -297,13 +318,17 @@ def evaluate(a) -> None:
 def main() -> None:
     p = argparse.ArgumentParser(description="R9 state-oracle probe (evaluation reference)")
     sub = p.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("cache")
+    c.add_argument("--demos", required=True)
+    c.add_argument("--expect-anchors", type=int, required=True)
+    c.add_argument("--out", required=True)
     t = sub.add_parser("train")
-    t.add_argument("--demos", required=True)
+    t.add_argument("--data", required=True)
     t.add_argument("--steps", type=int, required=True)
     t.add_argument("--seed", type=int, required=True)
+    t.add_argument("--device", required=True)
     t.add_argument("--threads", type=int, required=True)
     t.add_argument("--log-every", type=int, required=True)
-    t.add_argument("--expect-anchors", type=int, required=True)
     t.add_argument("--out", required=True)
     e = sub.add_parser("eval")
     e.add_argument("--ckpt", required=True)
@@ -313,7 +338,7 @@ def main() -> None:
     e.add_argument("--threads", type=int, required=True)
     e.add_argument("--out", required=True)
     a = p.parse_args()
-    {"train": train, "eval": evaluate}[a.cmd](a)
+    {"cache": cache, "train": train, "eval": evaluate}[a.cmd](a)
 
 
 if __name__ == "__main__":
