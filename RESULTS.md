@@ -3,6 +3,41 @@
 Headline numbers per rung, newest first. The VLA phase (R0–R8, closed
 2026-11-17, tag `vla-v1`) is in `archive/vla/RESULTS.md`.
 
+## R9 state-oracle probe — the adopted predictor on true simulator state — **READ 2026-11-18: STALLS. THE PIXEL LATENT IS NOT THE LIMIT; WITH A PERFECT STATE THE PREDICTOR MEMORISES TRAINING EVENTS (93%) AND DOES NOT GENERALISE THEM (57–59%) (R9 open: direction is the user's decision)**
+
+**Records:** design amendments #11–#13; `research/artifacts/r9d_oracle.py`
+(an evaluation reference under a scoped exception to the `priv_state`
+rule; never a model of record), `r9d_read.json`, `r9d_read_extra.json`;
+runs `runs/r9/oracle`.
+
+**Setup.** Step 1c's adopted predictor, loss, data and seeded batches,
+with the image encoder replaced by an MLP on the simulator's true
+state (positions, velocities, shapes, latch). Pre-registered: held-out
+play events ≥ 90% = the latent is the limit; ≤ 65% = the predictor or
+its loss is.
+
+| arm (seed 0) | events, held-out | events, training episodes | follows a changed action |
+|---|---|---|---|
+| pixel model (`step_wide`) | 50.5% | 58.2% | 66.8% |
+| oracle | 49.5% | 61.3% | 66.7% |
+| oracle, targets every step | 51.4% | 68.7% | 67.6% |
+| oracle, batch 512 | 54.1% | 69.6% | 69.4% |
+| oracle, batch 512, lr 3e-4 | 56.6% | 92.7% | 69.3% |
+| oracle, 360k steps | 58.8% | 87.9% | 70.0% |
+
+- **STALLS:** oracle, two seeds pooled, 49.8% of 5,010 event cases
+  (pixel model 50.9%, p = 0.057). True state buys nothing.
+- **Step 1c's "failure to fit" was a training budget.** Given more
+  samples the oracle fits its training events and still misses four
+  in ten on new episodes: it learns trajectories, not contact rules.
+- Opening or closing the gripper is followed 52–55% in every arm.
+- Play episodes replay exactly from their recorded actions, so the
+  futures are fully determined by the oracle's input.
+- Not separated: more interaction data, or a predictor structured
+  over objects. Both can be tried on the oracle first (about $2 a run).
+
+**Cost.** Two single-A100 boxes, 3.63 h in all, $7.23. Program ≈ $390 of $500.
+
 ## R9 step 1c — a predictor pilot on the play data — **READ 2026-11-18: NO MODEL FOR EVERY VARIANT; A PER-STEP PREDICTOR AND A WIDER ONE BOTH HELP AND STACK, BUT THE MODEL MISSES FOUR IN TEN EVENTS EVEN ON ITS OWN TRAINING EPISODES (R9 open: a free state-oracle probe proposed)**
 
 **Records:** design amendments #8–#10; `research/artifacts/r9c_read.json`

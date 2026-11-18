@@ -1,0 +1,239 @@
+{
+ "argv": {
+  "wm": "runs/r9/oracle",
+  "baseline": "stepwide",
+  "variants": "oracle_b512,oracle_b512_lr3,oracle_sup1,oracle_long",
+  "seeds": "0",
+  "out": "research/artifacts/r9d_read_extra.json"
+ },
+ "variants": {
+  "oracle_b512": {
+   "P-events": {
+    "per_seed": [
+     {
+      "n": 2505,
+      "variant": 1354,
+      "baseline": 1265,
+      "variant_only": 302,
+      "baseline_only": 213,
+      "seed": 0,
+      "p": 0.00010163918566214424,
+      "word": "LEVER",
+      "by_regime_h8": {
+       "free": 0.5988142292490118,
+       "contact": 0.5384615384615384,
+       "carry": 0.964174991388219,
+       "release": 0.46776232616940583
+      },
+      "moved_h32_at3": 0.661207778915046,
+      "moved_h8_median": 0.37291404283857077
+     }
+    ],
+    "pooled": {
+     "n": 2505,
+     "variant": 1354,
+     "baseline": 1265,
+     "variant_only": 302,
+     "baseline_only": 213,
+     "p": 0.00010163918566214424,
+     "word": "LEVER"
+    }
+   },
+   "P-follow": {
+    "per_seed": [
+     {
+      "n": 4063,
+      "variant": 2819,
+      "baseline": 2715,
+      "variant_only": 273,
+      "baseline_only": 169,
+      "seed": 0,
+      "p": 8.615335773468578e-07,
+      "word": "LEVER",
+      "f_ii": 0.679902755267423
+     }
+    ],
+    "pooled": {
+     "n": 4063,
+     "variant": 2819,
+     "baseline": 2715,
+     "variant_only": 273,
+     "baseline_only": 169,
+     "p": 8.615335773468578e-07,
+     "word": "LEVER"
+    }
+   }
+  },
+  "oracle_b512_lr3": {
+   "P-events": {
+    "per_seed": [
+     {
+      "n": 2505,
+      "variant": 1418,
+      "baseline": 1265,
+      "variant_only": 339,
+      "baseline_only": 186,
+      "seed": 0,
+      "p": 2.380617886017021e-11,
+      "word": "LEVER",
+      "by_regime_h8": {
+       "free": 0.6343873517786561,
+       "contact": 0.584045584045584,
+       "carry": 0.9738201860144677,
+       "release": 0.46270543615676357
+      },
+      "moved_h32_at3": 0.6893551688843398,
+      "moved_h8_median": 0.20635207265156785
+     }
+    ],
+    "pooled": {
+     "n": 2505,
+     "variant": 1418,
+     "baseline": 1265,
+     "variant_only": 339,
+     "baseline_only": 186,
+     "p": 2.380617886017021e-11,
+     "word": "LEVER"
+    }
+   },
+   "P-follow": {
+    "per_seed": [
+     {
+      "n": 4063,
+      "variant": 2814,
+      "baseline": 2715,
+      "variant_only": 310,
+      "baseline_only": 211,
+      "seed": 0,
+      "p": 1.6654421203641942e-05,
+      "word": "LEVER",
+      "f_ii": 0.7034035656401945
+     }
+    ],
+    "pooled": {
+     "n": 4063,
+     "variant": 2814,
+     "baseline": 2715,
+     "variant_only": 310,
+     "baseline_only": 211,
+     "p": 1.6654421203641942e-05,
+     "word": "LEVER"
+    }
+   }
+  },
+  "oracle_sup1": {
+   "P-events": {
+    "per_seed": [
+     {
+      "n": 2505,
+      "variant": 1288,
+      "baseline": 1265,
+      "variant_only": 228,
+      "baseline_only": 205,
+      "seed": 0,
+      "p": 0.29038568343021415,
+      "word": "NULL",
+      "by_regime_h8": {
+       "free": 0.5790513833992095,
+       "contact": 0.5170940170940171,
+       "carry": 0.9627971064416121,
+       "release": 0.42857142857142855
+      },
+      "moved_h32_at3": 0.6487973387922211,
+      "moved_h8_median": 0.42977969296030205
+     }
+    ],
+    "pooled": {
+     "n": 2505,
+     "variant": 1288,
+     "baseline": 1265,
+     "variant_only": 228,
+     "baseline_only": 205,
+     "p": 0.29038568343021415,
+     "word": "NULL"
+    }
+   },
+   "P-follow": {
+    "per_seed": [
+     {
+      "n": 4063,
+      "variant": 2748,
+      "baseline": 2715,
+      "variant_only": 222,
+      "baseline_only": 189,
+      "seed": 0,
+      "p": 0.1143541556442225,
+      "word": "NULL",
+      "f_ii": 0.6807131280388979
+     }
+    ],
+    "pooled": {
+     "n": 4063,
+     "variant": 2748,
+     "baseline": 2715,
+     "variant_only": 222,
+     "baseline_only": 189,
+     "p": 0.1143541556442225,
+     "word": "NULL"
+    }
+   }
+  },
+  "oracle_long": {
+   "P-events": {
+    "per_seed": [
+     {
+      "n": 2505,
+      "variant": 1473,
+      "baseline": 1265,
+      "variant_only": 365,
+      "baseline_only": 157,
+      "seed": 0,
+      "p": 4.1285471693440776e-20,
+      "word": "LEVER",
+      "by_regime_h8": {
+       "free": 0.6245059288537549,
+       "contact": 0.6068376068376068,
+       "carry": 0.9714088873579056,
+       "release": 0.5246523388116309
+      },
+      "moved_h32_at3": 0.6856448311156602,
+      "moved_h8_median": 0.2656257145940442
+     }
+    ],
+    "pooled": {
+     "n": 2505,
+     "variant": 1473,
+     "baseline": 1265,
+     "variant_only": 365,
+     "baseline_only": 157,
+     "p": 4.1285471693440776e-20,
+     "word": "LEVER"
+    }
+   },
+   "P-follow": {
+    "per_seed": [
+     {
+      "n": 4063,
+      "variant": 2843,
+      "baseline": 2715,
+      "variant_only": 315,
+      "baseline_only": 187,
+      "seed": 0,
+      "p": 1.210232487908195e-08,
+      "word": "LEVER",
+      "f_ii": 0.7155591572123177
+     }
+    ],
+    "pooled": {
+     "n": 4063,
+     "variant": 2843,
+     "baseline": 2715,
+     "variant_only": 315,
+     "baseline_only": 187,
+     "p": 1.210232487908195e-08,
+     "word": "LEVER"
+    }
+   }
+  }
+ }
+}
