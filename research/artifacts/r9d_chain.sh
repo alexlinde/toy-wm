@@ -7,6 +7,7 @@
 set -u
 ROOT=$1; PY=$2; DATA=$3; DEV=$4; OUT=$5
 cd "$ROOT" || exit 1
+export PYTHONPATH="$ROOT"   # the box runs system python3; the package is not installed there
 mkdir -p "$OUT"
 ST="$OUT/status"
 say() { echo "$1 $(date -u +%FT%TZ)" >> "$ST"; }
