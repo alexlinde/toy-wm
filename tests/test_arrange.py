@@ -1,4 +1,4 @@
-"""R9 amendment #22: start arrangements, the carry4_v1 teacher, the gate
+"""R9 amendment #22: start arrangements, the carry4_v2 teacher, the gate
 script, and the off-switch (arrange=None reproduces the plain rollout)."""
 
 import dataclasses
@@ -28,7 +28,7 @@ def _scene(i, ns="test/arr"):
     return bind_instruction(base, i % 2, GOALS4[(i // 2) % 3])
 
 
-def _policy(scene, name="teacher:carry4_v1"):
+def _policy(scene, name="teacher:carry4_v2"):
     C._POLICY_SCENE["scene"] = scene
     return C.make_policy(name, scene.seed_path, "")
 
@@ -165,7 +165,7 @@ def test_teacher_pure():
     pol.act(dataclasses.replace(obs, effector_x=obs.effector_x + 5.0))
     a2 = pol.act(obs)
     assert np.array_equal(a1[0], a2[0]) and a1[1:] == a2[1:]
-    assert Carry4Teacher.version == "carry4_v1"
+    assert Carry4Teacher.version == "carry4_v2"
 
 
 def test_teacher_unarranged_matches_carry():
@@ -199,7 +199,7 @@ def test_success_smoke(kind):
 def test_collection_meta_counts_and_gates(tmp_path):
     out = str(tmp_path / "wall")
     idx = C.run_collection(
-        "demos", "", 4, "test/arr_coll", ["trained"], "teacher:carry4_v1",
+        "demos", "", 4, "test/arr_coll", ["trained"], "teacher:carry4_v2",
         0.0, out, "", "commanded", None, None, None, R.ArrangeSpec("wall"))
     assert idx["counts"]["total"] == 4
     assert idx["counts"]["skipped_arrange"]["arrange_infeasible"] >= 0
@@ -223,7 +223,7 @@ def test_collection_meta_counts_and_gates(tmp_path):
 
 def test_off_collection_has_no_arrange_keys(tmp_path):
     idx = C.run_collection("demos", "", 2, "test/arr_off", ["trained"],
-                           "teacher:carry4_v1", 0.0, str(tmp_path), "",
+                           "teacher:carry4_v2", 0.0, str(tmp_path), "",
                            "commanded", None, None, None, None)
     assert "arrange" not in idx and "skipped_arrange" not in idx["counts"]
 
@@ -291,7 +291,7 @@ def test_occupied_rule_off_when_instructed_in_hand():
 
 def test_gate_script_fields(tmp_path):
     idx = C.run_collection("demos", "", 3, "test/arr_gate", ["trained"],
-                           "teacher:carry4_v1", 0.0, str(tmp_path), "",
+                           "teacher:carry4_v2", 0.0, str(tmp_path), "",
                            "commanded", None, None, None, R.ArrangeSpec("top"))
     path = os.path.join(os.path.dirname(os.path.dirname(
         os.path.abspath(__file__))), "research", "artifacts",
@@ -304,3 +304,83 @@ def test_gate_script_fields(tmp_path):
     assert set(r["final_dist_to_destination_successes"]) == {"median", "p95", "max"}
     assert set(r["T_successes"]) == {"median", "p95", "max"}
     assert "wall_leaks_timeouts" in r and "wall_leak_split_first_class" in r
+
+
+def _gates_module():
+    path = os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "research", "artifacts",
+        "r9k_arrange_gates.py")
+    spec = importlib.util.spec_from_file_location("r9k_gates3", path)
+    g = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(g)
+    return g
+
+
+def test_tile_trigger_ignores_ordinary_spacing():
+    """An object 7.0-7.75 u from a tile centre (the generator's ordinary
+    starts) is not a blocker: the plain carry behaviour applies."""
+    from toy_wm.teachers.pick_place import PickPlaceTeacher
+    n = 0
+    for i in range(60):
+        s = _scene(i)
+        if s.goal_kind != "tile":
+            continue
+        w = World(s, K)
+        oi = 1 - s.target_idx
+        w.engine.bodies[oi].x = s.goal_x + 7.5
+        obs = w.observable_state()
+        a = _policy(s).act(obs)[0]
+        b = PickPlaceTeacher(K, K.ground_z).act(obs)[0]
+        assert np.array_equal(a, b)
+        n += 1
+    assert n >= 10
+    # a centre within tile_half_w is a blocker: the action differs
+    s = next(x for x in (_scene(i) for i in range(60)) if x.goal_kind == "tile")
+    w = World(s, K)
+    ob = w.engine.bodies[1 - s.target_idx]
+    ob.x = s.goal_x + 3.0
+    w.engine.eff_x, w.engine.eff_z = ob.x, 30.0   # hovering over the blocker
+    obs = w.observable_state()
+    a = _policy(s).act(obs)[0]
+    assert not np.array_equal(a, PickPlaceTeacher(K, K.ground_z).act(obs)[0])
+
+
+def test_top_is_grabbed_cleanly_and_other_untouched():
+    g = _gates_module()
+    n = 0
+    for i in range(40):
+        s = _scene(i, "test/arr_top")
+        res = R.rollout(s, _policy(s), K, 0.0, s.seed_path, False, None, None,
+                        R.ArrangeSpec("top"))
+        assert res.success
+        held, fit = g.held_series(s, res.priv_state, res.proprio)
+        ti = s.target_idx
+        assert int(np.sum(held == 1 - ti)) < 3
+        first = np.nonzero(held == ti)[0]
+        assert len(first) and fit[first[0]] <= 1.0
+        n += 1
+    assert n == 40
+
+
+def test_set_aside_exists_when_floor_allows():
+    """goal tile 18.5, pedestal 48.5, instructed object at 26.8 (round-3
+    defect 2): a clear set-aside spot exists and keeps its distances."""
+    t = Carry4Teacher(K, K.ground_z)
+    x, clear = t._aside_x(26.8, 18.5, 48.5, K.ball_radius)
+    assert clear
+    assert abs(x - 26.8) >= 8.0 and abs(x - 18.5) >= 8.0
+    assert abs(x - 48.5) >= K.ped_half_w + K.ball_radius
+
+
+def test_gate_script_accepts_set_without_arrange_meta(tmp_path):
+    g = _gates_module()
+    C.run_collection("demos", "", 3, "test/arr_plain_gate", ["trained"],
+                     "teacher:carry4_v2", 0.0, str(tmp_path), "",
+                     "commanded", None, None, None, None)
+    r = g.check_dir(str(tmp_path))
+    assert r["kinds"] == ["None"] and r["episodes"] == 3
+    assert r["arrangement_holds_all_successful"]
+    for k in ("other_lifted_count", "clean_grab_frac",
+              "untouched_success_ids", "below_ground_ids"):
+        assert k in r
+    assert r["other_lifted_count"] == 0

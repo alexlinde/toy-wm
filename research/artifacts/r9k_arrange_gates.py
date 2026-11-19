@@ -89,6 +89,33 @@ def leak_events(scene, priv, proprio):
     return out
 
 
+def held_series(scene, priv, proprio):
+    """Held body per step (-1 = none): the latch flag is set and the body
+    is the better radial fit to the latch geometry (centre distance to the
+    effector about size + effector_radius). Also returns the misfit of the
+    held body per step (nan where none)."""
+    T = len(priv)
+    held = np.full(T, -1, dtype=int)
+    fit = np.full(T, np.nan)
+    ws = [object_half_width(sp.shape, C) for sp in scene.objects]
+    for t in range(T):
+        if proprio[t, 3] <= 0.5:
+            continue
+        errs = [abs(float(np.hypot(priv[t, 2 + 5 * i] - priv[t, 0],
+                                   priv[t, 3 + 5 * i] - priv[t, 1]))
+                    - (ws[i] + C.effector_radius))
+                for i in range(len(ws))]
+        i = int(np.argmin(errs))
+        held[t] = i
+        fit[t] = errs[i]
+    return held, fit
+
+
+HELD_MIN_STEPS = 3         # "held" for the lifted / untouched metrics
+GRAB_FIT = 1.0             # clean grab: |centre distance - (size + r)| <= this
+REST_SLACK = 0.5           # below-ground: centre z < rest height - this
+
+
 def stats(v):
     if not v:
         return None
@@ -106,12 +133,17 @@ def check_dir(d: str) -> dict:
     bad_hold = []
     leaks = []            # one record per leaking episode (success or not)
     final_d, lengths = [], []
+    other_lifted, untouched, grab_ok, grab_bad, grab_n = [], [], 0, [], 0
+    below = []
     for r in rows:
         arrays, meta = read_episode(os.path.join(d, r["episode_id"] + ".npz"))
         scene = scene4_from_dict(meta["scene"])
-        if "arrange" not in meta:
-            raise ValueError(f"{d}: episode {r['episode_id']} has no arrange meta")
-        kinds.add(meta["arrange"]["kind"])
+        # a set collected without --arrange (the "as generated" set) has
+        # no arrangement to hold; a mix of both in one directory is an error
+        kind = meta["arrange"]["kind"] if "arrange" in meta else None
+        kinds.add(kind)
+        if len(kinds) > 1:
+            raise ValueError(f"{d}: mixed arrangement kinds {kinds}")
         priv = arrays["priv_state"]
         ev = leak_events(scene, priv, arrays["proprio"])
         if ev:
@@ -125,7 +157,25 @@ def check_dir(d: str) -> dict:
         if not r["success"]:
             continue
         n_succ += 1
-        if holds_at_step0(meta["arrange"]["kind"], scene, priv[0]):
+        ti = scene.target_idx
+        held, fit = held_series(scene, priv, arrays["proprio"])
+        if int(np.sum(held == 1 - ti)) >= HELD_MIN_STEPS:
+            other_lifted.append(r["episode_id"])
+        if int(np.sum(held == ti)) < HELD_MIN_STEPS:
+            untouched.append(r["episode_id"])
+        first = np.nonzero(held == ti)[0]
+        if len(first):
+            grab_n += 1
+            if fit[first[0]] <= GRAB_FIT:
+                grab_ok += 1
+            else:
+                grab_bad.append(r["episode_id"])
+        for i, sp in enumerate(scene.objects):
+            rest = C.ground_z + object_half_width(sp.shape, C)
+            if np.any(priv[:, 3 + 5 * i] < rest - REST_SLACK):
+                below.append(r["episode_id"])
+                break
+        if kind is None or holds_at_step0(kind, scene, priv[0]):
             n_hold += 1
         else:
             bad_hold.append(r["episode_id"])
@@ -137,7 +187,7 @@ def check_dir(d: str) -> dict:
     for x in succ_leaks:
         split[x["class_first"]] = split.get(x["class_first"], 0) + 1
     counts = index["counts"]
-    return {"dir": d, "kinds": sorted(kinds), "episodes": len(rows),
+    return {"dir": d, "kinds": sorted(str(k) for k in kinds), "episodes": len(rows),
             "successes": n_succ,
             "timeouts": len(rows) - n_succ,
             "success_rate": (n_succ / len(rows)) if rows else None,
@@ -152,7 +202,15 @@ def check_dir(d: str) -> dict:
             "wall_leaks_successful": succ_leaks,
             "wall_leaks_timeouts": [x for x in leaks if not x["success"]],
             "final_dist_to_destination_successes": stats(final_d),
-            "T_successes": stats(lengths)}
+            "T_successes": stats(lengths),
+            "other_lifted_count": len(other_lifted),
+            "other_lifted_frac": (len(other_lifted) / n_succ) if n_succ else None,
+            "clean_grab_count": grab_ok, "clean_grab_of": grab_n,
+            "clean_grab_frac": (grab_ok / grab_n) if grab_n else None,
+            "clean_grab_fail_ids": grab_bad,
+            "untouched_success_count": len(untouched),
+            "untouched_success_ids": untouched,
+            "below_ground_count": len(below), "below_ground_ids": below}
 
 
 def main():
@@ -172,7 +230,10 @@ def main():
               f"{r['wall_leak_split_first_class']}, in timeouts: "
               f"{len(r['wall_leaks_timeouts'])}; final dist "
               f"{r['final_dist_to_destination_successes']}; T "
-              f"{r['T_successes']}")
+              f"{r['T_successes']}; other lifted {r['other_lifted_count']}"
+              f"/{r['successes']}, clean grab {r['clean_grab_count']}/"
+              f"{r['clean_grab_of']}, untouched {r['untouched_success_count']},"
+              f" below ground {r['below_ground_count']}")
     return 0
 
 

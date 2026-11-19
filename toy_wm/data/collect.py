@@ -175,13 +175,13 @@ def make_policy(name: str, seed_path: str, device: str):
         return _auto4_policy(STOP_FRAC_V2)
     if name == "teacher:auto4x2_v2":
         return _auto4x2_policy()
-    if name == "teacher:carry4_v1":
+    if name == "teacher:carry4_v2":
         # R9 amendment #22: carry for every destination, plus the
         # clear-the-stack rule (toy_wm/teachers/carry4.py)
         from toy_wm.teachers.carry4 import Carry4Teacher
         scene = _POLICY_SCENE.get("scene")
         if scene is None or not hasattr(scene, "goal_kind"):
-            raise ValueError("teacher:carry4_v1 requires a bound F4 scene")
+            raise ValueError("teacher:carry4_v2 requires a bound F4 scene")
         return Carry4Teacher(CONSTANTS, CONSTANTS.ground_z
                              + (CONSTANTS.ped_height
                                 if scene.goal_kind == "ped" else 0.0))
