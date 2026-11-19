@@ -218,8 +218,7 @@ export default function Chat({
   };
 
   return (
-    <section className={styles.chat} aria-labelledby="lang-h">
-      <h2 id="lang-h" className={styles.h2}>{LANG.panelTitle}</h2>
+    <section className={styles.chat} aria-label={LANG.panelTitle}>
       <ol ref={logRef} className={styles.log} role="log" aria-live="polite"
         aria-label={LANG.logLabel} onScroll={onScroll} tabIndex={0}>
         {entries.length === 0 && queued.length === 0 && (

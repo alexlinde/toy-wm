@@ -19,9 +19,7 @@ export default function Legend() {
     </svg>
   );
   return (
-    <section className={styles.legend} aria-labelledby="legend-h">
-      <h2 id="legend-h" className={styles.h2}>{LEGEND.heading}</h2>
-      <p className={styles.muted}>{LEGEND.sideView}</p>
+    <section className={styles.legend} aria-label={LEGEND.heading}>
       <ul className={styles.legendList}>
         <li>
           {sw(<>

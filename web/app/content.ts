@@ -205,9 +205,8 @@ export const UI = {
 };
 
 export const LEGEND = {
+  /** the section's accessible name (not shown) */
   heading: "What you are looking at",
-  sideView: "A side view of a tiny world, 64 units wide; gravity pulls "
-    + "things down.",
   items: {
     gripper: "Gripper: a white circle when open, an orange circle when "
       + "closed (gripping).",

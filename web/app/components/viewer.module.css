@@ -8,10 +8,8 @@
 }
 
 .h1 { font-size: 1.5rem; line-height: 1.2; margin-bottom: 6px; }
-.h2 { font-size: 1.05rem; margin-bottom: 4px; }
 .modelLink { margin-top: 6px; font-size: 0.95rem; font-weight: 600; }
 .modelLink a { color: var(--accent); }
-.muted { color: var(--muted); font-size: 0.9rem; }
 .small { color: var(--muted); font-size: 0.8rem; }
 .mono { font-family: var(--font-geist-mono), ui-monospace, monospace;
         font-size: 0.85rem; }
