@@ -71,6 +71,8 @@ export type Termination = "done" | "refused" | "timeout";
 export interface CallRecord {
   t: number;
   kind: CallKind;
+  /** the observation the call was given (the page shows it) */
+  frame: Uint8Array;
   prompt: string[];
   trace: string[];
   answer: string[];
@@ -192,7 +194,8 @@ export class SystemLoop {
     const st = this.state;
     const words = this.words as string[];
     const { trace, answer } = await this.s2.ask("grounding", words, frame);
-    this.record({ t: st.t, kind: "grounding", prompt: words, trace, answer });
+    this.record({ t: st.t, kind: "grounding", frame, prompt: words, trace,
+                  answer });
     const g = classifyGrounding(answer);
     if (g.kind !== "pairs") {
       st.termination = "refused";
@@ -210,7 +213,7 @@ export class SystemLoop {
     const st = this.state;
     const prompt = st.canonical as string[];
     const { trace, answer } = await this.s2.ask("whatnow", prompt, frame);
-    this.record({ t: st.t, kind: "whatnow", prompt, trace, answer });
+    this.record({ t: st.t, kind: "whatnow", frame, prompt, trace, answer });
     const w = classifyWhatnow(answer);
     if (w.kind === "done") st.termination = "done";
     else if (w.kind === "none" || w.kind === "malformed") {
@@ -277,8 +280,8 @@ export class SystemLoop {
       const yes = answer.length === 1 && answer[0] === "yes";
       st.consec = yes ? st.consec + 1 : 0;
       const counted = st.consec >= this.opt.kDone;
-      this.record({ t: st.t, kind: "done", prompt, trace, answer,
-                    consecutiveYes: st.consec, counted });
+      this.record({ t: st.t, kind: "done", frame: this.frame, prompt, trace,
+                    answer, consecutiveYes: st.consec, counted });
       if (counted) await this.askWhatnow(this.frame);
       this.settle();
       return st;

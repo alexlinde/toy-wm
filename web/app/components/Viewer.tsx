@@ -51,7 +51,7 @@ import {
 import { HI } from "../../lib/raster";
 import { OBJ_COLOR_NAMES, Scene4Spec, TILE_COLOR_NAMES } from "../../lib/scenes4";
 import {
-  Entry, Queued, RunStatus, canSend, conversationSays, enqueueTyped,
+  Entry, Pending, Queued, RunStatus, canSend, conversationSays, enqueueTyped,
   messageKind, replayQueue, runStatusOf, startingRun, stoppedRun,
 } from "../chat";
 import { EXAMPLE, SITE, TASK, UI, LANG, pairText } from "../content";
@@ -72,7 +72,13 @@ interface Progress { frac: number; done: number; total: number }
 /** The current instruction's run: its loop, the entry that shows it
  * (the instruction, or the move that restarted it) and what its words
  * meant on the frame it started on. */
-interface Run { loop: SystemLoop; entryId: number; meant: Pair[] | null }
+interface Run {
+  loop: SystemLoop;
+  entryId: number;
+  meant: Pair[] | null;
+  /** the language-model call it is waiting for */
+  pending: Pending | null;
+}
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -251,20 +257,44 @@ export default function Viewer() {
 
   // ---- runs --------------------------------------------------------------
 
-  /** A loop on the current world. `meant` (what the words meant when the
-   * instruction started) sets the budget and the trackers; `prev` is the
-   * observation one step before now (null: at rest). */
-  const newLoop = useCallback((words: string[] | null,
-                               grounded: Pair[] | null,
-                               meant: Pair[] | null,
-                               prev: Uint8Array | null) => {
+  /** Show a run's state in its entry and the scene panel. */
+  const showRun = useCallback((gen: number, run: Run, thinking: boolean,
+                               ms: number) => {
+    if (gen !== genRef.current || run !== runRef.current) return;
+    const st = run.loop.state;
+    const scene = sceneRef.current as Scene4Spec;
+    const status = runStatusOf(st, scene, run.meant, run.pending);
+    patch(gen, run.entryId, (e) => withRun(e, status));
+    const phase: Phase = thinking ? "thinking"
+      : st.phase !== "ended" ? "running"
+      : st.termination === "done" ? "declared"
+      : st.termination === "timeout" ? "timeout" : "refused";
+    setPanel((p) => ({ ...p, phase, t: st.t, tMax: st.tMax ?? p.tMax,
+                       dist: distOf(st.pair ?? st.grounded?.[0] ?? null),
+                       ms }));
+  }, [distOf, patch]);
+
+  /** A run on the current world, shown in entry `entryId`. `meant` (what
+   * the words meant when the instruction started) sets the budget and the
+   * trackers; `prev` is the observation one step before now (null: at
+   * rest). Each language-model call is shown with its input as soon as it
+   * is asked, its output once answered. */
+  const newRun = useCallback((gen: number, words: string[] | null,
+                              grounded: Pair[] | null, meant: Pair[] | null,
+                              prev: Uint8Array | null,
+                              entryId: number): Run => {
     const scene = sceneRef.current as Scene4Spec;
     const runner = s2Ref.current as System2Runner;
     const lm = runner.manifest as LangManifest;
     const s2 = new RunnerSystem2(runner);
-    return new SystemLoop(worldRef.current as World, {
+    const run: Run = { loop: null as unknown as SystemLoop, entryId, meant,
+                       pending: null };
+    run.loop = new SystemLoop(worldRef.current as World, {
       ask: async (kind, prompt, frame) => {
+        run.pending = { kind, t: run.loop.state.t, frame, prompt };
+        showRun(gen, run, true, 0);
         const a = await s2.ask(kind, prompt, frame);
+        run.pending = null;
         setS2ms(s2.lastMs);
         return a;
       },
@@ -278,28 +308,8 @@ export default function Viewer() {
       },
       prevObs: prev,
     });
-  }, [getPolicy]);
-
-  /** Show a run's state in its entry and the scene panel. */
-  const showRun = useCallback((gen: number, run: Run, thinking: boolean,
-                               ms: number) => {
-    if (gen !== genRef.current || run !== runRef.current) return;
-    const st = run.loop.state;
-    const scene = sceneRef.current as Scene4Spec;
-    const status = runStatusOf(st, scene, run.meant, thinking);
-    const g = st.calls.find((c) => c.kind === "grounding");
-    patch(gen, run.entryId, (e) => e.kind === "instruction"
-      ? { ...e, run: status, grounded: st.grounded,
-          trace: g ? g.trace : e.trace }
-      : withRun(e, status));
-    const phase: Phase = thinking ? "thinking"
-      : st.phase !== "ended" ? "running"
-      : st.termination === "done" ? "declared"
-      : st.termination === "timeout" ? "timeout" : "refused";
-    setPanel((p) => ({ ...p, phase, t: st.t, tMax: st.tMax ?? p.tMax,
-                       dist: distOf(st.pair ?? st.grounded?.[0] ?? null),
-                       ms }));
-  }, [distOf, patch]);
+    return run;
+  }, [getPolicy, showRun]);
 
   /** A new instruction: the current run stops where it is, and a fresh
    * loop starts on the same world. */
@@ -315,31 +325,31 @@ export default function Viewer() {
     const scene = sceneRef.current as Scene4Spec;
     const meant = meantNow(scene, (worldRef.current as World).engine, words);
     const id = nextIdRef.current++;
-    addEntry(gen, { kind: "instruction", id, text, words, trace: null,
-                    grounded: null, meant, run: startingRun() });
+    addEntry(gen, { kind: "instruction", id, text, words, meant,
+                    run: startingRun() });
     await loadModels(gen, true);
     if (gen !== genRef.current) return;
-    const run = { loop: newLoop(words, null, meant, prevObsRef.current),
-                  entryId: id, meant };
+    const run = newRun(gen, words, null, meant, prevObsRef.current, id);
     runRef.current = run;
     showRun(gen, run, true, 0);
-  }, [addEntry, loadModels, newLoop, patch, showRun]);
+  }, [addEntry, loadModels, newRun, patch, showRun]);
 
   /** A question, answered from the frame as it is now. */
   const answer = useCallback(async (gen: number, text: string,
                                     words: string[]) => {
     const id = nextIdRef.current++;
-    addEntry(gen, { kind: "question", id, text, words, trace: null,
-                    answer: null });
+    const frame = (worldRef.current as World).renderObs();
+    addEntry(gen, { kind: "question", id, text, words, call: {
+      kind: "question", t: 0, frame, prompt: words, trace: null,
+      answer: null } });
     await loadModels(gen, false);
     if (gen !== genRef.current) return;
     setPanel((p) => ({ ...p, phase: "thinking" }));
-    const p = await getS2().predict(
-      (worldRef.current as World).renderObs(), words);
+    const p = await getS2().predict(frame, words);
     if (gen !== genRef.current) return;
     setS2ms(p.ms);
     patch(gen, id, (e) => e.kind === "question"
-      ? { ...e, trace: p.trace, answer: p.answer } : e);
+      ? { ...e, call: { ...e.call, trace: p.trace, answer: p.answer } } : e);
     const run = runRef.current;
     if (run && !run.loop.ended) showRun(gen, run, false, 0);
     else setPanel((q) => ({ ...q, phase: "answered", ms: p.ms }));
@@ -375,11 +385,10 @@ export default function Viewer() {
       return;
     }
     patch(gen, run.entryId, (e) => stopRun(e, "moved"));
-    const next = { loop: newLoop(null, grounded, run.meant, null),
-                   entryId: movedId, meant: run.meant };
+    const next = newRun(gen, null, grounded, run.meant, null, movedId);
     runRef.current = next;
     showRun(gen, next, true, 0);
-  }, [newLoop, patch, refreshChips, showRun]);
+  }, [newRun, patch, refreshChips, showRun]);
 
   /** The driver: holds while an object is held, settles a drop, sends
    * queued messages between steps of the current run, paced to STEP_MS;

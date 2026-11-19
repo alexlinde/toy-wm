@@ -3,7 +3,9 @@
  * content.ts; the Viewer drives the turns (see its header comment). */
 
 import { Pair, Route } from "../lib/lang";
-import { LoopState, trackerForPairs } from "../lib/loop";
+import {
+  CallKind, CallRecord, LoopState, trackerForPairs,
+} from "../lib/loop";
 import { Scene4Spec } from "../lib/scenes4";
 import { LANG } from "./content";
 
@@ -14,25 +16,50 @@ import { LANG } from "./content";
 export type RunEnd =
   | "done" | "none" | "malformed" | "timeout" | "replaced" | "moved";
 
-/** The lab rule verdict (null fields: not decided / nothing to check). */
+/** The lab rule verdict at the end of a run. */
 export interface Truth {
+  /** null: not decided (a timeout during which the rule held) or nothing
+   * to check */
   delivered: boolean | null;
-  /** the pairs checked, and whether they are the words' meaning */
-  against: Pair[] | null;
-  fromWords: boolean;
+  /** false: the pairs name something this scene does not contain */
+  checkable: boolean;
   /** the episode tracker fired during a run that timed out */
   heldDuringRun: boolean;
 }
 
+/** One language-model call as the page shows it: its input (the frame
+ * and the prompt tokens as sent) and its output (the reasoning trace and
+ * the answer tokens as produced; null while the call is in progress). */
+export interface Call {
+  kind: CallKind | "question";
+  /** the run's step it was made at (0 for a question) */
+  t: number;
+  frame: Uint8Array;
+  prompt: string[];
+  trace: string[] | null;
+  answer: string[] | null;
+}
+
+/** A call the loop has asked for but not yet had answered. */
+export interface Pending { kind: CallKind; t: number; frame: Uint8Array;
+                           prompt: string[] }
+
 /** The live status of one run of the loop: an instruction, or its
  * restart after the user moved an object. */
 export interface RunStatus {
-  /** a language-model call for this run is in progress */
-  thinking: boolean;
+  /** the grounding call (null: none yet, or a restarted run, which does
+   * not read the words again) */
+  grounding: Call | null;
+  /** grounded pairs; null before grounding or on a refusal */
+  grounded: Pair[] | null;
+  /** the what-now calls in order (of a streak naming the same pair, only
+   * the latest) */
+  whatnows: Call[];
+  /** the latest done check (null before the first); after a counted yes
+   * it is the call that counted */
+  latest: Call | null;
   /** the pair the policy is working on */
   current: Pair | null;
-  /** every done call: its answer and whether it counted */
-  checks: { yes: boolean; counted: boolean }[];
   end: RunEnd | null;
   truth: Truth | null;
   /** the user moved an object after it said done, before the lab rule
@@ -44,15 +71,10 @@ interface Said { id: number; text: string; words: string[] }
 
 export type Entry =
   | (Said & { kind: "instruction";
-              /** the grounding call's trace (null before it answers) */
-              trace: string[] | null;
-              /** grounded pairs; null before grounding or on a refusal */
-              grounded: Pair[] | null;
               /** what the words mean on the frame it started on */
               meant: Pair[] | null;
               run: RunStatus })
-  | (Said & { kind: "question"; trace: string[] | null;
-              answer: string[] | null })
+  | (Said & { kind: "question"; call: Call })
   /** text that was not run (unknown words, no instruction/question form) */
   | (Said & { kind: "notice"; notice: string })
   /** the user moved an object (dragged it), and the run that restarted
@@ -61,19 +83,41 @@ export type Entry =
       run: RunStatus | null };
 
 export function startingRun(): RunStatus {
-  return { thinking: true, current: null, checks: [], end: null,
-           truth: null, cut: false };
+  return { grounding: null, grounded: null, whatnows: [], latest: null,
+           current: null, end: null, truth: null, cut: false };
 }
 
-/** A run's status from its loop state. `meant` is what the words mean on
- * the frame the instruction started on (null: outside the grammar); the
- * verdict is checked against it, else against what the model understood. */
+const callOf = (c: CallRecord): Call => ({
+  kind: c.kind, t: c.t, frame: c.frame, prompt: c.prompt, trace: c.trace,
+  answer: c.answer });
+
+const pendingCall = (p: Pending): Call => ({ ...p, trace: null,
+                                              answer: null });
+
+const sameWords = (a: string[] | null, b: string[] | null) =>
+  a !== null && b !== null && a.length === b.length
+  && a.every((w, i) => w === b[i]);
+
+/** A run's status from its loop state (and the call in progress, if
+ * any). `meant` is what the words mean on the frame the instruction
+ * started on (null: outside the grammar); the verdict is checked against
+ * it, else against what the model understood. A done check in progress
+ * is not shown: the previous one stays until it is answered. */
 export function runStatusOf(st: LoopState, scene: Scene4Spec,
                             meant: Pair[] | null,
-                            thinking: boolean): RunStatus {
-  const checks = st.calls.filter((c) => c.kind === "done").map((c) => ({
-    yes: c.answer.length === 1 && c.answer[0] === "yes",
-    counted: !!c.counted }));
+                            pending: Pending | null): RunStatus {
+  const g = st.calls.find((c) => c.kind === "grounding");
+  const grounding = g ? callOf(g)
+    : pending?.kind === "grounding" ? pendingCall(pending) : null;
+  const whatnows: Call[] = [];
+  for (const c of st.calls) {
+    if (c.kind !== "whatnow") continue;
+    const prev = whatnows[whatnows.length - 1];
+    if (prev && sameWords(prev.answer, c.answer)) whatnows.pop();
+    whatnows.push(callOf(c));
+  }
+  if (pending?.kind === "whatnow") whatnows.push(pendingCall(pending));
+  const last = st.calls.findLast((c) => c.kind === "done");
   const end: RunEnd | null = st.phase !== "ended" && st.phase !== "still"
     ? null
     : st.termination === "done" ? "done"
@@ -84,23 +128,23 @@ export function runStatusOf(st: LoopState, scene: Scene4Spec,
     && trackerForPairs(scene, against) !== null;
   let truth: Truth | null = null;
   if (st.phase === "ended" && st.termination === "done") {
-    truth = { delivered: checkable ? st.success : null,
-              against: checkable ? against : null,
-              fromWords: meant !== null, heldDuringRun: false };
+    truth = { delivered: checkable ? st.success : null, checkable,
+              heldDuringRun: false };
   } else if (st.phase === "ended" && st.termination === "timeout") {
     const held = st.trackerFiredT >= 0;
-    truth = { delivered: !checkable ? null : held ? null : false,
-              against: checkable ? against : null,
-              fromWords: meant !== null, heldDuringRun: held };
+    truth = { delivered: !checkable || held ? null : false, checkable,
+              heldDuringRun: held };
   }
-  return { thinking, current: st.pair, checks, end, truth, cut: false };
+  return { grounding, grounded: st.grounded, whatnows,
+           latest: last ? callOf(last) : null, current: st.pair, end,
+           truth, cut: false };
 }
 
 /** A run the page stops before it ends keeps what it showed, marked as
  * stopped; a run that already ended keeps its end. */
 export function stoppedRun(r: RunStatus, why: "replaced" | "moved"):
     RunStatus {
-  return r.end !== null ? r : { ...r, thinking: false, end: why };
+  return r.end !== null ? r : { ...r, end: why };
 }
 
 // ---- the message queue -------------------------------------------------------

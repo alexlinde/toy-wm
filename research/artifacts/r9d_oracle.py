@@ -16,7 +16,7 @@ usage:
   python r9d_oracle.py extend --base FILE.pt --demos DIR[@N],... --out FILE.pt     (base data followed by more corpora)
   python r9d_oracle.py play --episodes N --seed-namespace NS --out DIR     (play:v1 collection without frames, amendment #14)
   python r9d_oracle.py play-check --ref DIR --episodes N --out DIR     (state-only path against stored play episodes)
-  python r9d_oracle.py train --data FILE.pt --arch mlp|slots|slots_rel --steps N --seed K --batch B --lr LR --sup-every E --device D --compile none|default|reduce-overhead --tf32 on|off --threads N --log-every N --out DIR
+  python r9d_oracle.py train --data FILE.pt --arch mlp|mlp_big|slots|slots_rel --steps N --seed K --batch B --lr LR --sup-every E --device D --compile none|default|reduce-overhead --tf32 on|off --threads N --log-every N --out DIR
   python r9d_oracle.py sheets --ckpt DIR/ckpt.pt --eval DIR/eval_play --sets play:DIR --n-sample N --n-worst N --seed K --out DIR
   python r9d_oracle.py eval  --ckpt DIR/ckpt.pt --sets name:DIR,... --branch DIR --max-episodes-per-set N --threads N --out DIR
 """
@@ -107,7 +107,7 @@ class OracleModel(WorldModel):
         return self.state_enc(torch.cat([frames_t, frames_tm1], dim=-1))
 
 
-ARCHS = ("mlp", "slots", "slots_rel")
+ARCHS = ("mlp", "mlp_big", "slots", "slots_rel")
 N_ENT = 2 + N_OBJ_COLORS          # effector, four colour slots, pedestal = 6
 TOK = 64                          # token width
 TOK_HIDDEN = 256
@@ -217,9 +217,21 @@ class SlotsModel(WorldModel):
         return torch.cat([tok.flatten(1), pres, ped_x], dim=-1)
 
 
+class BigOracleModel(OracleModel):
+    """OracleModel with a step MLP of five times the parameters (amendment
+    #16): 131 -> 1024 x 4 -> 128 in place of 131 -> 512 x 3 -> 128."""
+
+    def __init__(self, sup_every: int):
+        super().__init__(sup_every)
+        c = self.cfg
+        self.pred_mlp = mlp(c.cond_dim + c.act_dim, 1024, 1024, 1024, 1024, c.cond_dim)
+
+
 def build_model(arch: str, sup_every: int) -> WorldModel:
     if arch == "mlp":
         return OracleModel(sup_every)
+    if arch == "mlp_big":
+        return BigOracleModel(sup_every)
     if arch in ("slots", "slots_rel"):
         return SlotsModel(sup_every, arch == "slots_rel")
     raise ValueError(f"unknown arch {arch!r}; one of {ARCHS}")

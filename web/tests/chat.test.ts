@@ -31,11 +31,12 @@ describe("the message queue", () => {
     const run = startingRun();
     const es: Entry[] = [
       { kind: "instruction", id: 0, text: "Put the red one on the cyan tile.",
-        words: [], trace: null, grounded: null, meant: null, run },
+        words: [], meant: null, run },
       { kind: "moved", id: 1, obj: "red", shape: "ball", run },
       { kind: "moved", id: 4, obj: "red", shape: "ball", run: null },
       { kind: "question", id: 2, text: "where is the red ball", words: [],
-        trace: null, answer: null },
+        call: { kind: "question", t: 0, frame: new Uint8Array(0), prompt: [],
+                trace: null, answer: null } },
       { kind: "notice", id: 3, text: "hello", words: ["hello"], notice: "" },
     ];
     const says = conversationSays(es, ["put the green ball on the pedestal"]);
@@ -70,45 +71,88 @@ function state(over: Partial<LoopState>): LoopState {
   };
 }
 
+const F = new Uint8Array(3);
+const rec = (t: number, kind: "grounding" | "whatnow" | "done",
+             answer: string[], trace = ["tr", String(t)]) => ({
+  t, kind, frame: F, prompt: ["p", kind], trace, answer });
+
 describe("run status", () => {
-  it("live, done (checked against the words), timeout, refusal", async () => {
+  it("the calls as made: grounding, what-now (a same-pair streak shows its "
+     + "latest), the latest done check only", async () => {
     const scene = await generateScene4(seedPathFor("35"));
     const meant: [string, string][] = [["pink", "cyan"]];
-    const live = runStatusOf(state({ calls: [
-      { t: 8, kind: "done", prompt: [], trace: [], answer: ["no"],
-        consecutiveYes: 0, counted: false },
-      { t: 16, kind: "done", prompt: [], trace: [], answer: ["yes"],
-        consecutiveYes: 1, counted: false }] }), scene, meant, false);
-    expect(live.end).toBeNull();
-    expect(live.checks).toEqual([{ yes: false, counted: false },
-                                 { yes: true, counted: false }]);
-    expect(live.truth).toBeNull();
+    const st = state({ calls: [
+      rec(0, "grounding", ["pink", "cyan"]), rec(0, "whatnow", ["pink", "cyan"]),
+      rec(8, "done", ["no"]), rec(16, "done", ["yes"]),
+      rec(24, "done", ["yes"]), rec(24, "whatnow", ["pink", "cyan"]),
+      rec(32, "done", ["no"])] });
+    const r = runStatusOf(st, scene, meant, null);
+    expect(r.grounding).toEqual({ kind: "grounding", t: 0, frame: F,
+      prompt: ["p", "grounding"], trace: ["tr", "0"], answer: ["pink", "cyan"] });
+    expect(r.whatnows.map((c) => c.t)).toEqual([24]);
+    expect(r.latest?.t).toBe(32);
+    expect(r.latest?.answer).toEqual(["no"]);
+    expect(r.end).toBeNull();
+    expect(r.truth).toBeNull();
+    // a two-part plan keeps both what-now calls
+    const two = runStatusOf(state({ calls: [
+      rec(0, "whatnow", ["pink", "cyan"]), rec(40, "whatnow", ["green", "pedestal"])] }),
+      scene, null, null);
+    expect(two.whatnows.map((c) => c.answer)).toEqual(
+      [["pink", "cyan"], ["green", "pedestal"]]);
+  });
+
+  it("a call in progress shows its input; a done check in progress does "
+     + "not replace the last answered one", async () => {
+    const scene = await generateScene4(seedPathFor("35"));
+    const g = runStatusOf(state({ phase: "start", grounded: null, pair: null }),
+      scene, null, { kind: "grounding", t: 0, frame: F, prompt: ["put"] });
+    expect(g.grounding).toEqual({ kind: "grounding", t: 0, frame: F,
+                                  prompt: ["put"], trace: null, answer: null });
+    const d = runStatusOf(state({ calls: [rec(8, "done", ["no"])] }), scene,
+      null, { kind: "done", t: 16, frame: F, prompt: ["is"] });
+    expect(d.latest?.t).toBe(8);
+    const w = runStatusOf(state({}), scene, null,
+      { kind: "whatnow", t: 0, frame: F, prompt: ["pink", "on", "cyan"] });
+    expect(w.whatnows).toHaveLength(1);
+    expect(w.whatnows[0].answer).toBeNull();
+  });
+
+  it("ends and verdicts: done, timeout, refusal, nothing to check",
+     async () => {
+    const scene = await generateScene4(seedPathFor("35"));
+    const meant: [string, string][] = [["pink", "cyan"]];
     const done = runStatusOf(state({ phase: "ended", termination: "done",
-                                     success: true }), scene, meant, false);
+                                     success: true }), scene, meant, null);
     expect(done.end).toBe("done");
-    expect(done.truth).toEqual({ delivered: true, against: meant,
-                                 fromWords: true, heldDuringRun: false });
+    expect(done.truth).toEqual({ delivered: true, checkable: true,
+                                 heldDuringRun: false });
     const grounded = runStatusOf(state({ phase: "ended", termination: "done",
-                                         success: false }), scene, null, false);
-    expect(grounded.truth?.fromWords).toBe(false);
+                                         success: false }), scene, null, null);
     expect(grounded.truth?.delivered).toBe(false);
+    // scene 35 has no red object: nothing to check
+    const absent = runStatusOf(state({ phase: "ended", termination: "done",
+      grounded: [["red", "cyan"]] }), scene, null, null);
+    expect(absent.truth).toEqual({ delivered: null, checkable: false,
+                                   heldDuringRun: false });
     const held = runStatusOf(state({ phase: "ended", termination: "timeout",
-                                     trackerFiredT: 40 }), scene, meant, false);
+                                     trackerFiredT: 40 }), scene, meant, null);
     expect(held.end).toBe("timeout");
     expect(held.truth?.heldDuringRun).toBe(true);
     expect(held.truth?.delivered).toBeNull();
     const none = runStatusOf(state({ phase: "ended", termination: "refused",
       reason: "grounding_none", grounded: null, pair: null }), scene, null,
-      false);
+      null);
     expect(none.end).toBe("none");
     expect(none.truth).toBeNull();
+    expect(none.grounded).toBeNull();
   });
 
   it("a stopped run keeps what it showed; an ended one keeps its end", () => {
-    const r = { ...startingRun(), thinking: false,
+    const r = { ...startingRun(),
                 current: ["pink", "cyan"] as [string, string] };
     expect(stoppedRun(r, "replaced")).toEqual({ ...r, end: "replaced" });
-    expect(stoppedRun(startingRun(), "moved").thinking).toBe(false);
+    expect(stoppedRun(startingRun(), "moved").end).toBe("moved");
     const ended = { ...r, end: "done" as const };
     expect(stoppedRun(ended, "moved")).toBe(ended);
   });

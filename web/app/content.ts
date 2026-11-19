@@ -127,16 +127,18 @@ export const LANG = {
     + "question with is, can, what, where, how or which. Nothing was run.",
   panelTitle: "Language layer",
   logLabel: "Conversation with the language layer",
-  understood: "Understood",
   understoodNone: "Nothing it can act on",
-  reasoning: "Reasoning",
   working: (p: string) => `Working on ${p}`,
   thinking: "Reading the scene…",
-  doneChecks: "Done checks (every 8 steps)",
-  doneCheckYes: "yes",
-  doneCheckNo: "no",
-  doneCheckHint: "Each mark is one check of “is it there yet?”. Two yes "
-    + "answers in a row count; then it decides the next step.",
+  callTitles: {
+    grounding: "Reading your instruction",
+    whatnow: "Choosing what to do next",
+    question: "Answering your question",
+  },
+  callDone: (t: number) => `Checking: is it there yet? (step ${t})`,
+  input: "In",
+  output: "Out",
+  frameAlt: "The camera frame the language model was given",
   endDone: "Done",
   endNone: "I can’t find that in this scene",
   endMalformed: "I could not make sense of that",
@@ -151,22 +153,12 @@ export const LANG = {
     : "Delivered by the lab’s rule: no",
   truthTimeoutDone: "The lab’s rule held at some point during the run, "
     + "but the language layer never said done.",
-  truthHint: "Computed from the simulator, not by either model: each "
-    + `object within ${C.tolSuccess} u of its destination, settled (on top, `
-    + `for the pedestal), for ${C.holdSteps} steps after it said done.`,
-  truthAgainst: (p: string) => `Checked against what your words mean in `
-    + `this scene: ${p}.`,
-  truthAgainstGrounded: "Your words are outside the phrasings this page "
-    + "can check by itself, so this checks what the model understood.",
   truthMismatch: (meant: string, got: string) => `Your words mean ${meant} `
     + `in this scene; the language model understood ${got}.`,
   truthCut: "Lab rule check not made: you moved an object before it "
     + "could check.",
   truthNoCheck: "Nothing to check: it named something this scene does "
     + "not contain.",
-  answer: "Answer",
-  questionNoRun: "Answered from the frame at that moment; questions do "
-    + "not move the robot.",
   heldout: "Never demonstrated in training",
   heldoutHint: "Training never included this pairing of object colour and "
     + `destination. The lab holds out four (${NEVER_TRAINED_TEXT}) to test `

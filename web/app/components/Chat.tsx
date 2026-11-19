@@ -1,19 +1,21 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 import { Pair, isPair, pairIds } from "../../lib/lang";
 import { Chip } from "../../lib/phrases";
+import { OBS_PX } from "../../lib/raster";
 import { isHeldout } from "../../lib/scenes4";
-import { Entry, RunEnd, RunStatus } from "../chat";
+import { Call, Entry, RunEnd, RunStatus } from "../chat";
 import { LANG, pairText } from "../content";
 import styles from "./viewer.module.css";
 
 /** The conversation with the language layer (layout after toy-cot's
  * ChatLog): a scrolling transcript, then the example chips and the text
- * box. Each message shows the words as the model read them, its
- * reasoning (the call's trace) and its response; an instruction's
- * response follows its run live. Presentational only: the Viewer owns
- * the turns. */
+ * box. Each turn shows the request as the model read it and every
+ * language-model call made for it, literally: input (the frame and the
+ * prompt tokens) and output (the reasoning trace and the answer tokens).
+ * The page adds only the run's progress, its end and the lab verdict.
+ * Presentational only: the Viewer owns the turns. */
 
 const fmtPairs = (ps: Pair[]) =>
   ps.map(([o, d]) => pairText(o, d)).join(", then ");
@@ -38,40 +40,84 @@ function Request({ words }: { words: string[] }) {
     </p>);
 }
 
-function Reasoning({ trace }: { trace: string[] | null }) {
-  return (
-    <p>
-      <span className={styles.langKey}>{LANG.reasoning}</span>{" "}
-      {trace ? <span className={`${styles.mono} ${styles.trace}`}>
-        {trace.join(" ")}</span>
-        : <span className={styles.small}>{LANG.thinking}</span>}
-    </p>);
+/** The observation a call was given, drawn small with crisp pixels. */
+function Frame({ obs, label }: { obs: Uint8Array; label: string }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const ctx = ref.current?.getContext("2d");
+    if (!ctx) return;
+    const img = ctx.createImageData(OBS_PX, OBS_PX);
+    for (let k = 0; k < OBS_PX * OBS_PX; k++) {
+      img.data[k * 4] = obs[k * 3];
+      img.data[k * 4 + 1] = obs[k * 3 + 1];
+      img.data[k * 4 + 2] = obs[k * 3 + 2];
+      img.data[k * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }, [obs]);
+  return <canvas ref={ref} width={OBS_PX} height={OBS_PX}
+    className={styles.thumb} role="img" aria-label={label} />;
 }
 
-/** A run's live status: the pair, the done checks, the end, the verdict.
- * `understood` (instructions only) adds the mismatch notice. */
-function Run({ r, understood }: {
-  r: RunStatus;
-  understood: { grounded: Pair[] | null; meant: Pair[] | null } | null;
+/** One language-model call: why it was made, its input and its output,
+ * exactly as sent and produced. `live`: false keeps screen readers from
+ * announcing its updates (the latest done check is replaced in place). */
+function CallBlock({ c, live, children }: {
+  c: Call;
+  live: boolean;
+  children?: ReactNode;
 }) {
+  const title = c.kind === "done" ? LANG.callDone(c.t)
+    : LANG.callTitles[c.kind];
+  return (
+    <div className={styles.call} aria-live={live ? undefined : "off"}>
+      <p className={styles.callTitle}>{title}</p>
+      <div className={styles.callBody}>
+        <Frame obs={c.frame} label={LANG.frameAlt} />
+        <div className={styles.callIO}>
+          <p>
+            <span className={styles.ioKey}>{LANG.input}</span>{" "}
+            <span className={styles.mono}>{c.prompt.join(" ")}</span>
+          </p>
+          <p className={c.kind === "done" ? styles.callOutDone : undefined}>
+            <span className={styles.ioKey}>{LANG.output}</span>{" "}
+            {c.trace === null || c.answer === null
+              ? <span className={styles.small}>{LANG.thinking}</span>
+              : <>
+                  <span className={`${styles.mono} ${styles.trace}`}>
+                    {c.trace.join(" ")}</span>{" "}
+                  <b className={styles.mono}>{c.answer.join(" ")}</b>
+                </>}
+          </p>
+          {children}
+        </div>
+      </div>
+    </div>);
+}
+
+/** A run: its calls (grounding, what-now, the latest done check), its
+ * progress, its end and the lab verdict. `meant` (instructions only)
+ * adds the mismatch notice under the grounding call. */
+function Run({ r, meant }: { r: RunStatus; meant: Pair[] | null }) {
   const t = r.truth;
-  const g = understood?.grounded ?? null, meant = understood?.meant ?? null;
+  const g = r.grounding, gp = r.grounded;
+  const groundingDone = g !== null && g.answer !== null;
   return (
     <>
+      {g && (
+        <CallBlock c={g} live>
+          {heldoutIn(gp) && (
+            <p><span className={styles.heldout} title={LANG.heldoutHint}>
+              {LANG.heldout}</span></p>)}
+          {meant && gp && !samePairs(meant, gp) && (
+            <p className={styles.notice}>
+              {LANG.truthMismatch(fmtPairs(meant), fmtPairs(gp))}</p>)}
+        </CallBlock>)}
+      {groundingDone && gp === null && <p>{LANG.understoodNone}</p>}
+      {r.whatnows.map((c, i) => <CallBlock key={i} c={c} live />)}
       {r.current && r.end === null && (
         <p>{LANG.working(pairText(r.current[0], r.current[1]))}</p>)}
-      {r.checks.length > 0 && (
-        <div className={styles.checks}>
-          <span className={styles.langKey}>{LANG.doneChecks}</span>
-          <ol className={styles.checkList} title={LANG.doneCheckHint}>
-            {r.checks.map((c, i) => (
-              <li key={i} className={`${styles.check1} ${c.yes
-                ? styles.checkYes : styles.checkNo} ${c.counted
-                ? styles.checkCounted : ""}`}
-                aria-label={c.yes ? LANG.doneCheckYes : LANG.doneCheckNo}
-              />))}
-          </ol>
-        </div>)}
+      {r.latest && <CallBlock c={r.latest} live={false} />}
       {r.end && <p className={styles.langEnd}>{END_TEXT[r.end]}</p>}
       {r.cut && <p className={styles.small}>{LANG.truthCut}</p>}
       {t && (
@@ -80,16 +126,8 @@ function Run({ r, understood }: {
           {t.delivered !== null ? (
             <p className={t.delivered ? styles.truthYes : styles.truthNo}>
               <b>{LANG.truthDelivered(t.delivered)}</b></p>
-          ) : t.against === null ? <p>{LANG.truthNoCheck}</p> : null}
+          ) : !t.checkable ? <p>{LANG.truthNoCheck}</p> : null}
           {t.heldDuringRun && <p>{LANG.truthTimeoutDone}</p>}
-          {t.against && (
-            <p className={styles.small}>{t.fromWords
-              ? LANG.truthAgainst(fmtPairs(t.against))
-              : LANG.truthAgainstGrounded}</p>)}
-          {meant && g && !samePairs(meant, g) && (
-            <p className={styles.notice}>
-              {LANG.truthMismatch(fmtPairs(meant), fmtPairs(g))}</p>)}
-          <p className={styles.small}>{LANG.truthHint}</p>
         </div>)}
     </>);
 }
@@ -103,7 +141,7 @@ function EntryView({ e }: { e: Entry }) {
           {e.run && <> {LANG.movedRestart}</>}</p>
         {e.run && (
           <div className={styles.msgModel}>
-            <Run r={e.run} understood={null} />
+            <Run r={e.run} meant={null} />
           </div>)}
       </li>);
   }
@@ -115,31 +153,12 @@ function EntryView({ e }: { e: Entry }) {
         <span className={styles.srOnly}>{LANG.model}:</span>
         {e.kind === "notice" && (
           <p className={styles.notice}>{e.notice}</p>)}
-        {e.kind === "question" && (
-          <>
-            <Reasoning trace={e.trace} />
-            {e.answer && (
-              <>
-                <p>
-                  <span className={styles.langKey}>{LANG.answer}</span>{" "}
-                  <b>{e.answer.join(" ")}</b>
-                </p>
-                <p className={styles.small}>{LANG.questionNoRun}</p>
-              </>)}
-          </>)}
+        {e.kind === "question" && <CallBlock c={e.call} live />}
         {e.kind === "instruction" && (
           <>
-            <Reasoning trace={e.trace} />
-            {(e.trace !== null || e.run.end !== null) && (
-              <p>
-                <span className={styles.langKey}>{LANG.understood}</span>{" "}
-                {e.grounded ? <b>{fmtPairs(e.grounded)}</b>
-                  : LANG.understoodNone}
-                {heldoutIn(e.grounded) && (
-                  <>{" "}<span className={styles.heldout}
-                    title={LANG.heldoutHint}>{LANG.heldout}</span></>)}
-              </p>)}
-            <Run r={e.run} understood={e} />
+            {e.run.grounding === null && e.run.end === null && (
+              <p className={styles.small}>{LANG.thinking}</p>)}
+            <Run r={e.run} meant={e.meant} />
           </>)}
       </div>
     </li>);

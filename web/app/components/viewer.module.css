@@ -168,25 +168,10 @@
            letter-spacing: 0.08em; color: var(--muted); font-weight: 600;
            margin-right: 6px; }
 .trace { font-size: 0.78rem; color: var(--muted); line-height: 1.6; }
-.checks { display: flex; flex-direction: column; gap: 4px; }
-.checkList { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; }
-.check1 { width: 22px; height: 22px; border-radius: 50%; display: flex;
-          align-items: center; justify-content: center; font-size: 0.75rem;
-          border: 1px solid var(--border); }
-.checkYes { background: var(--ok-bg); color: var(--ok-fg);
-            border-color: currentColor; position: relative; }
-.checkYes::after {
-  /* a drawn check mark (no font glyph) */
-  content: ""; position: absolute; top: 4px; left: 7px; width: 5px;
-  height: 9px; border: solid currentColor; border-width: 0 2px 2px 0;
-  transform: rotate(45deg);
-}
-.checkNo { color: var(--muted); position: relative; }
-.checkNo::after {
-  content: ""; position: absolute; top: 9px; left: 5px; width: 10px;
-  height: 2px; background: currentColor;
-}
-.checkCounted { box-shadow: 0 0 0 2px var(--accent); }
+/* the latest done check: replaced in place; the trace keeps three lines
+   so the transcript does not jump when a check's trace is shorter */
+.checkRow { display: flex; flex-direction: column; gap: 2px; }
+.checkTrace { min-height: calc(3 * 1.6em); }
 .langEnd { font-weight: 700; font-size: 1.05rem; }
 .truth { border-top: 1px solid var(--border); padding-top: 8px;
          display: flex; flex-direction: column; gap: 4px; }
