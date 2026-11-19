@@ -76,6 +76,25 @@ export type Entry =
   | { kind: "moved"; id: number; obj: string; shape: string;
       run: RunStatus | null };
 
+/** How a finished run's claim compares with the simulator: the one word
+ * shown after its end line (null: nothing to say). */
+export type Verdict = "verified" | "notDelivered" | "pending" | "cut"
+  | "uncheckable" | "lateDone";
+
+export function verdictOf(r: RunStatus): Verdict | null {
+  if (r.end === "done") {
+    if (r.cut) return "cut";
+    if (r.truth === null) return "pending";
+    if (!r.truth.checkable) return "uncheckable";
+    return r.truth.delivered ? "verified" : "notDelivered";
+  }
+  if (r.end === "timeout" && r.truth) {
+    if (r.truth.heldDuringRun) return "lateDone";
+    if (r.truth.delivered === false) return "notDelivered";
+  }
+  return null;
+}
+
 export function startingRun(): RunStatus {
   return { calls: [], grounded: null,
            current: null, end: null, truth: null, cut: false };

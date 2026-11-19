@@ -4,7 +4,7 @@ import { ReactNode, useEffect, useRef } from "react";
 import { Pair } from "../../lib/lang";
 import { Chip } from "../../lib/phrases";
 import { OBS_PX } from "../../lib/raster";
-import { Call, Entry, RunEnd, RunStatus } from "../chat";
+import { Call, Entry, RunEnd, RunStatus, verdictOf } from "../chat";
 import { LANG, pairText } from "../content";
 import styles from "./viewer.module.css";
 
@@ -121,10 +121,10 @@ function Checks({ cs }: { cs: Call[] }) {
 
 /** A run: every language-model call in the order it was made (the call
  * in progress last), consecutive done checks as one compact list; then
- * its progress, its end and the lab verdict. `meant` (instructions only)
+ * its progress and its end with the verdict on one line. `meant` (instructions only)
  * adds the mismatch notice under the grounding call. */
 function Run({ r, meant }: { r: RunStatus; meant: Pair[] | null }) {
-  const t = r.truth;
+  const v = verdictOf(r);
   const gp = r.grounded;
   const groups: (Call | Call[])[] = [];
   for (const c of r.calls) {
@@ -148,17 +148,12 @@ function Run({ r, meant }: { r: RunStatus; meant: Pair[] | null }) {
         : <CallBlock key={i} c={x} live />)}
       {r.current && r.end === null && (
         <p>{LANG.working(pairText(r.current[0], r.current[1]))}</p>)}
-      {r.end && <p className={styles.langEnd}>{END_TEXT[r.end]}</p>}
-      {r.cut && <p className={styles.small}>{LANG.truthCut}</p>}
-      {t && (
-        <div className={styles.truth}>
-          <span className={styles.langKey}>{LANG.truthTitle}</span>
-          {t.delivered !== null ? (
-            <p className={t.delivered ? styles.truthYes : styles.truthNo}>
-              <b>{LANG.truthDelivered(t.delivered)}</b></p>
-          ) : !t.checkable ? <p>{LANG.truthNoCheck}</p> : null}
-          {t.heldDuringRun && <p>{LANG.truthTimeoutDone}</p>}
-        </div>)}
+      {r.end && (
+        <p className={styles.langEnd}>{END_TEXT[r.end]}
+          {v && <> – <span title={LANG.verdictHint}
+            className={v === "verified" ? styles.truthYes
+              : v === "pending" ? undefined : styles.truthNo}>
+            {LANG.verdict[v]}</span></>}</p>)}
     </>);
 }
 

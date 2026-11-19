@@ -159,9 +159,6 @@
 .event { font-size: 0.8rem; color: var(--muted); text-align: center;
          border-top: 1px dashed var(--border);
          border-bottom: 1px dashed var(--border); padding: 4px 8px; }
-.langKey { font-size: 0.7rem; text-transform: uppercase;
-           letter-spacing: 0.08em; color: var(--muted); font-weight: 600;
-           margin-right: 6px; }
 .trace { font-size: 0.78rem; color: var(--muted); line-height: 1.6; }
 /* one language-model call: title, then the frame it was given beside its
    input and output tokens */
@@ -186,7 +183,5 @@
 .ioKey { font-size: 0.7rem; color: var(--muted); font-weight: 600;
          margin-right: 2px; }
 .langEnd { font-weight: 700; font-size: 1.05rem; }
-.truth { border-top: 1px solid var(--border); padding-top: 8px;
-         display: flex; flex-direction: column; gap: 4px; }
 .truthYes { color: var(--ok-fg); }
 .truthNo { color: var(--err-fg); }

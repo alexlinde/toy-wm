@@ -140,26 +140,28 @@ export const LANG = {
   input: "In",
   output: "Out",
   frameAlt: "The camera frame the language model was given",
-  endDone: "Done",
-  endNone: "I can’t find that in this scene",
-  endMalformed: "I could not make sense of that",
+  endDone: "Model: done",
+  endNone: "Model: can’t find that in this scene",
+  endMalformed: "Model: could not make sense of that",
   endTimeout: "Ran out of time",
   endReplaced: "Stopped: a new instruction took over from here",
   endMoved: "Stopped: you moved an object (below)",
   moved: (oc: string, shape: string) => `You moved the ${oc} ${shape}.`,
   movedRestart: "Same instruction, fresh time budget.",
-  truthTitle: "Lab rule check",
-  truthDelivered: (yes: boolean) => yes
-    ? "Delivered by the lab’s rule: yes"
-    : "Delivered by the lab’s rule: no",
-  truthTimeoutDone: "The lab’s rule held at some point during the run, "
-    + "but the language layer never said done.",
+  /** after the end line: the model's claim against the simulator */
+  verdict: {
+    verified: "Verified",
+    notDelivered: "Not delivered",
+    pending: "Verifying…",
+    cut: "Not verified: you moved an object first",
+    uncheckable: "Can’t be verified: it named something this scene does "
+      + "not contain",
+    lateDone: "Delivered, but the model never said done",
+  },
+  verdictHint: "Checked against the simulator’s true positions, not by "
+    + "either model.",
   truthMismatch: (meant: string, got: string) => `Your words mean ${meant} `
     + `in this scene; the language model understood ${got}.`,
-  truthCut: "Lab rule check not made: you moved an object before it "
-    + "could check.",
-  truthNoCheck: "Nothing to check: it named something this scene does "
-    + "not contain.",
   waiting: "Type an instruction or a question, or pick an example. Each "
     + "message acts on the scene as it is now.",
   s2ms: (ms: number) => `last language call ${ms.toFixed(0)} ms`,

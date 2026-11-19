@@ -3,7 +3,7 @@ import { generateScene4 } from "../lib/scenes4";
 import { LoopState } from "../lib/loop";
 import {
   Entry, canSend, conversationSays, enqueueTyped, messageKind, replayQueue,
-  callsOf, runStatusOf, startingRun, stoppedRun,
+  callsOf, runStatusOf, startingRun, stoppedRun, verdictOf,
 } from "../app/chat";
 import { LANG } from "../app/content";
 import { cfgFromQuery, queryFromCfg, seedPathFor } from "../app/tasks";
@@ -167,6 +167,19 @@ describe("run status", () => {
     expect(held.end).toBe("timeout");
     expect(held.truth?.heldDuringRun).toBe(true);
     expect(held.truth?.delivered).toBeNull();
+    // the one-line verdict after the end line
+    expect(verdictOf(done)).toBe("verified");
+    expect(verdictOf(grounded)).toBe("notDelivered");
+    expect(verdictOf(absent)).toBe("uncheckable");
+    expect(verdictOf(held)).toBe("lateDone");
+    const still = runStatusOf(state({ phase: "still", termination: "done" }),
+                              scene, meant, null);
+    expect(still.end).toBe("done");
+    expect(verdictOf(still)).toBe("pending");
+    expect(verdictOf({ ...still, cut: true })).toBe("cut");
+    expect(verdictOf(runStatusOf(state({ phase: "ended",
+      termination: "timeout" }), scene, meant, null))).toBe("notDelivered");
+    expect(verdictOf(startingRun())).toBeNull();
     const none = runStatusOf(state({ phase: "ended", termination: "refused",
       reason: "grounding_none", grounded: null, pair: null }), scene, null,
       null);
