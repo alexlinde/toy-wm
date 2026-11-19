@@ -12,9 +12,10 @@ import { LANG } from "./content";
 /** How a run ended: the loop's own ends (done; refused because it found
  * nothing to act on, or could not make sense of it; out of time), or the
  * page stopped it (a newer instruction replaced it; the user moved an
- * object and it restarted as a new run). */
+ * object and it restarted as a new run; the user took over the gripper). */
 export type RunEnd =
-  | "done" | "none" | "malformed" | "timeout" | "replaced" | "moved";
+  | "done" | "none" | "malformed" | "timeout" | "replaced" | "moved"
+  | "tookOver";
 
 /** The lab rule verdict at the end of a run. */
 export interface Truth {
@@ -56,9 +57,9 @@ export interface RunStatus {
   current: Pair | null;
   end: RunEnd | null;
   truth: Truth | null;
-  /** the user moved an object after it said done, before the lab rule
-   * could be checked (the check is not made) */
-  cut: boolean;
+  /** the user moved an object or took over after it said done, before
+   * the lab rule could be checked (the check is not made); null: not cut */
+  cut: "moved" | "tookOver" | null;
 }
 
 interface Said { id: number; text: string; words: string[] }
@@ -74,16 +75,34 @@ export type Entry =
   /** the user moved an object (dragged it), and the run that restarted
    * because of it (null: nothing was running) */
   | { kind: "moved"; id: number; obj: string; shape: string;
-      run: RunStatus | null };
+      run: RunStatus | null }
+  /** the user took over the gripper to demonstrate `pair` */
+  | { kind: "demo"; id: number; pair: Pair; end: DemoEnd | null };
+
+/** How a demonstration ended: finished and saved, or discarded. */
+export type DemoEnd =
+  | { kind: "saved"; steps: number; verified: boolean | null;
+      /** saved demonstrations now */
+      count: number;
+      /** in this browser's storage (false: kept for this visit only) */
+      persisted: boolean }
+  | { kind: "discarded" };
+
+/** The verdict word of a saved demonstration (the run verdicts' words). */
+export function demoVerdict(verified: boolean | null): Verdict {
+  return verified === null ? "uncheckable"
+    : verified ? "verified" : "notDelivered";
+}
 
 /** How a finished run's claim compares with the simulator: the one word
  * shown after its end line (null: nothing to say). */
 export type Verdict = "verified" | "notDelivered" | "pending" | "cut"
-  | "uncheckable" | "lateDone";
+  | "cutTookOver" | "uncheckable" | "lateDone";
 
 export function verdictOf(r: RunStatus): Verdict | null {
   if (r.end === "done") {
-    if (r.cut) return "cut";
+    if (r.cut === "moved") return "cut";
+    if (r.cut === "tookOver") return "cutTookOver";
     if (r.truth === null) return "pending";
     if (!r.truth.checkable) return "uncheckable";
     return r.truth.delivered ? "verified" : "notDelivered";
@@ -97,7 +116,7 @@ export function verdictOf(r: RunStatus): Verdict | null {
 
 export function startingRun(): RunStatus {
   return { calls: [], grounded: null,
-           current: null, end: null, truth: null, cut: false };
+           current: null, end: null, truth: null, cut: null };
 }
 
 const callOf = (c: CallRecord): Call => ({
@@ -144,12 +163,13 @@ export function runStatusOf(st: LoopState, scene: Scene4Spec,
   }
   return { calls: callsOf(st.calls, pending), grounded: st.grounded,
            current: st.pair, end,
-           truth, cut: false };
+           truth, cut: null };
 }
 
 /** A run the page stops before it ends keeps what it showed, marked as
  * stopped; a run that already ended keeps its end. */
-export function stoppedRun(r: RunStatus, why: "replaced" | "moved"):
+export function stoppedRun(r: RunStatus,
+                           why: "replaced" | "moved" | "tookOver"):
     RunStatus {
   return r.end !== null ? r : { ...r, end: why };
 }
@@ -178,10 +198,11 @@ export function canSend(q: Queued[], running: boolean): boolean {
 }
 
 /** The conversation's messages in order, sent then waiting (the URL's
- * `say` list). Moved objects are not messages. */
+ * `say` list). Moved objects and demonstrations are not messages. */
 export function conversationSays(entries: Entry[], queued: string[]):
     string[] {
-  const sent = entries.flatMap((e) => e.kind === "moved" ? [] : [e.text]);
+  const sent = entries.flatMap((e) =>
+    e.kind === "moved" || e.kind === "demo" ? [] : [e.text]);
   return [...sent, ...queued];
 }
 

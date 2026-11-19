@@ -26,7 +26,8 @@ describe("the message queue", () => {
     expect(enqueueTyped(q, "y").map((m) => m.text)).toEqual(["x", "y"]);
   });
 
-  it("the URL's messages: sent in order, moves skipped, then waiting",
+  it("the URL's messages: sent in order, moves and demonstrations "
+     + "skipped, then waiting",
      () => {
     const run = startingRun();
     const es: Entry[] = [
@@ -38,6 +39,7 @@ describe("the message queue", () => {
         call: { kind: "question", t: 0, frame: new Uint8Array(0), prompt: [],
                 trace: null, answer: null } },
       { kind: "notice", id: 3, text: "hello", words: ["hello"], notice: "" },
+      { kind: "demo", id: 5, pair: ["red", "cyan"], end: null },
     ];
     const says = conversationSays(es, ["put the green ball on the pedestal"]);
     expect(says).toEqual(["Put the red one on the cyan tile.",
@@ -176,7 +178,8 @@ describe("run status", () => {
                               scene, meant, null);
     expect(still.end).toBe("done");
     expect(verdictOf(still)).toBe("pending");
-    expect(verdictOf({ ...still, cut: true })).toBe("cut");
+    expect(verdictOf({ ...still, cut: "moved" })).toBe("cut");
+    expect(verdictOf({ ...still, cut: "tookOver" })).toBe("cutTookOver");
     expect(verdictOf(runStatusOf(state({ phase: "ended",
       termination: "timeout" }), scene, meant, null))).toBe("notDelivered");
     expect(verdictOf(startingRun())).toBeNull();
@@ -193,6 +196,7 @@ describe("run status", () => {
                 current: ["pink", "cyan"] as [string, string] };
     expect(stoppedRun(r, "replaced")).toEqual({ ...r, end: "replaced" });
     expect(stoppedRun(startingRun(), "moved").end).toBe("moved");
+    expect(stoppedRun(startingRun(), "tookOver").end).toBe("tookOver");
     const ended = { ...r, end: "done" as const };
     expect(stoppedRun(ended, "moved")).toBe(ended);
   });

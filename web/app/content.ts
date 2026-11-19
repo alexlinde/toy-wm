@@ -146,14 +146,22 @@ export const LANG = {
   endTimeout: "Ran out of time",
   endReplaced: "Stopped: a new instruction took over from here",
   endMoved: "Stopped: you moved an object (below)",
+  endTookOver: "Stopped: you took over",
   moved: (oc: string, shape: string) => `You moved the ${oc} ${shape}.`,
   movedRestart: "Same instruction, fresh time budget.",
+  /** a demonstration: its first line, its end line, where it was kept */
+  tookOver: (p: string) => `You took over: ${p}`,
+  demoEnd: (n: number) => `Demonstration: ${n} ${n === 1 ? "step" : "steps"}`,
+  demoSaved: (n: number) => `Saved (${n} in this browser)`,
+  demoSavedVisit: (n: number) => `Saved (${n}, for this visit only)`,
+  demoDiscarded: "Demonstration discarded",
   /** after the end line: the model's claim against the simulator */
   verdict: {
     verified: "Verified",
     notDelivered: "Not delivered",
     pending: "Verifying…",
     cut: "Not verified: you moved an object first",
+    cutTookOver: "Not verified: you took over first",
     uncheckable: "Can’t be verified: it named something this scene does "
       + "not contain",
     lateDone: "Delivered, but the model never said done",
@@ -187,6 +195,21 @@ export const UI = {
   resetScene: "Reset scene",
   pause: "Pause",
   resume: "Resume",
+  takeOver: "Take over",
+  finish: "Finish",
+  discard: "Discard",
+  gripClose: "Close grip",
+  gripOpen: "Open grip",
+  /** the demonstration buttons' accessible group name */
+  demoGroup: "Demonstration",
+  demonstrating: "Demonstrating",
+  demoLabel: (p: string) => `Demonstrating ${p}`,
+  gripClosed: "Grip closed",
+  gripOpened: "Grip open",
+  downloadDemos: (n: number) => `Download demonstrations (${n})`,
+  clearDemos: "Clear demonstrations",
+  clearDemosConfirm: (n: number) => `Delete the ${n} saved `
+    + `${n === 1 ? "demonstration" : "demonstrations"} from this browser?`,
   timeBar: "Time used",
   timeText: (t: number, max: number) => `step ${t} of ${max}`,
   advanced: "Advanced",
@@ -199,6 +222,10 @@ export const UI = {
   sceneHelp: "Drag an object to move it. With the keyboard: Space picks "
     + "up an object (press it again for the other one), the arrow keys "
     + "move it (hold Shift for bigger steps), Enter puts it down.",
+  sceneHelpDemo: "You are driving the gripper. Press and hold on the "
+    + "scene to move it toward that point. With the keyboard: the arrow "
+    + "keys move it (hold Shift to go slowly), Space closes or opens the "
+    + "grip.",
   pickedUp: (oc: string, shape: string) => `Picked up the ${oc} ${shape}.`,
   putDown: (oc: string, shape: string) => `Put down the ${oc} ${shape}.`,
   loadError: "Could not load or run the model",

@@ -26,6 +26,19 @@
  * restarts that instruction from what-now (same grounding, fresh loop
  * and budget). A drop after a run has ended restarts nothing.
  *
+ * Demonstrate mode (Take over; lib/demo.ts) is a state of the same
+ * driver. The button only asks (demoRef, pending); at its next step
+ * boundary the driver lets a run that is starting make its grounding
+ * call, then stops the current run ("you took over") and starts
+ * recording the pair it was working on. From then on each driver tick
+ * reads the person's input (useDemoInput) and takes one control step
+ * through World.step only if there is input or something still moves;
+ * every step taken is recorded. Messages wait in the queue. Finish and
+ * Discard are also requests the driver picks up: Finish closes the
+ * recording, settles the world, checks the lab rule for the pair and
+ * saves it (DemoStore); Discard drops it. Either way the conversation
+ * then carries on from the world as it is. A rebuild drops it too.
+ *
  * Concurrency rule: onnxruntime-web wasm sessions must not run
  * concurrently, so ONE chain (chainRef) runs everything that touches a
  * runner: the scene build, then the driver; every runner call is awaited
@@ -36,6 +49,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  DEMO_CAP, DemoFinish, DemoInput, DemoMeta, DemoPage, DemoRecorder,
+  DemoState, DemoStore, StepGate, buildDemo, demoFile, demoFileName, demoId,
+  demoInputStep, noKeys, sceneLabDict, serializeDemoFile,
+} from "../../lib/demo";
 import { Settle } from "../../lib/drag";
 import { World } from "../../lib/episode";
 import {
@@ -51,7 +69,8 @@ import {
 import { HI } from "../../lib/raster";
 import { OBJ_COLOR_NAMES, Scene4Spec, TILE_COLOR_NAMES } from "../../lib/scenes4";
 import {
-  Entry, Pending, Queued, RunStatus, canSend, conversationSays, enqueueTyped,
+  Entry, Pending, Queued, RunStatus, canSend, conversationSays, demoVerdict,
+  enqueueTyped,
   messageKind, replayQueue, runStatusOf, startingRun, stoppedRun,
 } from "../chat";
 import { EXAMPLE, SITE, TASK, UI, LANG, pairText } from "../content";
@@ -62,6 +81,7 @@ import Chat from "./Chat";
 import Legend from "./Legend";
 import Readout from "./Readout";
 import ScenePanel, { PanelState, Phase, emptyPanel } from "./ScenePanel";
+import { useDemoInput } from "./useDemoInput";
 import { Held, objectName, outlineHeld, useSceneDrag } from "./useSceneDrag";
 import styles from "./viewer.module.css";
 
@@ -75,10 +95,39 @@ interface Progress { frac: number; done: number; total: number }
 interface Run {
   loop: SystemLoop;
   entryId: number;
+  /** the instruction's words (a restart keeps the original's) */
+  words: string[];
   meant: Pair[] | null;
   /** the language-model call it is waiting for */
   pending: Pending | null;
 }
+
+/** A demonstration: asked for (active null) until the driver starts it;
+ * Finish / Discard are requests the driver picks up. */
+interface DemoSession {
+  request: "finish" | "discard" | null;
+  active: {
+    meta: DemoMeta;
+    entryId: number;
+    rec: DemoRecorder;
+    gate: StepGate;
+    /** set by Finish: the recording's end and the settle + rule check */
+    end: DemoState | null;
+    fin: DemoFinish | null;
+  } | null;
+}
+
+/** What the controls show of a demonstration. */
+interface DemoUi {
+  active: boolean;
+  finishing: boolean;
+  grip: boolean;
+  steps: number;
+  pair: Pair | null;
+}
+
+const freshInput = (): DemoInput => ({ target: null, keys: noKeys(),
+                                       slow: false, grip: false });
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -97,7 +146,7 @@ function slotOf(s: Scene4Spec, oc: string): number {
 const withRun = (e: Entry, r: RunStatus): Entry =>
   e.kind === "instruction" || e.kind === "moved" ? { ...e, run: r } : e;
 
-const stopRun = (e: Entry, why: "replaced" | "moved"): Entry =>
+const stopRun = (e: Entry, why: "replaced" | "moved" | "tookOver"): Entry =>
   (e.kind === "instruction" || e.kind === "moved") && e.run
     ? withRun(e, stoppedRun(e.run, why)) : e;
 
@@ -132,6 +181,15 @@ export default function Viewer() {
   /** the drag hook's after-step fix (set once the hook has run) */
   const fixHeldRef = useRef<() => void>(() => {});
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  /** the page seed of the current scene */
+  const seedRef = useRef("");
+  /** the latest run whose grounding is known (Take over's pair) */
+  const lastGroundedRef = useRef<Run | null>(null);
+  /** an object was dragged in this scene */
+  const editedRef = useRef(false);
+  const demoRef = useRef<DemoSession | null>(null);
+  const inputRef = useRef<DemoInput>(freshInput());
+  const storeRef = useRef<DemoStore | null>(null);
 
   /** what the scene was built from (its `says` are the replayed link) */
   const [cfg, setCfg] = useState<Cfg | null>(null);
@@ -146,6 +204,11 @@ export default function Viewer() {
   const [s2ms, setS2ms] = useState(0);
   const [entries, setEntriesState] = useState<Entry[]>([]);
   const [queued, setQueued] = useState<string[]>([]);
+  const [canTake, setCanTake] = useState(false);
+  const [demoUi, setDemoUi] = useState<DemoUi | null>(null);
+  const [demoCount, setDemoCount] = useState(0);
+  /** the scene's polite announcement */
+  const [sceneSay, setSceneSay] = useState("");
 
   const getPolicy = useCallback(() => {
     if (!policyRef.current) policyRef.current = new PolicyRunner();
@@ -262,6 +325,10 @@ export default function Viewer() {
                                ms: number) => {
     if (gen !== genRef.current || run !== runRef.current) return;
     const st = run.loop.state;
+    if (st.grounded && lastGroundedRef.current !== run) {
+      lastGroundedRef.current = run;
+      setCanTake(true);
+    }
     const scene = sceneRef.current as Scene4Spec;
     const status = runStatusOf(st, scene, run.meant, run.pending);
     patch(gen, run.entryId, (e) => withRun(e, status));
@@ -279,7 +346,8 @@ export default function Viewer() {
    * trackers; `prev` is the observation one step before now (null: at
    * rest). Each language-model call is shown with its input as soon as it
    * is asked, its output once answered. */
-  const newRun = useCallback((gen: number, words: string[] | null,
+  const newRun = useCallback((gen: number, instrWords: string[],
+                              words: string[] | null,
                               grounded: Pair[] | null, meant: Pair[] | null,
                               prev: Uint8Array | null,
                               entryId: number): Run => {
@@ -287,8 +355,8 @@ export default function Viewer() {
     const runner = s2Ref.current as System2Runner;
     const lm = runner.manifest as LangManifest;
     const s2 = new RunnerSystem2(runner);
-    const run: Run = { loop: null as unknown as SystemLoop, entryId, meant,
-                       pending: null };
+    const run: Run = { loop: null as unknown as SystemLoop, entryId,
+                       words: instrWords, meant, pending: null };
     run.loop = new SystemLoop(worldRef.current as World, {
       ask: async (kind, prompt, frame) => {
         run.pending = { kind, t: run.loop.state.t, frame, prompt };
@@ -329,7 +397,8 @@ export default function Viewer() {
                     run: startingRun() });
     await loadModels(gen, true);
     if (gen !== genRef.current) return;
-    const run = newRun(gen, words, null, meant, prevObsRef.current, id);
+    const run = newRun(gen, words, words, null, meant, prevObsRef.current,
+                       id);
     runRef.current = run;
     showRun(gen, run, true, 0);
   }, [addEntry, loadModels, newRun, patch, showRun]);
@@ -385,10 +454,134 @@ export default function Viewer() {
       return;
     }
     patch(gen, run.entryId, (e) => stopRun(e, "moved"));
-    const next = newRun(gen, null, grounded, run.meant, null, movedId);
+    const next = newRun(gen, run.words, null, grounded, run.meant, null,
+                        movedId);
     runRef.current = next;
     showRun(gen, next, true, 0);
   }, [newRun, patch, refreshChips, showRun]);
+
+  // ---- demonstrations ---------------------------------------------------
+
+  /** Start a demonstration that was asked for: stop the current run and
+   * record the pair it was working on (an ended run: its last pair, else
+   * its first grounded one). False: nothing to demonstrate. */
+  const beginDemo = useCallback((gen: number, d: DemoSession): boolean => {
+    const cur = runRef.current;
+    const run = cur && cur.loop.state.grounded ? cur : lastGroundedRef.current;
+    const grounded = run?.loop.state.grounded ?? null;
+    if (!run || !grounded) return false;
+    const st = run.loop.state;
+    const pair = st.pair ?? grounded[0];
+    if (cur && !cur.loop.ended) {
+      // it had said done: the check is not made (it would measure the
+      // person's demonstration, not the robot)
+      patch(gen, cur.entryId, (e) => st.phase === "still" && cur === run
+        && (e.kind === "instruction" || e.kind === "moved") && e.run
+        ? { ...e, run: { ...e.run, cut: "tookOver" } }
+        : stopRun(e, "tookOver"));
+    }
+    runRef.current = null;
+    pausedRef.current = false;
+    setPaused(false);
+    const w = worldRef.current as World;
+    const scene = sceneRef.current as Scene4Spec;
+    const id = nextIdRef.current++;
+    addEntry(gen, { kind: "demo", id, pair, end: null });
+    const now = new Date();
+    inputRef.current.grip = w.gripPrev;
+    d.active = {
+      meta: {
+        id: demoId(now), recorded_at: now.toISOString(),
+        seed: seedRef.current, seed_path: scene.seedPath,
+        scene: sceneLabDict(scene), words: run.words, meant: run.meant,
+        grounded, pair, policy_steps_before: st.t,
+        edited: editedRef.current,
+      },
+      entryId: id, rec: new DemoRecorder(w), gate: new StepGate(w),
+      end: null, fin: null,
+    };
+    setDemoUi({ active: true, finishing: false, grip: w.gripPrev, steps: 0,
+                pair });
+    setPanel((p) => ({ ...p, phase: "demo", t: 0, tMax: DEMO_CAP,
+                       dist: distOf(pair), ms: 0 }));
+    setSceneSay(LANG.tookOver(pairText(pair[0], pair[1])));
+    return true;
+  }, [addEntry, distOf, patch]);
+
+  /** The demonstration is over (saved or discarded): back to the
+   * conversation, on the world as it is. */
+  const endDemo = useCallback((say: string) => {
+    demoRef.current = null;
+    inputRef.current = freshInput();
+    setDemoUi(null);
+    refreshChips();
+    setPanel((p) => ({ ...p, phase: "waiting", dist: null }));
+    setSceneSay(say);
+  }, [refreshChips]);
+
+  /** One driver tick of a demonstration (the driver paces it). */
+  const demoTick = useCallback(async (gen: number, d: DemoSession) => {
+    const w = worldRef.current as World;
+    const a = d.active;
+    if (!a) return;
+    const t0 = performance.now();
+    if (a.fin) {
+      // Finish: still steps until at rest (drawn at the page's pace), then
+      // the lab rule (no motion left to draw)
+      const settling = a.fin.settling;
+      a.fin.step(w);
+      if (!a.fin.done) {
+        if (settling) {
+          paint();
+          await sleep(Math.max(0, STEP_MS - (performance.now() - t0)));
+        }
+        return;
+      }
+      paint();
+      prevObsRef.current = null;
+      const fin = a.fin;
+      const store = storeRef.current as DemoStore;
+      const { count, persisted } = store.add(
+        buildDemo(a.meta, a.rec, a.end as DemoState, fin));
+      setDemoCount(count);
+      patch(gen, a.entryId, (e) => e.kind === "demo" ? { ...e, end: {
+        kind: "saved", steps: a.rec.steps, verified: fin.verified, count,
+        persisted } } : e);
+      endDemo(`${LANG.demoEnd(a.rec.steps)} – `
+        + `${LANG.verdict[demoVerdict(fin.verified)]}. `
+        + (persisted ? LANG.demoSaved(count) : LANG.demoSavedVisit(count)));
+      return;
+    }
+    if (d.request === "discard") {
+      patch(gen, a.entryId, (e) => e.kind === "demo"
+        ? { ...e, end: { kind: "discarded" } } : e);
+      endDemo(LANG.demoDiscarded);
+      return;
+    }
+    if (d.request === "finish") {
+      d.request = null;
+      if (a.rec.steps > 0) {
+        a.end = a.rec.close(w);
+        a.fin = new DemoFinish(w, a.meta.pair);
+        setDemoUi((u) => u && { ...u, finishing: true });
+        setPanel((p) => ({ ...p, phase: "settling" }));
+        return;
+      }
+    }
+    if (demoInputStep(w, a.rec, a.gate, inputRef.current,
+                      () => { prevObsRef.current = w.renderObs(); })) {
+      paint();
+      const steps = a.rec.steps;
+      setDemoUi((u) => u && { ...u, steps });
+      setPanel((p) => ({ ...p, t: steps, dist: distOf(a.meta.pair),
+                         ms: performance.now() - t0 }));
+      if (a.rec.full) {
+        d.request = "finish";
+        setDemoUi((u) => u && { ...u, finishing: true });
+      }
+    }
+    await sleep(Math.max(0, STEP_MS - (performance.now() - t0)));
+  }, [distOf, endDemo, paint, patch]);
 
   /** The driver: holds while an object is held, settles a drop, sends
    * queued messages between steps of the current run, paced to STEP_MS;
@@ -416,6 +609,21 @@ export default function Viewer() {
         // a new run makes its t = 0 calls (grounding) before anything
         // else is sent, so every instruction shows what it understood
         const starting = running && run.loop.state.phase === "start";
+        const demo = demoRef.current;
+        if (demo && !demo.active && !starting) {
+          // asked for and not started: Discard (or nothing to demonstrate)
+          // drops the request; the run carries on
+          if (demo.request === "discard" || !beginDemo(gen, demo)) {
+            demoRef.current = null;
+            inputRef.current = freshInput();
+            setDemoUi(null);
+          }
+          continue;
+        }
+        if (demo && demo.active) {
+          await demoTick(gen, demo);
+          continue;
+        }
         if (!starting && canSend(queueRef.current, running)) {
           const [m, ...rest] = queueRef.current;
           setQueue(rest);
@@ -442,7 +650,8 @@ export default function Viewer() {
       setProgress(null);
       setPanel((p) => ({ ...p, phase: "error", error: msg }));
     }
-  }, [paint, refreshChips, send, setQueue, settled, showRun]);
+  }, [beginDemo, demoTick, endDemo, paint, refreshChips, send, setQueue,
+      settled, showRun]);
 
   /** Queue the driver on the chain (a no-op if the running one picks
    * the work up first). */
@@ -483,9 +692,10 @@ export default function Viewer() {
       runRef.current = null;
       patch(gen, still.entryId,
             (e) => (e.kind === "instruction" || e.kind === "moved") && e.run
-              ? { ...e, run: { ...e.run, cut: true } } : e);
+              ? { ...e, run: { ...e.run, cut: "moved" } } : e);
     }
     if (moved && w) {
+      editedRef.current = true;
       const [oc, shape] = objectName(w, slot);
       const id = nextIdRef.current++;
       movedIdRef.current = id;
@@ -506,6 +716,26 @@ export default function Viewer() {
     useSceneDrag({ heldRef, worldRef, canvasRef, repaint: paint, onPick,
                    onDrop });
   useEffect(() => { fixHeldRef.current = fixAfterStep; }, [fixAfterStep]);
+  useEffect(() => { setSceneSay(announce); }, [announce]);
+
+  /** Space or the grip button: the grip the person wants flips (the next
+   * step applies it). */
+  const toggleGrip = useCallback(() => {
+    const a = demoRef.current?.active;
+    if (!a || a.fin || demoRef.current?.request) return;
+    const g = !inputRef.current.grip;
+    inputRef.current.grip = g;
+    setDemoUi((u) => u && { ...u, grip: g });
+    setSceneSay(g ? UI.gripClosed : UI.gripOpened);
+  }, []);
+  const demoProps = useDemoInput({ inputRef, canvasRef, onGrip: toggleGrip });
+
+  // saved demonstrations (localStorage when it works, else this visit)
+  useEffect(() => {
+    const store = new DemoStore(() => window.localStorage);
+    storeRef.current = store;
+    setDemoCount(store.count);
+  }, []);
 
   /** Build the scene from scratch and replay the config's messages. */
   const rebuild = useCallback((c: Cfg) => {
@@ -519,12 +749,20 @@ export default function Viewer() {
     restartRef.current = null;
     stillRunRef.current = null;
     movedIdRef.current = null;
+    lastGroundedRef.current = null;
+    editedRef.current = false;
+    // a demonstration in progress is dropped (nothing saved)
+    demoRef.current = null;
+    inputRef.current = freshInput();
+    seedRef.current = c.seed;
     resetDrag();
     setEntries(() => []);
     setQueue(replayQueue(c.says));
     setCfg(c);
     setSeedInput(c.seed);
     setPaused(false);
+    setCanTake(false);
+    setDemoUi(null);
     setProgress(null);
     setChips([]);
     const prev = chainRef.current;
@@ -595,12 +833,80 @@ export default function Viewer() {
     setPaused(pausedRef.current);
   };
 
+  // demonstrations: the buttons only ask; the driver acts at its next tick
+  const takeOver = () => {
+    if (demoRef.current || !lastGroundedRef.current) return;
+    demoRef.current = { request: null, active: null };
+    inputRef.current = freshInput();
+    pausedRef.current = false;
+    setPaused(false);
+    setDemoUi({ active: false, finishing: false, grip: false, steps: 0,
+                pair: null });
+    kick();
+  };
+  const finishDemo = () => {
+    const d = demoRef.current;
+    if (!d?.active || d.active.fin || d.request !== null
+        || d.active.rec.steps === 0) return;
+    d.request = "finish";
+    setDemoUi((u) => u && { ...u, finishing: true });
+  };
+  const discardDemo = () => {
+    const d = demoRef.current;
+    if (!d || d.active?.fin || d.request !== null) return;
+    d.request = "discard";
+    setDemoUi((u) => u && { ...u, finishing: true });
+  };
+  /** The models the page runs, for the export file. */
+  const pageInfo = async (): Promise<DemoPage> => {
+    const get = async <T,>(url: string): Promise<T> => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error(`fetch ${url}: HTTP ${r.status}`);
+      return await r.json() as T;
+    };
+    const m = manifest ?? await get<Manifest>("/model/manifest.json");
+    const lm = langManifest
+      ?? await get<LangManifest>("/model/lang/manifest.json");
+    return { policy: m.arm, policy_sha256: m.ckpt.sha256, lang: lm.id };
+  };
+  const downloadDemos = async () => {
+    const demos = storeRef.current?.list() ?? [];
+    if (demos.length === 0) return;
+    const now = new Date();
+    const text = serializeDemoFile(demoFile(demos, await pageInfo(), now));
+    const url = URL.createObjectURL(new Blob([text],
+                                             { type: "application/json" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = demoFileName(now);
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  };
+  const clearDemos = () => {
+    const store = storeRef.current;
+    if (!store || demoCount === 0) return;
+    let yes = false;
+    try {
+      yes = window.confirm(UI.clearDemosConfirm(demoCount));
+    } catch { /* no dialogs: do nothing */ }
+    if (!yes) return;
+    store.clear();
+    setDemoCount(store.count);
+  };
+
   const live = [...entries].reverse().find(
     (e) => e.kind === "instruction" || (e.kind === "moved" && e.run));
   const current = live && (live.kind === "instruction" || live.kind === "moved")
     && live.run && live.run.end === null ? live.run.current : null;
-  const label = current ? LANG.working(pairText(current[0], current[1]))
+  const demoPair = demoUi?.pair ?? null;
+  const label = demoPair ? UI.demoLabel(pairText(demoPair[0], demoPair[1]))
+    : current ? LANG.working(pairText(current[0], current[1]))
     : TASK.name;
+  const takeable = canTake && demoUi === null && panel.phase !== "held"
+    && panel.phase !== "settling" && panel.phase !== "loading"
+    && panel.phase !== "error";
 
   return (
     <main className={styles.page}>
@@ -616,15 +922,38 @@ export default function Viewer() {
           {UI.newScene}</button>
         <button type="button" className={styles.btn} onClick={resetScene}>
           {UI.resetScene}</button>
-        <button type="button" className={styles.btn} onClick={togglePause}
-          disabled={panel.phase !== "running" && panel.phase !== "thinking"
-                    && !paused}>
-          {paused ? UI.resume : UI.pause}</button>
+        {demoUi === null ? (
+          <>
+            <button type="button" className={styles.btn} onClick={togglePause}
+              disabled={panel.phase !== "running"
+                        && panel.phase !== "thinking" && !paused}>
+              {paused ? UI.resume : UI.pause}</button>
+            <button type="button" className={styles.btn} onClick={takeOver}
+              disabled={!takeable}>{UI.takeOver}</button>
+          </>
+        ) : (
+          <div className={styles.controlGroup} role="group"
+            aria-label={UI.demoGroup}>
+            <button type="button" className={styles.btn} onClick={toggleGrip}
+              aria-pressed={demoUi.grip}
+              disabled={!demoUi.active || demoUi.finishing}>
+              {demoUi.grip ? UI.gripOpen : UI.gripClose}</button>
+            <button type="button" className={`${styles.btn} ${styles.btnPrimary}`}
+              onClick={finishDemo}
+              disabled={!demoUi.active || demoUi.finishing
+                        || demoUi.steps === 0}>
+              {UI.finish}</button>
+            <button type="button" className={styles.btn} onClick={discardDemo}
+              disabled={demoUi.finishing}>{UI.discard}</button>
+          </div>
+        )}
       </div>
 
       <div className={styles.stage}>
-        <ScenePanel label={label} panel={panel} paused={paused}
-          canvasRef={canvasRef} canvasProps={canvasProps} announce={announce}
+        <ScenePanel label={label}
+          help={demoUi ? UI.sceneHelpDemo : UI.sceneHelp} panel={panel}
+          paused={paused} canvasRef={canvasRef}
+          canvasProps={demoUi ? demoProps : canvasProps} announce={sceneSay}
           progress={progress} onRetry={() => rebuild({ seed, says })} />
         <Chat entries={entries} queued={queued} chips={chips} text={text}
           onText={setText} onSend={sendText} />
@@ -645,6 +974,14 @@ export default function Viewer() {
             </div>
             <span className={styles.small}>{UI.seedHint}</span>
           </form>
+          <div className={styles.controls}>
+            <button type="button" className={styles.btn}
+              onClick={() => { void downloadDemos(); }}
+              disabled={demoCount === 0}>
+              {UI.downloadDemos(demoCount)}</button>
+            <button type="button" className={styles.btn} onClick={clearDemos}
+              disabled={demoCount === 0}>{UI.clearDemos}</button>
+          </div>
         </div>
       </details>
 

@@ -334,7 +334,8 @@ export class Engine {
 }
 
 // ---- web-only edits (OUTSIDE the lab contract) ------------------------------
-// The page lets a user drag an object. These methods are not part of
+// The page lets a user drag an object, and records demonstrations (the
+// state capture / restore at the end). These are not part of
 // toy_wm/world/engine.py and are never called by a normal step: they only
 // read or set state between steps. controlStep and everything it calls
 // above stay the bit-exact twin.
@@ -398,4 +399,46 @@ export function placeBody(eng: Engine, i: number, x: number, z: number): void {
  * left touching a closed gripper. */
 export function releaseLatch(eng: Engine, i: number): void {
   if (eng.latchedIdx === i) eng.latchedIdx = null;
+}
+
+/** The engine's whole dynamic state (the demonstrate feature records it
+ * and the tests replay from it). The pedestal and every body's shape,
+ * size and mass come from the scene and never change. */
+export interface EngineState {
+  effX: number;
+  effZ: number;
+  latchedIdx: number | null;
+  latchDx: number;
+  latchDz: number;
+  bodies: { x: number; z: number; vx: number; vz: number }[];
+}
+
+/** A copy of the engine's dynamic state. */
+export function engineState(eng: Engine): EngineState {
+  return {
+    effX: eng.effX, effZ: eng.effZ, latchedIdx: eng.latchedIdx,
+    latchDx: eng.latchDx, latchDz: eng.latchDz,
+    bodies: eng.bodies.map((b) => ({ x: b.x, z: b.z, vx: b.vx, vz: b.vz })),
+  };
+}
+
+/** Set the engine's dynamic state (same scene: same bodies in the same
+ * order). */
+export function setEngineState(eng: Engine, s: EngineState): void {
+  if (s.bodies.length !== eng.bodies.length) {
+    throw new Error(`setEngineState: ${s.bodies.length} bodies for an `
+                    + `engine with ${eng.bodies.length}`);
+  }
+  eng.effX = s.effX;
+  eng.effZ = s.effZ;
+  eng.latchedIdx = s.latchedIdx;
+  eng.latchDx = s.latchDx;
+  eng.latchDz = s.latchDz;
+  s.bodies.forEach((v, i) => {
+    const b = eng.bodies[i];
+    b.x = v.x;
+    b.z = v.z;
+    b.vx = v.vx;
+    b.vz = v.vz;
+  });
 }

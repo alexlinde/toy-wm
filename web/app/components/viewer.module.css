@@ -183,3 +183,6 @@
 .langEnd { font-weight: 700; font-size: 1.05rem; }
 .truthYes { color: var(--ok-fg); }
 .truthNo { color: var(--err-fg); }
+
+/* the demonstration's buttons stay together when the control row wraps */
+.controlGroup { display: flex; flex-wrap: wrap; gap: 10px 12px; }

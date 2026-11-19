@@ -9,10 +9,12 @@ import styles from "./viewer.module.css";
  * language-model call is in progress; declared: the language layer said
  * done (the lab rule verdict is shown separately); refused: it did not
  * start (or stopped) because it found nothing to act on; held / settling:
- * the user is dragging an object / it is falling into place. */
+ * the user is dragging an object / it is falling into place; demo: the
+ * user is driving the gripper (t counts the recorded steps). */
 export type Phase =
   | "loading" | "waiting" | "thinking" | "running" | "declared"
-  | "refused" | "timeout" | "answered" | "held" | "settling" | "error";
+  | "refused" | "timeout" | "answered" | "held" | "settling" | "demo"
+  | "error";
 
 export interface PanelState {
   phase: Phase;
@@ -40,21 +42,27 @@ export function badgeText(p: PanelState, paused: boolean): string {
     case "answered": return UI.answered;
     case "held": return UI.held;
     case "settling": return UI.settling;
+    case "demo": return UI.demonstrating;
     case "error": return UI.failed;
   }
 }
 
 export default function ScenePanel({
-  label, panel, paused, canvasRef, canvasProps, announce, progress, onRetry,
+  label, help, panel, paused, canvasRef, canvasProps, announce, progress,
+  onRetry,
 }: {
   /** accessible name of the scene (task + instruction) */
   label: string;
+  /** accessible description of the scene: how to use it */
+  help: string;
   panel: PanelState;
   paused: boolean;
   canvasRef: RefObject<HTMLCanvasElement | null>;
-  /** the drag and keyboard handlers of the scene */
+  /** the scene's pointer and keyboard handlers (dragging, or driving the
+   * gripper) */
   canvasProps: CanvasHTMLAttributes<HTMLCanvasElement>;
-  /** the latest pick-up / put-down, for screen readers */
+  /** the latest change (pick-up, put-down, grip, demonstration), for
+   * screen readers */
   announce: string;
   /** model-loading progress 0..1 with file counts (null when idle) */
   progress: { frac: number; done: number; total: number } | null;
@@ -72,7 +80,7 @@ export default function ScenePanel({
         role="application" aria-roledescription={UI.sceneRole}
         aria-label={`${label}: ${badge}`} aria-describedby="scene-help"
         tabIndex={0} {...canvasProps} />
-      <p id="scene-help" className={styles.srOnly}>{UI.sceneHelp}</p>
+      <p id="scene-help" className={styles.srOnly}>{help}</p>
       <p className={styles.srOnly} aria-live="polite">{announce}</p>
       <div className={styles.status}>
         <span className={`${styles.badge} ${tone}`} role="status"

@@ -4,7 +4,9 @@ import { ReactNode, useEffect, useRef } from "react";
 import { Pair } from "../../lib/lang";
 import { Chip } from "../../lib/phrases";
 import { OBS_PX } from "../../lib/raster";
-import { Call, Entry, RunEnd, RunStatus, verdictOf } from "../chat";
+import {
+  Call, DemoEnd, Entry, RunEnd, RunStatus, Verdict, demoVerdict, verdictOf,
+} from "../chat";
 import { LANG, pairText } from "../content";
 import styles from "./viewer.module.css";
 
@@ -25,8 +27,17 @@ const samePairs = (a: Pair[], b: Pair[]) => a.length === b.length
 const END_TEXT: Record<RunEnd, string> = {
   done: LANG.endDone, none: LANG.endNone, malformed: LANG.endMalformed,
   timeout: LANG.endTimeout, replaced: LANG.endReplaced,
-  moved: LANG.endMoved,
+  moved: LANG.endMoved, tookOver: LANG.endTookOver,
 };
+
+/** The verdict word after an end line. */
+function VerdictWord({ v }: { v: Verdict }) {
+  return (
+    <span title={LANG.verdictHint}
+      className={v === "verified" ? styles.truthYes
+        : v === "pending" ? undefined : styles.truthNo}>
+      {LANG.verdict[v]}</span>);
+}
 
 function Request({ words }: { words: string[] }) {
   return (
@@ -150,14 +161,36 @@ function Run({ r, meant }: { r: RunStatus; meant: Pair[] | null }) {
         <p>{LANG.working(pairText(r.current[0], r.current[1]))}</p>)}
       {r.end && (
         <p className={styles.langEnd}>{END_TEXT[r.end]}
-          {v && <> – <span title={LANG.verdictHint}
-            className={v === "verified" ? styles.truthYes
-              : v === "pending" ? undefined : styles.truthNo}>
-            {LANG.verdict[v]}</span></>}</p>)}
+          {v && <> – <VerdictWord v={v} /></>}</p>)}
+    </>);
+}
+
+/** A demonstration's end: its steps and the lab rule on one line, then
+ * where it was kept; or that it was discarded. */
+function DemoEndLines({ end }: { end: DemoEnd }) {
+  if (end.kind === "discarded") {
+    return <p className={styles.langEnd}>{LANG.demoDiscarded}</p>;
+  }
+  return (
+    <>
+      <p className={styles.langEnd}>{LANG.demoEnd(end.steps)} –{" "}
+        <VerdictWord v={demoVerdict(end.verified)} /></p>
+      <p>{end.persisted ? LANG.demoSaved(end.count)
+        : LANG.demoSavedVisit(end.count)}</p>
     </>);
 }
 
 function EntryView({ e }: { e: Entry }) {
+  if (e.kind === "demo") {
+    return (
+      <li className={styles.turn} data-kind={e.kind}
+        data-end={e.end ? e.end.kind : ""}>
+        <p className={styles.event}>
+          {LANG.tookOver(pairText(e.pair[0], e.pair[1]))}</p>
+        {e.end && (
+          <div className={styles.msgModel}><DemoEndLines end={e.end} /></div>)}
+      </li>);
+  }
   if (e.kind === "moved") {
     return (
       <li className={styles.turn} data-kind={e.kind}
