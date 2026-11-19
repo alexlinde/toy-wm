@@ -19,7 +19,7 @@ from toy_wm.wm.dataset import (WMDataset, anchor_free_steps,  # noqa: E402
                                anchor_jvalid, load_wm_corpus,
                                parse_corpus_spec)
 from toy_wm.wm.model import (HORIZON, VARIANTS, load_checkpoint,  # noqa: E402
-                             wm_config)
+                             predictor_params, wm_config)
 from toy_wm.world.rng import seed_from_path  # noqa: E402
 from toy_wm.wm.state import CHUNK, UNROLL  # noqa: E402
 
@@ -213,7 +213,8 @@ def _train(demos, out, steps, lr, log_every, seed, variant):
             "--steps", str(steps),
             "--batch", "8", "--seed", str(seed), "--lr", lr,
             "--warmup", "5", "--device", "cpu", "--out", out,
-            "--log-every", str(log_every)]
+            "--log-every", str(log_every), "--compile", "none",
+            "--tf32", "off"]
     old = sys.argv
     sys.argv = argv
     try:
@@ -248,11 +249,13 @@ def test_short_run_lowers_loss_and_writes_outputs(corpus, pert_corpus,
     rows = [json.loads(ln) for ln in open(os.path.join(out,
                                                        "train_log.jsonl"))]
     assert [r["step"] for r in rows] == [10, 20, 30, 40]
+    extra = ("presence", "ped") if variant == "slots" else ()
     for r in rows:
         assert {"total", "read", "forecast", "latent", "seconds",
-                "steps_per_s"} <= set(r)
-        assert r["total"] == pytest.approx(r["read"] + r["forecast"]
-                                           + 0.1 * r["latent"], rel=1e-5)
+                "steps_per_s", *extra} <= set(r)
+        assert r["total"] == pytest.approx(
+            r["read"] + r["forecast"] + 0.1 * r["latent"]
+            + sum(r[k] for k in extra), rel=1e-5)
     assert rows[-1]["total"] < rows[0]["total"]
     assert rows[-1]["read"] < rows[0]["read"]
     with open(os.path.join(out, "train_done.json")) as f:
@@ -268,7 +271,9 @@ def test_short_run_lowers_loss_and_writes_outputs(corpus, pert_corpus,
     assert ck["corpora"] == demos.split(",")
     n_all = sum(q.numel() for q in model.parameters())
     n_tr = sum(q.numel() for q in model.parameters() if q.requires_grad)
-    n_pr = sum(q.numel() for q in model.pred_mlp.parameters())
+    n_pr = predictor_params(model)
+    assert n_pr == sum(q.numel() for q in (
+        model.rounds if variant == "slots" else model.pred_mlp).parameters())
     assert (done["n_params"], done["n_trainable"],
             done["n_predictor_params"]) == (n_all, n_tr, n_pr)
     assert (ck["n_params"], ck["n_trainable"],
@@ -285,7 +290,8 @@ def test_variant_is_required_and_pinned(corpus, tmp_path):
         sys.argv = ["train.py", *extra, "--demos", corpus, "--steps", "1",
                     "--batch", "2", "--seed", "0", "--lr", "1e-3",
                     "--warmup", "1", "--device", "cpu", "--out",
-                    str(tmp_path / "x"), "--log-every", "1"]
+                    str(tmp_path / "x"), "--log-every", "1",
+                    "--compile", "none", "--tf32", "off"]
         try:
             with pytest.raises(SystemExit):
                 train.main()

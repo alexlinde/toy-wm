@@ -35,6 +35,7 @@ import torch.nn as nn
 
 from toy_wm.train.dataset import _colour_ids
 from toy_wm.wm import evaluate as EV
+from toy_wm.wm import slots as SL
 from toy_wm.wm.dataset import (_executed_actions, anchor_free_steps,
                                anchor_jvalid, parse_corpus_spec,
                                segment_shake_steps)
@@ -108,56 +109,30 @@ class OracleModel(WorldModel):
 
 
 ARCHS = ("mlp", "mlp_big", "slots", "slots_rel")
-N_ENT = 2 + N_OBJ_COLORS          # effector, four colour slots, pedestal = 6
-TOK = 64                          # token width
-TOK_HIDDEN = 256
-MSG = 128                         # message width
-ROUNDS = 2                        # message-passing rounds per control step
-REL = 6                           # relative-geometry numbers per pair (slots_rel)
-LATENT = N_ENT * TOK + N_ENT + 1  # tokens, presence flags, pedestal x = 391
-SIDE = N_ENT + 1                  # the last entries a step leaves unchanged (7)
+# the structured step lives in the package since amendment #28 (toy_wm/wm/slots.py),
+# shared with the pixel `slots` model; the oracle keeps only its true-state encoders
+N_ENT, TOK, TOK_HIDDEN, MSG, ROUNDS, REL, LATENT, SIDE = (
+    SL.N_ENT, SL.TOK, SL.TOK_HIDDEN, SL.MSG, SL.ROUNDS, SL.REL, SL.LATENT, SL.SIDE)
+mlp = SL.mlp
 
 
-def mlp(*dims: int) -> nn.Sequential:
-    """Linear layers with ReLU between them, none after the last."""
-    layers = []
-    for i in range(len(dims) - 1):
-        layers.append(nn.Linear(dims[i], dims[i + 1]))
-        if i < len(dims) - 2:
-            layers.append(nn.ReLU())
-    return nn.Sequential(*layers)
-
-
-class _Round(nn.Module):
-    """One message-passing round: the edge and node MLPs (amendment #14)."""
-
-    def __init__(self, rel: int):
-        super().__init__()
-        self.edge = mlp(2 * TOK + rel, TOK_HIDDEN, TOK_HIDDEN, MSG)
-        self.node = mlp(TOK + MSG + ACT_DIM, TOK_HIDDEN, TOK_HIDDEN, TOK)
-
-
-class SlotsModel(WorldModel):
+class SlotsModel(SL.SlotStep, WorldModel):
     """Object-structured predictor on true state (amendment #14), for the
     same loss, roll and evaluator as OracleModel. Entities 0 effector,
     1-4 colour slots, 5 pedestal; the latent is one flat vector (tokens,
     presence flags, pedestal x). `rel` hands the message MLP the sender's
-    position relative to the receiver (read-out heads on the current tokens)."""
+    position relative to the receiver (read-out heads on the current tokens).
+    The step, read-out and layout are toy_wm/wm/slots.py's (state-dict keys
+    unchanged: the mixin sets `rounds`, `head_eff`, `head_slot` on this module)."""
 
     def __init__(self, sup_every: int, rel: bool):
         super().__init__(wm_config(VARIANT))
         self.cfg = dataclasses.replace(self.cfg, sup_every=sup_every)
         del self.trunk, self.readout_mlp, self.pred_mlp    # unused here
-        self.rel = rel
         self.enc_eff = mlp(8, TOK_HIDDEN, TOK)
         self.enc_slot = mlp(2 * SLOT, TOK_HIDDEN, TOK)     # shared by the four slots
         self.enc_ped = mlp(4, TOK_HIDDEN, TOK)
-        self.rounds = nn.ModuleList([_Round(REL if rel else 0) for _ in range(ROUNDS)])
-        self.head_eff = mlp(TOK, 64, 3)
-        self.head_slot = mlp(TOK, 64, 2)                   # shared by the four slots
-        # pairs are formed by broadcasting over all 6 x 6 (no indexing: its backward is
-        # slow); a receiver's own entry is masked out with the absent senders
-        self.register_buffer("other", 1.0 - torch.eye(N_ENT), persistent=False)
+        self._build_slot_step(rel)
 
     def encode(self, obs_t, obs_tm1, proprio):
         """obs_t: [N, 2*FEAT] feature rows t and t-1; the other arguments are ignored."""
@@ -172,49 +147,12 @@ class SlotsModel(WorldModel):
         pres = torch.cat([torch.ones_like(a[:, :1]),
                           a[:, [4 + SLOT * c for c in range(N_OBJ_COLORS)]],
                           a[:, FEAT - 2:FEAT - 1]], dim=-1)               # [N, 6]
-        tok = torch.cat([eff[:, None], slots, ped[:, None]], dim=1) * pres[..., None]
-        return torch.cat([tok.flatten(1), pres, a[:, FEAT - 1:]], dim=-1)
+        tok = torch.cat([eff[:, None], slots, ped[:, None]], dim=1)
+        return SL.assemble_latent(tok, pres, a[:, FEAT - 1:])
 
     def encode_raw(self, frames_t, frames_tm1, proprio_raw):
         """The evaluator's entry: feature rows of t and of t-1."""
         return self.encode(torch.cat([frames_t, frames_tm1], dim=-1), None, None)
-
-    def _split(self, z):
-        if z.shape[-1] != LATENT:
-            raise ValueError(f"latent {tuple(z.shape)} is not [..., {LATENT}]")
-        return z[..., :N_ENT * TOK].reshape(*z.shape[:-1], N_ENT, TOK)
-
-    def readout(self, z):
-        """z [..., 391] -> [..., 11]: slot (x, z) at [2c, 2c+1], then effector x, z, latched."""
-        tok = self._split(z)
-        slots = self.head_slot(tok[..., 1:1 + N_OBJ_COLORS, :])
-        return torch.cat([slots.flatten(-2), self.head_eff(tok[..., 0, :])], dim=-1)
-
-    def _rel(self, tok, ped_x):
-        """[B, 6, 6, REL] (receiver, sender): sender minus receiver position in
-        world units d, as d/32, tanh(d/8), tanh(d/2) (x and z of each)."""
-        eff = self.head_eff(tok[:, 0])[:, :2]
-        slots = self.head_slot(tok[:, 1:1 + N_OBJ_COLORS])
-        ped = torch.cat([ped_x, torch.full_like(ped_x, -1.0)], dim=-1)
-        p = torch.cat([eff[:, None], slots, ped[:, None]], dim=1)         # [B, 6, 2] normalised
-        d = (p[:, None] - p[:, :, None]) * POS_SCALE                      # [B, 6, 6, 2]
-        return torch.cat([d / POS_SCALE, torch.tanh(d / 8.0), torch.tanh(d / 2.0)], dim=-1)
-
-    def step_once(self, z, actions):
-        """One control step: two rounds of message passing; the last 7 entries of z stay."""
-        if actions.dim() != 3 or actions.shape[1:] != (1, ACT_DIM) or actions.shape[0] != z.shape[0]:
-            raise ValueError(f"step_once: actions {tuple(actions.shape)} must be [{z.shape[0]}, 1, {ACT_DIM}]")
-        tok = self._split(z)
-        pres, ped_x = z[:, N_ENT * TOK:N_ENT * TOK + N_ENT], z[:, N_ENT * TOK + N_ENT:]
-        act = actions[:, 0][:, None].expand(-1, N_ENT, -1)
-        send = (pres[:, None] * self.other)[..., None]                    # [B, 6, 6, 1]: present, not self
-        for rnd in self.rounds:
-            parts = [tok[:, :, None].expand(-1, -1, N_ENT, -1), tok[:, None].expand(-1, N_ENT, -1, -1)]
-            if self.rel:
-                parts.append(self._rel(tok, ped_x))
-            agg = (rnd.edge(torch.cat(parts, dim=-1)) * send).sum(2)
-            tok = (tok + rnd.node(torch.cat([tok, agg, act], dim=-1))) * pres[..., None]
-        return torch.cat([tok.flatten(1), pres, ped_x], dim=-1)
 
 
 class BigOracleModel(OracleModel):

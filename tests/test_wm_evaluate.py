@@ -275,12 +275,12 @@ def test_batch_size_does_not_change_cases(fx, oracle):
         np.testing.assert_array_equal(C1[k], C2[k])
 
 
-@pytest.mark.parametrize("variant", ["jump", "step_dense"])
+@pytest.mark.parametrize("variant", ["jump", "step_dense", "slots"])
 def test_outputs_recompute_bars_and_cli(fx, tmp_path, variant):
-    from toy_wm.wm.model import WorldModel, save_checkpoint, wm_config
+    from toy_wm.wm.model import build_model, save_checkpoint, wm_config
     torch.manual_seed(0)
     ck = str(tmp_path / "ckpt.pt")
-    save_checkpoint(ck, WorldModel(wm_config(variant)),
+    save_checkpoint(ck, build_model(wm_config(variant)),
                     {"step": 0, "seed": 0, "corpora": ["x"],
                      "corpus_report": {}})
     out = str(tmp_path / "eval")

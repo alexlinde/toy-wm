@@ -10,7 +10,12 @@ R9 amendment #25 (phase 0): `--forecast` replaces only where the 16-step positio
 instructed object and the gripper come from: `sim` (the world copy, #20), `kin` (no
 learning, no contact) or `oracle:<ckpt>` (a state-oracle predictor rolled from the true
 state; an evaluation reference within #11's limits). The simulator's copy is always
-computed alongside as the reference for the forecast error and never touches the choice."""
+computed alongside as the reference for the forecast error and never touches the choice.
+
+R9 amendment #28 (phase 1): `wm:<ckpt>` is a pixel world model of toy_wm.wm (e.g. `slots`)
+rolled from the live world's rendered frames t and t-1 and proprioception, encoded exactly
+as the WM evaluator does (`encode_raw` on the same uint8 frames and raw proprio the policy
+receives at that re-plan); no simulator state enters it."""
 import argparse
 import copy
 import json
@@ -118,9 +123,12 @@ def parse_forecast(spec: str):
         return spec, None
     if spec.startswith("oracle:") and len(spec) > 7:
         return "oracle", [spec[7:]]
+    if spec.startswith("wm:") and len(spec) > 3:
+        return "wm", [spec[3:]]
     if spec.startswith("ens:") and spec.count(",") == 2 and all(spec[4:].split(",")):
         return "ens", spec[4:].split(",")
-    raise SystemExit("--forecast must be sim, kin, oracle:<ckpt.pt> or ens:<ckpt1>,<ckpt2>,<ckpt3>")
+    raise SystemExit("--forecast must be sim, kin, oracle:<ckpt.pt>, wm:<ckpt.pt> or "
+                     "ens:<ckpt1>,<ckpt2>,<ckpt3>")
 
 
 def oracle_positions(model, feats, scene, plans):
@@ -136,6 +144,26 @@ def oracle_positions(model, feats, scene, plans):
     with torch.no_grad():
         z = model.encode_raw(torch.from_numpy(feats[0]), torch.from_numpy(feats[1]), None)
         r = EV.roll_readout(model, z.expand(k, -1).contiguous(), acts, "cpu", k)[:, -1]
+    return denorm_pos(r[:, [2 * col, 2 * col + 1, 8, 9]])
+
+
+def wm_positions(model, frame, prev, proprio, scene, plans, device):
+    """A pixel world model's forecast of every candidate (#28) from what the policy sees at
+    the re-plan: frame t and frame t-1 (uint8 [H, W, 3]; t-1 = t at an episode's first
+    step, as the evaluator) and raw proprio [4], through `encode_raw` as
+    toy_wm.wm.evaluate does; each candidate's binarised first H steps rolled; -> [K, 4]
+    (obj_x, obj_z, eff_x, eff_z) in world units, the instructed object from its colour slot."""
+    import numpy as np
+    import torch
+    from toy_wm.wm import evaluate as EV
+    from toy_wm.wm.state import denorm_pos
+    k = plans.shape[0]
+    col = scene.objects[scene.target_idx].color_idx
+    acts = np_stack([binarised(plans[j]) for j in range(k)])
+    with torch.no_grad():
+        z = EV.encode_np(model, np.asarray(frame)[None], np.asarray(prev)[None],
+                         np.asarray(proprio, dtype=np.float32)[None], device, 1)
+        r = EV.roll_readout(model, z.expand(k, -1).contiguous(), acts, device, k)[:, -1]
     return denorm_pos(r[:, [2 * col, 2 * col + 1, 8, 9]])
 
 
@@ -169,6 +197,9 @@ def run(a) -> None:
     if fkind in ("oracle", "ens"):
         import r9d_oracle as O
         models = [O.load_oracle(pth)[0] for pth in fpath]
+    if fkind == "wm":
+        from toy_wm.wm.model import load_checkpoint as load_wm
+        models = [load_wm(fpath[0], a.device)[0]]
     from toy_wm.data.collect import scene_dict_of
     suite = G.SUITE
     tmp = None
@@ -212,6 +243,8 @@ def run(a) -> None:
                 pos = sim
             elif fkind == "kin":
                 pos = [kin_positions(world, scene, plans[j], CONSTANTS) for j in range(self.k)]
+            elif fkind == "wm":
+                pos = [tuple(x) for x in wm_positions(models[0], frame, prev, proprio, scene, plans, dev)]
             else:
                 hist = LIVE["hist"]
                 rows = hist[-2:] if len(hist) >= 2 else hist[-1:] * 2
@@ -530,7 +563,8 @@ def main() -> None:
     r.add_argument("--threads", type=int, required=True)
     r.add_argument("--start", type=int, required=True, help="first scene index")
     r.add_argument("--limit", required=True, help="number of scenes from --start, or 'all'")
-    r.add_argument("--forecast", required=True, help="sim | kin | oracle:<ckpt.pt> | ens:<ckpt>,<ckpt>,<ckpt>")
+    r.add_argument("--forecast", required=True,
+                   help="sim | kin | oracle:<ckpt.pt> | wm:<ckpt.pt> | ens:<ckpt>,<ckpt>,<ckpt>")
     r.add_argument("--horizon", type=int, required=True, choices=(8, 16),
                    help="steps of each candidate forecast before positions are read")
     G.add_scene_args(r)

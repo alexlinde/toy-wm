@@ -96,3 +96,15 @@ def state_targets(sc: dict, obj_xz: np.ndarray, proprio: np.ndarray) -> tuple:
     tgt[:, STATE_OBJ + 2] = proprio[:, 3]
     mask[:, STATE_OBJ:] = 1.0
     return tgt, mask
+
+
+def ped_targets(sc: dict, rows: int) -> np.ndarray:
+    """float32 [rows]: the pedestal's x, normalised, for each frame of an
+    episode (the `slots` variant's pedestal label, R9 amendment #28; the
+    pedestal is drawn in every frame and never moves). Every scene of
+    world v5 has one; a scene without `ped_x` refuses."""
+    ped = sc.get("ped_x")
+    if ped is None:
+        raise ValueError(f"ped_targets: scene {sc.get('scene_id')!r} has no "
+                         f"pedestal (ped_x); the world-model labels need one")
+    return np.full(rows, norm_pos(float(ped)), dtype=np.float32)

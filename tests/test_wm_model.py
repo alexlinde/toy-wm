@@ -1,7 +1,8 @@
 """R9 world model (toy_wm/wm/model.py, dataset.py): shapes, the roll,
 stop-gradient, masking of invalid points, labels, checkpoints, and the
 input / label separation (priv_state never an input), for every pinned
-predictor variant (R9 amendment #8)."""
+predictor variant (R9 amendment #8; `slots` of amendment #28 where the
+property is shared, its own tests in test_wm_slots.py)."""
 
 import dataclasses
 import os
@@ -14,8 +15,9 @@ torch = pytest.importorskip("torch")
 from toy_wm.data.collect import run_collection  # noqa: E402
 from toy_wm.data.schema import read_episode  # noqa: E402
 from toy_wm.wm.dataset import WMDataset, load_wm_corpus  # noqa: E402
-from toy_wm.wm.model import (HORIZON, VARIANTS, WMConfig,  # noqa: E402
-                             WorldModel, config_from_dict, config_to_dict,
+from toy_wm.wm.model import (FLAT_VARIANTS, HORIZON, VARIANTS,  # noqa: E402
+                             WMConfig, WorldModel, build_model,
+                             config_from_dict, config_to_dict,
                              load_checkpoint, n_sup_points, save_checkpoint,
                              wm_config)
 from toy_wm.wm.state import CHUNK, STATE_DIM, UNROLL  # noqa: E402
@@ -36,7 +38,7 @@ def ds(corpus):
     return load_wm_corpus([corpus], "cpu")[0]
 
 
-STEP_VARIANTS = [v for v in VARIANTS if v.startswith("step")]
+STEP_VARIANTS = [v for v in FLAT_VARIANTS if v.startswith("step")]
 # the pinned table of amendment #8 (variant: in -> hidden ... -> out,
 # control steps per application, supervision spacing)
 PINNED = {"jump": ([152, 256, 256, 128], 8, 8),
@@ -48,7 +50,7 @@ PINNED = {"jump": ([152, 256, 256, 128], 8, 8),
 
 def _model(seed, variant):
     torch.manual_seed(seed)
-    return WorldModel(wm_config(variant))
+    return build_model(wm_config(variant))
 
 
 def _batch(ds, idx, m):
@@ -56,7 +58,8 @@ def _batch(ds, idx, m):
 
 
 def test_registry_matches_amendment_8():
-    assert set(VARIANTS) == set(PINNED) and len(VARIANTS) == 5
+    assert set(FLAT_VARIANTS) == set(PINNED) and len(FLAT_VARIANTS) == 5
+    assert VARIANTS == FLAT_VARIANTS + ("slots",)
     for v, (dims, step, every) in PINNED.items():
         m = _model(0, v)
         lin = [q for q in m.pred_mlp if isinstance(q, torch.nn.Linear)]
@@ -68,7 +71,7 @@ def test_registry_matches_amendment_8():
         wm_config("step_dense_wide")
 
 
-@pytest.mark.parametrize("variant", VARIANTS)
+@pytest.mark.parametrize("variant", FLAT_VARIANTS)
 def test_shapes(ds, variant):
     m = _model(0, variant)
     npt = n_sup_points(m.cfg)
@@ -108,7 +111,7 @@ def _loud(m):
     return m
 
 
-@pytest.mark.parametrize("variant", VARIANTS)
+@pytest.mark.parametrize("variant", FLAT_VARIANTS)
 def test_rollout_is_repeated_predict(ds, variant):
     m = _loud(_model(1, variant))
     b = ds.batch(torch.arange(2), CHUNK)
@@ -364,7 +367,7 @@ def test_no_priv_state_input(ds):
     b = ds.batch(torch.arange(2), CHUNK)
     assert set(b) == {"inputs", "labels", "valid"}
     assert set(b["inputs"]) == {"obs_t", "obs_tm1", "proprio", "actions"}
-    assert set(b["labels"]) == {"state", "state_mask"}
+    assert set(b["labels"]) == {"state", "state_mask", "ped"}
     names = [f.name for f in dataclasses.fields(WMDataset)]
     assert not any("priv" in n for n in names + list(b["inputs"]))
     # the model's loss reads labels only for the read-out term: labels
@@ -372,7 +375,8 @@ def test_no_priv_state_input(ds):
     m = _model(4, "jump")
     _, p1 = m.loss(b)
     b2 = {**b, "labels": {"state": torch.rand_like(b["labels"]["state"]),
-                          "state_mask": b["labels"]["state_mask"]}}
+                          "state_mask": b["labels"]["state_mask"],
+                          "ped": b["labels"]["ped"]}}
     _, p2 = m.loss(b2)
     assert torch.equal(p1["forecast"], p2["forecast"])
     assert torch.equal(p1["latent"], p2["latent"])
