@@ -308,7 +308,7 @@ def run(a) -> None:
 
     saved = sys.argv
     C.make_policy, R.World = make_policy, RecordingWorld
-    sys.argv = [C.__file__, "--mode", "suite", "--suite", suite, "--policy", G.CKPT,
+    sys.argv = [C.__file__, "--mode", "suite", "--suite", suite, "--policy", "ckpt:" + a.policy,
                 "--action-noise", "0.0", "--out", a.out, "--device", a.device, *G.collect_flags(a)]
     t0 = time.time()
     try:
@@ -319,7 +319,7 @@ def run(a) -> None:
             os.unlink(tmp.name)
     dt = time.time() - t0
     with open(os.path.join(a.out, "chooser.json"), "w") as f:
-        json.dump({"k": a.k, "forecast": a.forecast, "horizon": H, "arrange": a.arrange, "disturb": a.disturb, "start": a.start, "limit": a.limit, "debug": bool(a.debug),
+        json.dump({"k": a.k, "policy": a.policy, "forecast": a.forecast, "horizon": H, "arrange": a.arrange, "disturb": a.disturb, "start": a.start, "limit": a.limit, "debug": bool(a.debug),
                    "debug_scorings_checked": DEBUG["checked"], "wall_seconds": dt,
                    "replans": LOG}, f)
     print(f"k={a.k}: {dt:.1f} s, debug scorings checked {DEBUG['checked']}", flush=True)

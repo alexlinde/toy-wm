@@ -338,7 +338,8 @@ def cmd_plan(a) -> int:
                 job(f"chooser_{setname}_{fc}_p{i}", "g_chooser",
                     [py, "research/artifacts/r9h_chooser.py", "run", "--k", k, "--device", "{dev}",
                      "--threads", "1", "--start", lo, "--limit", hi - lo, "--forecast", spec,
-                     "--horizon", "8", "--arrange", arrange, "--disturb", disturb, "--debug", "0",
+                     "--horizon", "8", "--arrange", arrange, "--disturb", disturb,
+                     "--policy", f"{P4}/wide/take_s0/train/ckpt_040000.pt", "--debug", "0",
                      "--out", o], f"{o}/chooser.json", o, "any", after)
     names = [j["name"] for j in jobs]
     if len(set(names)) != len(names):

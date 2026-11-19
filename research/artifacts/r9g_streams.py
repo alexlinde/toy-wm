@@ -15,7 +15,6 @@ import time
 
 SUITE = "suites/suite_f5_heldout_v1.json"
 ARRANGE = ("none", "wall", "top", "under", "occupied")
-CKPT = "ckpt:runs/r8p4/wide/take_s0/train/ckpt_040000.pt"
 # the disturbance of runs/r8p4/wide/take_s0/pert_f5_both (its recorded argv), verbatim
 DISTURB = ["--shake-count", "3", "--shake-speed", "16", "--shake-window", "60",
            "--perturb-bursts", "2", "--perturb-len", "4", "--perturb-motion", "0.8",
@@ -35,6 +34,7 @@ def collect_flags(a) -> list:
 def add_scene_args(r) -> None:
     r.add_argument("--arrange", required=True, choices=ARRANGE)
     r.add_argument("--disturb", required=True, choices=("on", "off"))
+    r.add_argument("--policy", required=True, help="policy checkpoint (.pt)")
 
 
 def run(a) -> None:
@@ -67,7 +67,7 @@ def run(a) -> None:
 
     saved = sys.argv
     C.make_policy = salted
-    sys.argv = [C.__file__, "--mode", "suite", "--suite", suite, "--policy", CKPT,
+    sys.argv = [C.__file__, "--mode", "suite", "--suite", suite, "--policy", "ckpt:" + a.policy,
                 "--action-noise", "0.0", "--out", a.out, "--device", a.device, *collect_flags(a)]
     t0 = time.time()
     try:

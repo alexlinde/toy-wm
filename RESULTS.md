@@ -3,6 +3,83 @@
 Headline numbers per rung, newest first. The VLA phase (R0–R8, closed
 2026-11-17, tag `vla-v1`) is in `archive/vla/RESULTS.md`.
 
+## R9 phase 1 — the structured predictor from pixels, and the policy on arranged starts — **READ 2026-11-19: PREDICTOR PARTIAL (58% / 57% OF HELD-OUT EVENTS, FLAT 52%, TARGET 70%); FORECAST GOOD ON ORDINARY EPISODES, POOR ON STACKS; FINE-TUNE NOT ADOPTED (GAINS ON `top`, COLLAPSES ON `occupied`); CHOOSER WITH THE PIXEL FORECAST MEASURED AT ABOUT HALF THE SIMULATOR'S GAIN (replication registered, #30)**
+
+**Records:** design amendments #28 (pre-registration), #29 (read), #30
+(phase 2 registered); `research/artifacts/r9m_chain.sh`, `r9m_jobs.py`,
+`r9m_read.py`; runs and reads under `runs/r9m` (`read_policy.json`,
+`read_wm.json`, `read_chooser.json`); sheets `runs/r9m/eyes`. One
+8×A100 box, 82 minutes, $21.82.
+
+**World model** (corpus D: 7,900 episodes with arranged starts; 120,000
+steps).
+
+| arm | held-out play events (8 steps, within 2 u) | forecast of moved objects, ordinary episodes | same, arranged starts |
+|---|---|---|---|
+| `slots` from pixels, seed 0 | 58.3% | 95.2% | 54.9% |
+| `slots` from pixels, seed 1 | 56.9% | 94.9% | 54.3% |
+| flat (`step_wide`), seed 0 | 52.4% | 95.2% | 54.2% |
+| structured, on true state (#17, for scale) | 80.0% | | |
+
+- **PARTIAL:** above the flat model (560 gained / 301 lost, p = 8e-19),
+  below the 70% target on both seeds.
+- **NOT DISPLAYABLE** on the pooled bars; on the policy's ordinary
+  episodes alone both seeds pass (read-out 99.9%, moved 95%, still 99%).
+- On stacks the commonest miss is moving the wrong one of the two
+  objects when the gripper takes one.
+
+**Chooser, measured** (K = 8, 8-step score, policy of record, `slots`
+seed 0; no word registered).
+
+| scenes (1,080 each) | no chooser | pixel forecast | simulator |
+|---|---|---|---|
+| disturbed | 999 | 1,027 (p = 0.004) | 1,051 |
+| `top` starts | 928 | 979 (p = 0.0002) | 1,041 |
+
+**Policy second stage with the arranged teacher sets** (`FT-CALM`, three
+seeds, each against its control on the same box).
+
+| census | seed 0 | seed 1 | seed 2 | pooled |
+|---|---|---|---|---|
+| `top` (1,080) | 928 → 1,054 | 999 → 1,071 | 882 → 967 | +8.7 points, p = 3e-37 |
+| `under` (1,080) | 951 → 910 | 951 → 1,032 | 907 → 876 | +0.3, p = 0.76 |
+| `wall` (606) | 580 → 589 | 589 → 598 | 576 → 580 | +1.2, p = 0.039 |
+| `occupied` (785) | 762 → 379 | 529 → 587 | 438 → 390 | −15.8, p = 6e-32 |
+| held-out (1,080) | 1,077 → 1,074 | 1,078 → 1,078 | 1,076 → 1,062 | −0.5, p = 0.003 |
+| disturbed (1,080) | 999 → 984 | 1,033 → 1,042 | 975 → 946 | −1.1, p = 0.07 |
+
+- **PARTIAL by the registered words, not adopted.** The policy of
+  record stays `p4_take_s0`.
+- **The recipe is unstable on `occupied`:** the three control seeds
+  score 97%, 67%, 56%; failures are the gripper hovering and never
+  descending.
+- Adding the shaken sets (`FT-ALL`) beats `FT-CALM` on the disturbed
+  census (1,011 against 984, p = 0.007) but not the control (999).
+
+## R9 chooser and phase 0 — the policy's own candidates scored by a forecast — **READ 2026-11-19: THE SIMULATOR AS CHOOSER HELPS (K = 8: 1,050 OF 1,080 DISTURBED SCENES AGAINST 1,003); NO LEARNED FORECAST ON TRUE STATE DOES; 2,290 TEACHER EPISODES FROM ARRANGED STARTS COLLECTED**
+
+**Records:** design amendments #18–#27; `research/artifacts/r9g_streams.py`,
+`r9h_chooser.py`, `r9h_chooser_k{4,8}.json`, `r9i_*.json`,
+`r9k_gates.json`; runs `runs/r9/chooser`, `runs/r9/arr`, `runs/r9/arr0`.
+VM CPU, no spend.
+
+| chooser's forecast (K = 8, 1,080 disturbed held-out scenes; mean single stream 1,003.4) | successes | word |
+|---|---|---|
+| simulator, 16 steps | 1,050 | HELPS |
+| simulator, 8 steps | 1,053 | HELPS |
+| hand-written motion, no contact | 1,024 | MARGINAL |
+| structured predictor on true state | 1,020 | MARGINAL |
+| the same, 8-step score | 1,032 | MARGINAL |
+| unstructured predictor on true state | 1,001 | NO HELP |
+| three structured predictors, most pessimistic | 1,012 | NO HELP |
+
+- The look-ahead that pays is short (8 steps lose nothing).
+- **Data round (#22–#24):** teacher `carry4_v2` from starts against a
+  wall, stacked on top, underneath, and with the destination occupied,
+  calm and shaken: 2,290 usable episodes.
+- **Policy of record on arranged starts (#26, VM):** wall 95.2%, top
+  86.1%, under 87.9%, occupied 97.8%.
+
 ## R9 oracle, second question — more data or a structured predictor — **READ 2026-11-19: BOTH ARE LEVERS, STRUCTURE THE LARGER; BEST 85% OF HELD-OUT EVENTS (TARGET 90%), ON TRUE STATE**
 
 **Records:** design amendments #14–#17; `research/artifacts/r9d_oracle.py`
