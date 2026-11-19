@@ -79,7 +79,7 @@ function CallBlock({ c, live, children }: {
             <span className={styles.ioKey}>{LANG.input}</span>{" "}
             <span className={styles.mono}>{c.prompt.join(" ")}</span>
           </p>
-          <p className={c.kind === "done" ? styles.callOutDone : undefined}>
+          <p>
             <span className={styles.ioKey}>{LANG.output}</span>{" "}
             {c.trace === null || c.answer === null
               ? <span className={styles.small}>{LANG.thinking}</span>
