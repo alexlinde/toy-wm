@@ -45,7 +45,11 @@ older models; git history is the archive.
 
 1. Export the policy, then the language layer, from the repo root.
    The exact current commands are in each script's docstring:
-   `scripts/export_web.py`, then `scripts/export_lang_web.py`.
+   `scripts/export_web.py`, then `scripts/export_lang_web.py`. The
+   forecast's world model (`public/model/wm/`, fixture `wm_io.json`;
+   its chooser fixture is drawn with the policy, so re-export it after a
+   new policy) is `scripts/export_wm_web.py`. It loads only when "Show
+   forecast" is first turned on.
    The fixtures `lang_io.json` and `lang_loop.json` are
    checkpoint-specific; the `false_done` and `timeout` loop transcripts
    must still end that way with the new checkpoint, or be re-picked.

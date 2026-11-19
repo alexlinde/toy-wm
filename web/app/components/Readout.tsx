@@ -1,14 +1,18 @@
 import { LangManifest } from "../../lib/lang";
 import { Manifest } from "../../lib/policy";
-import { DETAILS, LANG } from "../content";
+import { WMManifest } from "../../lib/wm";
+import { DETAILS, LAB, LANG } from "../content";
 import { PanelState } from "./ScenePanel";
 import styles from "./viewer.module.css";
 
 /** The bottom of the page: which checkpoints are running, and the live
  * numbers of the current step. */
-export default function Readout({ manifest, langManifest, panel, s2ms }: {
+export default function Readout({ manifest, langManifest, wmManifest, panel,
+                                  s2ms }: {
   manifest: Manifest | null;
   langManifest: LangManifest | null;
+  /** the forecast's manifest (null until "Show forecast" first loads it) */
+  wmManifest: WMManifest | null;
   panel: PanelState;
   /** wall-clock ms of the last language-model call */
   s2ms: number;
@@ -33,6 +37,13 @@ export default function Readout({ manifest, langManifest, panel, s2ms }: {
           {langManifest.k_done} yes, every {langManifest.cadence} steps
         </p>
       )}
+      <p>
+        {DETAILS.forecastProvenance}: {wmManifest?.id ?? LAB.wmId}
+        {wmManifest && (<>{" "}· {wmManifest.ckpt.path} (step{" "}
+          {wmManifest.ckpt.step}, sha256{" "}
+          {wmManifest.ckpt.sha256.slice(0, 12)})</>)}
+        {" "}· {DETAILS.forecastAccuracy}
+      </p>
       <p>
         {DETAILS.liveReadout}: t={panel.t}/{panel.tMax} dist=
         {panel.dist === null ? "–" : panel.dist.toFixed(2)}u{" "}

@@ -8,6 +8,18 @@
  * _ddim_loop). The noise stream is NON-CONTRACT (PCG32 + Box-Muller here
  * vs torch's generator in the lab); the export gates eps parity and a
  * pinned-noise DDIM chunk instead (fixtures/policy_io.json).
+ *
+ * A plan hook (lib/wm.ts: the world model's forecast and the chooser of
+ * R9 #31) may be attached; with none attached (the default) every
+ * re-plan is exactly the path above. With a hook of k = 1 the draw is the
+ * same (sampleChunk on the same stream) and the hook only looks at it.
+ * With k > 1 the re-plan draws k candidates in one batched DDIM call
+ * (sampleChunks): candidate 0 from the episode's stream, as the draw of
+ * record, candidate j from its own stream (candidateSeed), and executes
+ * the first EXEC_HORIZON steps of the one the hook picks. As in the lab
+ * (research/artifacts/r9h_chooser.py), candidate 0's stream does not
+ * depend on k; unlike the lab, the streams are PCG32 + Box-Muller and
+ * run on through the episode instead of being re-seeded per re-plan.
  */
 
 import * as ort from "onnxruntime-web";
@@ -98,6 +110,35 @@ export function progressSessionFactory(onProgress: LoadProgress):
 
 export const NOISE_SEED = BigInt(12345);
 
+const MASK64 = BigInt("0xffffffffffffffff");
+/** odd 64-bit salt between candidate streams (the golden-ratio constant) */
+const CAND_SALT = BigInt("0x9e3779b97f4a7c15");
+
+/** Seed of candidate j's noise stream (j >= 1) for an episode stream
+ * seeded `base` (NON-CONTRACT; the lab salts its seed path with
+ * `/cand{j}` instead). */
+export function candidateSeed(base: bigint, j: number): bigint {
+  return (base + BigInt(j) * CAND_SALT) & MASK64;
+}
+
+/** What a plan hook sees at a re-plan: what the policy sees (frame t,
+ * frame t-1, raw proprio), its instruction ids and the candidate chunks
+ * ([H*3] each, [h][dim], as sampleChunk returns them). */
+export interface PlanContext {
+  frame: Uint8Array;
+  prev: Uint8Array;
+  proprio: Float32Array;
+  instr: number[];
+  chunks: Float32Array[];
+}
+
+/** Looks at (k = 1) or chooses among (k > 1) a re-plan's candidates;
+ * returns the index of the chunk to execute. */
+export interface PlanHook {
+  readonly k: number;
+  plan(ctx: PlanContext): Promise<number>;
+}
+
 export class PolicyRunner {
   private manifest: Manifest | null = null;
   private cond: ort.InferenceSession | null = null;
@@ -105,7 +146,12 @@ export class PolicyRunner {
   private buffer: number[][] = [];
   private prevFrame: Uint8Array | null = null;
   private noise = new SceneRandom(NOISE_SEED);
+  /** candidate streams 1..k-1 (created on first use; see candidateSeed) */
+  private candNoise: SceneRandom[] = [];
+  private candBase = NOISE_SEED;
   private baseUrl = "";
+  /** null: every re-plan is the plain draw (the page's default) */
+  planHook: PlanHook | null = null;
   /** session factory (browser: onnxruntime-web; node tests may swap it). */
   createSession: (url: string) => Promise<ort.InferenceSession> =
     (url) => ort.InferenceSession.create(url, { executionProviders: ["wasm"] });
@@ -164,6 +210,8 @@ export class PolicyRunner {
     this.buffer = [];
     this.prevFrame = prev;
     this.noise = new SceneRandom(NOISE_SEED);
+    this.candNoise = [];
+    this.candBase = NOISE_SEED;
   }
 
   /** An instruction switch mid-episode (loop.CheckpointLow.set_pair):
@@ -179,6 +227,8 @@ export class PolicyRunner {
    * driver pin other replayable streams). */
   seedNoise(seed: bigint): void {
     this.noise = new SceneRandom(seed);
+    this.candNoise = [];
+    this.candBase = seed;
   }
 
   /** cond graph feeds: raw pixels and proprio (normalised inside the
@@ -256,13 +306,102 @@ export class PolicyRunner {
     return chunk;
   }
 
+  /** sampleChunk over k rows in one batched eps call per DDIM step:
+   * xT [k*3*H] (row-major [k][3][H]) -> k chunks [H*3], each row's
+   * arithmetic exactly as sampleChunk's (heads/dp.py _ddim_loop on a
+   * batch, as r9h_chooser draws its candidates). */
+  async sampleChunks(cond: ort.Tensor, xT: Float32Array, k: number):
+      Promise<Float32Array[]> {
+    if (!this.eps || !this.manifest) throw new Error("model not loaded");
+    const sch = this.manifest.schedule;
+    const K = this.manifest.sampler.steps;
+    const N = 3 * HORIZON;
+    if (k < 1 || xT.length !== k * N) {
+      throw new Error(`sampleChunks: x_T has ${xT.length} numbers for ` +
+                      `${k} rows of ${N}`);
+    }
+    const c = cond.data as Float32Array;
+    const condK = new Float32Array(k * c.length);
+    for (let r = 0; r < k; r++) condK.set(c, r * c.length);
+    const condT = new ort.Tensor("float32", condK, [k, c.length]);
+    let x = Float32Array.from(xT);
+    const taus: number[] = [];
+    for (let j = K - 1; j >= 0; j--) {
+      taus.push(Math.round((j * (sch.n_steps - 1)) / (K - 1)));
+    }
+    for (let j = 0; j < taus.length; j++) {
+      const t = taus[j];
+      const last = j + 1 >= taus.length;
+      const ab = sch.abar[t];
+      const abNext = last ? 1.0 : sch.abar[taus[j + 1]];
+      const e = (await this.eps.run({
+        x: new ort.Tensor("float32", x, [k, 3, HORIZON]),
+        t: new ort.Tensor("int64", new BigInt64Array(k).fill(BigInt(t)), [k]),
+        cond: condT,
+      }))["eps"].data as Float32Array;
+      const next = new Float32Array(k * N);
+      for (let i = 0; i < k * N; i++) {
+        let x0 = (x[i] - Math.sqrt(1 - ab) * e[i]) / Math.sqrt(ab);
+        x0 = Math.max(-1, Math.min(1, x0));
+        next[i] = last ? x0
+          : Math.sqrt(abNext) * x0 + Math.sqrt(1 - abNext) * e[i];
+      }
+      x = next;
+      await yieldToUI();
+    }
+    const out: Float32Array[] = [];
+    for (let r = 0; r < k; r++) {
+      const chunk = new Float32Array(N);
+      for (let h = 0; h < HORIZON; h++) {
+        for (let d = 0; d < 3; d++) {
+          chunk[h * 3 + d] = Math.max(-1, Math.min(1,
+            x[r * N + d * HORIZON + h]));
+        }
+      }
+      out.push(chunk);
+    }
+    return out;
+  }
+
+  /** k candidates for one re-plan: x_T of candidate 0 from the episode's
+   * stream (the same draws sampleChunk would make), candidate j >= 1 from
+   * its own stream; one batched DDIM call. */
+  async sampleCandidates(cond: ort.Tensor, k: number):
+      Promise<Float32Array[]> {
+    const N = 3 * HORIZON;
+    const xT = new Float32Array(k * N);
+    for (let i = 0; i < N; i++) xT[i] = gauss(this.noise);
+    for (let j = 1; j < k; j++) {
+      while (this.candNoise.length < j) {
+        this.candNoise.push(new SceneRandom(
+          candidateSeed(this.candBase, this.candNoise.length + 1)));
+      }
+      const rng = this.candNoise[j - 1];
+      for (let i = 0; i < N; i++) xT[j * N + i] = gauss(rng);
+    }
+    return this.sampleChunks(cond, xT, k);
+  }
+
   async act(frame: Uint8Array, proprioRaw: Float32Array, instr: number[]):
       Promise<[number, number, number]> {
     if (this.buffer.length === 0) {
       const prev = this.prevFrame ?? frame;
       const cond = await this.condition(
         this.feeds(frame, prev, proprioRaw, instr));
-      const chunk = await this.sampleChunk(cond, null);
+      const hook = this.planHook;
+      let chunk: Float32Array;
+      if (hook === null) {
+        chunk = await this.sampleChunk(cond, null);
+      } else {
+        const chunks = hook.k > 1 ? await this.sampleCandidates(cond, hook.k)
+          : [await this.sampleChunk(cond, null)];
+        const best = await hook.plan({ frame, prev, proprio: proprioRaw,
+                                       instr, chunks });
+        if (!(best >= 0 && best < chunks.length)) {
+          throw new Error(`plan hook chose ${best} of ${chunks.length}`);
+        }
+        chunk = chunks[best];
+      }
       for (let i = 0; i < EXEC_HORIZON; i++) {
         this.buffer.push([chunk[i * 3], chunk[i * 3 + 1], chunk[i * 3 + 2]]);
       }

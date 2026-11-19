@@ -39,6 +39,15 @@
  * saves it (DemoStore); Discard drops it. Either way the conversation
  * then carries on from the world as it is. A rebuild drops it too.
  *
+ * Show forecast (R9 #31; lib/wm.ts) is off by default and nothing of the
+ * world model loads until it is first turned on; the driver then loads
+ * it at its next step boundary (same loading and error treatment as the
+ * other models). While it is on, a plan hook on the policy forecasts
+ * each re-plan from what the policy sees and the scene draws where each
+ * object is expected after the 8 steps about to run, until the next
+ * re-plan. With it off the policy runs with no hook, exactly as before.
+ * The chooser (WM_CHOOSER) is built and off, with no control here.
+ *
  * Concurrency rule: onnxruntime-web wasm sessions must not run
  * concurrently, so ONE chain (chainRef) runs everything that touches a
  * runner: the scene build, then the driver; every runner call is awaited
@@ -69,6 +78,9 @@ import {
 import { HI } from "../../lib/raster";
 import { OBJ_COLOR_NAMES, Scene4Spec, TILE_COLOR_NAMES } from "../../lib/scenes4";
 import {
+  ForecastHook, ForecastView, WMManifest, WM_CHOOSER, WorldModelRunner,
+} from "../../lib/wm";
+import {
   Entry, Pending, Queued, RunStatus, canSend, conversationSays, demoVerdict,
   enqueueTyped,
   messageKind, replayQueue, runStatusOf, startingRun, stoppedRun,
@@ -78,6 +90,7 @@ import {
   Cfg, cfgFromQuery, chipsNow, makeScene, meantNow, queryFromCfg, wordsOf,
 } from "../tasks";
 import Chat from "./Chat";
+import { drawForecast } from "./forecast";
 import Legend from "./Legend";
 import Readout from "./Readout";
 import ScenePanel, { PanelState, Phase, emptyPanel } from "./ScenePanel";
@@ -190,6 +203,12 @@ export default function Viewer() {
   const demoRef = useRef<DemoSession | null>(null);
   const inputRef = useRef<DemoInput>(freshInput());
   const storeRef = useRef<DemoStore | null>(null);
+  const wmRef = useRef<WorldModelRunner | null>(null);
+  const hookRef = useRef<ForecastHook | null>(null);
+  /** "Show forecast" (mirrors the switch's state for the driver) */
+  const showForecastRef = useRef(false);
+  /** the latest re-plan's forecast, drawn until the next one */
+  const forecastRef = useRef<ForecastView | null>(null);
 
   /** what the scene was built from (its `says` are the replayed link) */
   const [cfg, setCfg] = useState<Cfg | null>(null);
@@ -209,6 +228,11 @@ export default function Viewer() {
   const [demoCount, setDemoCount] = useState(0);
   /** the scene's polite announcement */
   const [sceneSay, setSceneSay] = useState("");
+  const [showForecast, setShowForecast] = useState(false);
+  const [wmManifest, setWmManifest] = useState<WMManifest | null>(null);
+  /** the panel's phase as last rendered (restored after a forecast load) */
+  const phaseRef = useRef<Phase>("loading");
+  useEffect(() => { phaseRef.current = panel.phase; }, [panel.phase]);
 
   const getPolicy = useCallback(() => {
     if (!policyRef.current) policyRef.current = new PolicyRunner();
@@ -253,6 +277,9 @@ export default function Viewer() {
       img.data[k * 4 + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
+    const fv = forecastRef.current;
+    const sc = sceneRef.current;
+    if (fv && sc && showForecastRef.current) drawForecast(ctx, w, sc, fv);
     const h = heldRef.current;
     if (h) outlineHeld(ctx, w, h.slot);
     // the drawn state, for scripted checks of the page (read-only)
@@ -318,6 +345,64 @@ export default function Viewer() {
     setProgress(null);
   }, [getPolicy, getS2]);
 
+  /** The world model is wanted: the switch is on (or the held-back
+   * chooser is enabled in code). */
+  const wmWanted = () => showForecastRef.current || WM_CHOOSER.enabled;
+
+  /** Attach the forecast hook to the policy while it is wanted and
+   * loaded; otherwise the policy has no hook (the plain draw). */
+  const syncHook = useCallback(() => {
+    const wm = wmRef.current;
+    const m = wm?.loadedManifest ?? null;
+    const pr = getPolicy();
+    if (!wm || !m || !wm.isLoaded() || !wmWanted()) {
+      pr.planHook = null;
+      return;
+    }
+    const k = WM_CHOOSER.enabled ? m.chooser.k : 1;
+    if (!hookRef.current || hookRef.current.k !== k) {
+      hookRef.current = new ForecastHook(wm, () => sceneRef.current, k,
+        (v) => { forecastRef.current = v; });
+    }
+    pr.planHook = hookRef.current;
+  }, [getPolicy]);
+
+  /** Load the world model's graphs (once), with byte progress; called by
+   * the driver at a step boundary. */
+  const loadWm = useCallback(async (gen: number) => {
+    const stale = () => gen !== genRef.current;
+    if (!wmRef.current) wmRef.current = new WorldModelRunner();
+    const wm = wmRef.current;
+    let m = wm.loadedManifest;
+    if (m === null) {
+      m = await wm.loadManifest("/model/wm");
+      setWmManifest(m);
+    }
+    if (!wm.isLoaded()) {
+      const files = [m.encode_file, m.roll_file];
+      const seen: Record<string, { loaded: number; total: number }> = {};
+      wm.createSession = progressSessionFactory((file, loaded, total) => {
+        seen[file] = { loaded, total };
+        if (stale()) return;
+        let done = 0, frac = 0;
+        for (const f of files) {
+          const r = seen[f];
+          if (!r) continue;
+          if (r.total > 0) frac += Math.min(1, r.loaded / r.total);
+          if (r.total > 0 && r.loaded >= r.total) done += 1;
+        }
+        setProgress({ frac: frac / files.length, done, total: files.length });
+      });
+      const before = phaseRef.current;
+      setPanel((p) => ({ ...p, phase: "loading" }));
+      setProgress({ frac: 0, done: 0, total: files.length });
+      await wm.load();
+      setProgress(null);
+      if (!stale()) setPanel((p) => ({ ...p, phase: before }));
+    }
+    syncHook();
+  }, [syncHook]);
+
   // ---- runs --------------------------------------------------------------
 
   /** Show a run's state in its entry and the scene panel. */
@@ -355,6 +440,7 @@ export default function Viewer() {
     const runner = s2Ref.current as System2Runner;
     const lm = runner.manifest as LangManifest;
     const s2 = new RunnerSystem2(runner);
+    forecastRef.current = null;
     const run: Run = { loop: null as unknown as SystemLoop, entryId,
                        words: instrWords, meant, pending: null };
     run.loop = new SystemLoop(worldRef.current as World, {
@@ -483,6 +569,7 @@ export default function Viewer() {
     runRef.current = null;
     pausedRef.current = false;
     setPaused(false);
+    forecastRef.current = null;
     const w = worldRef.current as World;
     const scene = sceneRef.current as Scene4Spec;
     const id = nextIdRef.current++;
@@ -592,6 +679,10 @@ export default function Viewer() {
       for (;;) {
         if (stale()) return;
         if (heldRef.current) { await sleep(50); continue; }
+        if (wmWanted() && !wmRef.current?.isLoaded()) {
+          await loadWm(gen);
+          continue;
+        }
         const w = worldRef.current as World;
         const settle = settleRef.current;
         if (settle) {
@@ -650,8 +741,8 @@ export default function Viewer() {
       setProgress(null);
       setPanel((p) => ({ ...p, phase: "error", error: msg }));
     }
-  }, [beginDemo, demoTick, endDemo, paint, refreshChips, send, setQueue,
-      settled, showRun]);
+  }, [beginDemo, demoTick, endDemo, loadWm, paint, refreshChips, send,
+      setQueue, settled, showRun]);
 
   /** Queue the driver on the chain (a no-op if the running one picks
    * the work up first). */
@@ -667,6 +758,7 @@ export default function Viewer() {
   // ---- dragging ------------------------------------------------------------
 
   const onPick = useCallback(() => {
+    forecastRef.current = null;
     const run = runRef.current;
     if (run && run.loop.state.phase === "still") stillRunRef.current = run;
     else if (!restartRef.current && run && !run.loop.ended) {
@@ -751,6 +843,7 @@ export default function Viewer() {
     movedIdRef.current = null;
     lastGroundedRef.current = null;
     editedRef.current = false;
+    forecastRef.current = null;
     // a demonstration in progress is dropped (nothing saved)
     demoRef.current = null;
     inputRef.current = freshInput();
@@ -831,6 +924,19 @@ export default function Viewer() {
   const togglePause = () => {
     pausedRef.current = !pausedRef.current;
     setPaused(pausedRef.current);
+  };
+
+  /** The switch: on loads the world model at the driver's next step
+   * boundary (first time only) and attaches the forecast; off detaches it
+   * and clears the outlines. */
+  const toggleForecast = () => {
+    const on = !showForecastRef.current;
+    showForecastRef.current = on;
+    setShowForecast(on);
+    if (!on) forecastRef.current = null;
+    syncHook();
+    paint();
+    if (on && !wmRef.current?.isLoaded()) kick();
   };
 
   // demonstrations: the buttons only ask; the driver acts at its next tick
@@ -947,6 +1053,11 @@ export default function Viewer() {
               disabled={demoUi.finishing}>{UI.discard}</button>
           </div>
         )}
+        <label className={styles.switch}>
+          <input type="checkbox" role="switch" checked={showForecast}
+            onChange={toggleForecast} />
+          {UI.showForecast}
+        </label>
       </div>
 
       <div className={styles.stage}>
@@ -985,8 +1096,8 @@ export default function Viewer() {
         </div>
       </details>
 
-      <Readout manifest={manifest} langManifest={langManifest} panel={panel}
-        s2ms={s2ms} />
+      <Readout manifest={manifest} langManifest={langManifest}
+        wmManifest={wmManifest} panel={panel} s2ms={s2ms} />
     </main>
   );
 }

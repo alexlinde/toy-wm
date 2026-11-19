@@ -50,6 +50,10 @@
   max-width: 70ch; }
 .controls { display: flex; flex-wrap: wrap; gap: 10px 12px;
             align-items: flex-end; }
+.switch { display: inline-flex; align-items: center; gap: 8px;
+          min-height: 40px; font-size: 0.95rem; cursor: pointer; }
+.switch input { width: 18px; height: 18px; margin: 0; cursor: pointer;
+                accent-color: var(--accent); }
 
 /* panels */
 .panel { display: flex; flex-direction: column; gap: 8px; min-width: 0; }

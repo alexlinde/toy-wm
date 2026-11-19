@@ -63,6 +63,14 @@ export const LAB = {
   doneN: 8000,
   questionAcc: { k: 2991, n: 3000 } as Frac,
   whatNow: { k: 2987, n: 3000 } as Frac,
+  // ---- the forecast (R9 #29: world model `slots` seed 0, from pixels) ---
+  /** the predictor the page runs (its manifest id) */
+  wmId: "slots_s0",
+  /** moved objects forecast within 2 u at 8 steps, policy's ordinary
+   * episodes (E-pol, 95.2%) */
+  wmMovedOrdinary: "95%",
+  /** the same, policy's episodes from stacked or wall starts (E-arr, 54.9%) */
+  wmMovedArranged: "55%",
 };
 
 export const SITE = {
@@ -229,6 +237,7 @@ export const UI = {
   pickedUp: (oc: string, shape: string) => `Picked up the ${oc} ${shape}.`,
   putDown: (oc: string, shape: string) => `Put down the ${oc} ${shape}.`,
   loadError: "Could not load or run the model",
+  showForecast: "Show forecast",
 };
 
 export const LEGEND = {
@@ -341,4 +350,8 @@ export const DETAILS = {
   provenance: "Checkpoint",
   langProvenance: "Language model",
   liveReadout: "Live readout",
+  forecastProvenance: "Forecast",
+  forecastAccuracy: "moved objects within 2 u after 8 steps: "
+    + `${LAB.wmMovedOrdinary} on ordinary scenes, ${LAB.wmMovedArranged} `
+    + "from stacked or wall starts",
 };
