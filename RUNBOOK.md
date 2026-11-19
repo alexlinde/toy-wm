@@ -51,7 +51,7 @@ Standing launch rules (each one paid-for upstream):
    directive 2026-11-07): track $ at every stage transition and hourly
    audit; WARN the user at 90% of the rung cap and before any step
    projected to cross it. The hard gate is the overall project cap
-   ($500 as of 2026-11-07): never launch anything that would take
+   ($600 as of 2026-11-19, raised from $500 by the user): never launch anything that would take
    cumulative program spend past it without explicit user approval.
 5. Before relaunching anything: verify the prior run is dead via
    `ps auxf` + nvidia-smi BOTH (log silence ≠ crashed; pgrep alone

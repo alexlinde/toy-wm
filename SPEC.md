@@ -359,7 +359,8 @@ frontier parity for the VLA phase a success for the project."
   the user's go.
 - **Rules carried unchanged:** the iron rules (CLAUDE.md), §9's label
   rule, design of record with pre-registered bars before data, the
-  RUNBOOK launch gate, the $500 program cap (about $328 spent).
+  RUNBOOK launch gate, the program cap ($500 then; raised to $600 by
+  the user on 2026-11-19, about $418 spent at that date).
 - **Records.** The VLA phase's THESIS.md and RESULTS.md moved to
   `archive/vla/` with a one-page summary. RESULTS.md at the top level
   starts again for this phase.
