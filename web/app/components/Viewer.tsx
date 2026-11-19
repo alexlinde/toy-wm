@@ -600,8 +600,6 @@ export default function Viewer() {
         <p className={styles.modelLink}>
           <Link href="/model">{SITE.modelLink}</Link>
         </p>
-        {seed === EXAMPLE.seed && (
-          <p className={styles.exampleNote}>{EXAMPLE.note}</p>)}
       </header>
 
       <div className={styles.controls}>

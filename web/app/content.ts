@@ -75,14 +75,12 @@ export const SITE = {
   modelLink: "How the model works",
 };
 
-/** The scene the page opens on: an EXAMPLE, labelled as such. Seed 35
- * (green block, pink ball; yellow and cyan tiles), pink -> cyan tile: a
- * pairing seen in training. Chosen for its colours only. */
+/** The scene the page opens on. Seed 35 (green block, pink ball; yellow
+ * and cyan tiles), pink -> cyan tile: a pairing seen in training. Chosen
+ * for its colours only. */
 export const EXAMPLE = {
   seed: "35",
   say: "put the pink ball on the cyan tile",
-  note: "Example scene. Press New scene for a random one. Outcomes vary "
-    + "from scene to scene; the lab’s totals are under How the model works.",
 };
 
 export const TASK = {

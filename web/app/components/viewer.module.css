@@ -55,8 +55,6 @@
   border: 1px solid currentColor; }
 .notice { margin-top: 6px; font-size: 0.85rem; color: var(--warn-fg);
   max-width: 70ch; }
-.exampleNote { font-size: 0.85rem; color: var(--muted); margin-top: 4px;
-  max-width: 70ch; }
 .controls { display: flex; flex-wrap: wrap; gap: 10px 12px;
             align-items: flex-end; }
 
