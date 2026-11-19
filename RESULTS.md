@@ -3,6 +3,47 @@
 Headline numbers per rung, newest first. The VLA phase (R0–R8, closed
 2026-11-17, tag `vla-v1`) is in `archive/vla/RESULTS.md`.
 
+## R9 oracle, second question — more data or a structured predictor — **READ 2026-11-19: BOTH ARE LEVERS, STRUCTURE THE LARGER; BEST 85% OF HELD-OUT EVENTS (TARGET 90%), ON TRUE STATE**
+
+**Records:** design amendments #14–#17; `research/artifacts/r9d_oracle.py`
+(still an evaluation reference under the scoped `priv_state` exception),
+`r9f_chain.sh`, `r9f_one.sh`, `r9f_read.json`, `r9f_h2h_vs_mlp_d16.json`;
+runs `runs/r9/oracle/c_{mlp,slots}*_s0`; sheets
+`runs/r9/eyes/slots_d16_s0_play`. $27.82 on six A10 boxes.
+
+**Setup.** The oracle (true state in, same loss and cases) with (a) 4×,
+16×, 64× the play episodes, collected state-only, and (b) the single MLP
+replaced by a predictor over six entities and their pairs (`slots`;
+`slots_rel` is also handed relative positions). One seed. Pre-registered:
+≥ 90% of held-out events = adequate.
+
+| arm (seed 0) | play data | events, held-out | events, training episodes | follows a changed action |
+|---|---|---|---|---|
+| unstructured (reference) | 1× | 56.6% | 92.7% | 69.3% |
+| unstructured | 4× | 67.9% | 82.3% | 71.2% |
+| unstructured | 16× | 74.9% | 76.8% | 69.6% |
+| unstructured | 64× | 75.7% | 73.4% | 67.6% |
+| unstructured, 3× steps | 64× | 79.2% | 78.9% | 69.4% |
+| unstructured, 5× parameters | 64× | 77.4% | 75.9% | 68.8% |
+| structured + relative positions | 1× | 80.0% | 86.2% | 79.9% |
+| structured | 16× | **85.4%** | 86.1% | 76.8% |
+| structured + relative positions | 16× | 85.3% | 86.1% | 76.6% |
+
+- **None adequate; all partial.** No second seeds were run.
+- **Data closes the generalisation gap** (36 → 14 → 2 → 0 points) and
+  then stops near 75%; more steps or a larger MLP add 2–4 points.
+- **Structure is the larger lever:** at the present data it beats the
+  unstructured predictor at 64 times the data, and it is the first thing
+  to move "follows a changed action" (69% → 77–80%; grip flip 54% →
+  66–69%).
+- **The structured run without relative positions at 1× failed** (training
+  collapsed at step 55,000); that cell is missing, not low.
+- **What is left** is mostly one event: which object the gripper takes
+  when it closes (a 0.5-u threshold the position regression averages
+  across).
+- **Still true state only.** Whether a pixel model can form the slots
+  is untested.
+
 ## R9 state-oracle probe — the adopted predictor on true simulator state — **READ 2026-11-18: STALLS. THE PIXEL LATENT IS NOT THE LIMIT; WITH A PERFECT STATE THE PREDICTOR MEMORISES TRAINING EVENTS (93%) AND DOES NOT GENERALISE THEM (57–59%) (R9 open: direction is the user's decision)**
 
 **Records:** design amendments #11–#13; `research/artifacts/r9d_oracle.py`
