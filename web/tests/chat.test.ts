@@ -3,7 +3,7 @@ import { generateScene4 } from "../lib/scenes4";
 import { LoopState } from "../lib/loop";
 import {
   Entry, canSend, conversationSays, enqueueTyped, messageKind, replayQueue,
-  runStatusOf, startingRun, stoppedRun,
+  callsOf, runStatusOf, startingRun, stoppedRun,
 } from "../app/chat";
 import { LANG } from "../app/content";
 import { cfgFromQuery, queryFromCfg, seedPathFor } from "../app/tasks";
@@ -76,46 +76,73 @@ const rec = (t: number, kind: "grounding" | "whatnow" | "done",
              answer: string[], trace = ["tr", String(t)]) => ({
   t, kind, frame: F, prompt: ["p", kind], trace, answer });
 
-describe("run status", () => {
-  it("the calls as made: grounding, what-now (a same-pair streak shows its "
-     + "latest), the latest done check only", async () => {
-    const scene = await generateScene4(seedPathFor("35"));
-    const meant: [string, string][] = [["pink", "cyan"]];
-    const st = state({ calls: [
+const P = (pend: { kind: "grounding" | "whatnow" | "done"; t: number }) =>
+  ({ ...pend, frame: F, prompt: ["p"] });
+/** the log as (kind, step, answer) */
+const log = (cs: ReturnType<typeof callsOf>) =>
+  cs.map((c) => [c.kind, c.t, c.answer?.join(" ") ?? null]);
+
+describe("the call log: every call, in order, nothing collapsed", () => {
+  it("one-part run", () => {
+    expect(log(callsOf([
       rec(0, "grounding", ["pink", "cyan"]), rec(0, "whatnow", ["pink", "cyan"]),
-      rec(8, "done", ["no"]), rec(16, "done", ["yes"]),
-      rec(24, "done", ["yes"]), rec(24, "whatnow", ["pink", "cyan"]),
-      rec(32, "done", ["no"])] });
-    const r = runStatusOf(st, scene, meant, null);
-    expect(r.grounding).toEqual({ kind: "grounding", t: 0, frame: F,
-      prompt: ["p", "grounding"], trace: ["tr", "0"], answer: ["pink", "cyan"] });
-    expect(r.whatnows.map((c) => c.t)).toEqual([24]);
-    expect(r.latest?.t).toBe(32);
-    expect(r.latest?.answer).toEqual(["no"]);
-    expect(r.end).toBeNull();
-    expect(r.truth).toBeNull();
-    // a two-part plan keeps both what-now calls
-    const two = runStatusOf(state({ calls: [
-      rec(0, "whatnow", ["pink", "cyan"]), rec(40, "whatnow", ["green", "pedestal"])] }),
-      scene, null, null);
-    expect(two.whatnows.map((c) => c.answer)).toEqual(
-      [["pink", "cyan"], ["green", "pedestal"]]);
+      rec(8, "done", ["no"]), rec(16, "done", ["yes"]), rec(24, "done", ["yes"]),
+      rec(24, "whatnow", ["done"])], null))).toEqual([
+      ["grounding", 0, "pink cyan"], ["whatnow", 0, "pink cyan"],
+      ["done", 8, "no"], ["done", 16, "yes"], ["done", 24, "yes"],
+      ["whatnow", 24, "done"]]);
   });
 
-  it("a call in progress shows its input; a done check in progress does "
-     + "not replace the last answered one", async () => {
+  it("two-part run: both pairs' checks, in order", () => {
+    const cs = callsOf([
+      rec(0, "grounding", ["green", "yellow", "then", "pink", "pedestal"]),
+      rec(0, "whatnow", ["green", "yellow"]), rec(8, "done", ["no"]),
+      rec(16, "done", ["yes"]), rec(24, "done", ["yes"]),
+      rec(24, "whatnow", ["pink", "pedestal"]), rec(32, "done", ["yes"]),
+      rec(40, "done", ["yes"]), rec(40, "whatnow", ["done"])], null);
+    expect(cs.map((c) => c.kind)).toEqual(["grounding", "whatnow", "done",
+      "done", "done", "whatnow", "done", "done", "whatnow"]);
+    expect(cs.filter((c) => c.kind === "done").map((c) => c.t))
+      .toEqual([8, 16, 24, 32, 40]);
+  });
+
+  it("a what-now naming the same pair again is shown again", () => {
+    expect(log(callsOf([
+      rec(0, "whatnow", ["pink", "cyan"]), rec(8, "done", ["yes"]),
+      rec(16, "done", ["yes"]), rec(16, "whatnow", ["pink", "cyan"]),
+      rec(24, "done", ["no"])], null))).toEqual([
+      ["whatnow", 0, "pink cyan"], ["done", 8, "yes"], ["done", 16, "yes"],
+      ["whatnow", 16, "pink cyan"], ["done", 24, "no"]]);
+  });
+
+  it("a call in progress comes last, input only", () => {
+    const cs = callsOf([rec(0, "grounding", ["pink", "cyan"]),
+                        rec(0, "whatnow", ["pink", "cyan"])],
+                       P({ kind: "done", t: 8 }));
+    expect(cs).toHaveLength(3);
+    expect(cs[2]).toEqual({ kind: "done", t: 8, frame: F, prompt: ["p"],
+                            trace: null, answer: null });
+    expect(callsOf([], P({ kind: "grounding", t: 0 }))[0].answer).toBeNull();
+  });
+
+  it("a restarted run (no grounding) logs from its first what-now", () => {
+    expect(log(callsOf([rec(0, "whatnow", ["pink", "cyan"]),
+                        rec(8, "done", ["no"])], null))).toEqual([
+      ["whatnow", 0, "pink cyan"], ["done", 8, "no"]]);
+  });
+});
+
+describe("run status", () => {
+  it("carries the call log, the call in progress last", async () => {
     const scene = await generateScene4(seedPathFor("35"));
-    const g = runStatusOf(state({ phase: "start", grounded: null, pair: null }),
-      scene, null, { kind: "grounding", t: 0, frame: F, prompt: ["put"] });
-    expect(g.grounding).toEqual({ kind: "grounding", t: 0, frame: F,
-                                  prompt: ["put"], trace: null, answer: null });
-    const d = runStatusOf(state({ calls: [rec(8, "done", ["no"])] }), scene,
-      null, { kind: "done", t: 16, frame: F, prompt: ["is"] });
-    expect(d.latest?.t).toBe(8);
-    const w = runStatusOf(state({}), scene, null,
-      { kind: "whatnow", t: 0, frame: F, prompt: ["pink", "on", "cyan"] });
-    expect(w.whatnows).toHaveLength(1);
-    expect(w.whatnows[0].answer).toBeNull();
+    const st = state({ calls: [
+      rec(0, "grounding", ["pink", "cyan"]), rec(0, "whatnow", ["pink", "cyan"]),
+      rec(8, "done", ["no"])] });
+    const r = runStatusOf(st, scene, [["pink", "cyan"]], P({ kind: "done", t: 16 }));
+    expect(log(r.calls)).toEqual([["grounding", 0, "pink cyan"],
+      ["whatnow", 0, "pink cyan"], ["done", 8, "no"], ["done", 16, null]]);
+    expect(r.end).toBeNull();
+    expect(r.truth).toBeNull();
   });
 
   it("ends and verdicts: done, timeout, refusal, nothing to check",

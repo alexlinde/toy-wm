@@ -1,10 +1,9 @@
 "use client";
 
 import { ReactNode, useEffect, useRef } from "react";
-import { Pair, isPair, pairIds } from "../../lib/lang";
+import { Pair } from "../../lib/lang";
 import { Chip } from "../../lib/phrases";
 import { OBS_PX } from "../../lib/raster";
-import { isHeldout } from "../../lib/scenes4";
 import { Call, Entry, RunEnd, RunStatus } from "../chat";
 import { LANG, pairText } from "../content";
 import styles from "./viewer.module.css";
@@ -23,10 +22,6 @@ const fmtPairs = (ps: Pair[]) =>
 const samePairs = (a: Pair[], b: Pair[]) => a.length === b.length
   && a.every((p, i) => p[0] === b[i][0] && p[1] === b[i][1]);
 
-function heldoutIn(ps: Pair[] | null): boolean {
-  return (ps ?? []).some((p) => isPair(p[0], p[1]) && isHeldout(pairIds(p)));
-}
-
 const END_TEXT: Record<RunEnd, string> = {
   done: LANG.endDone, none: LANG.endNone, malformed: LANG.endMalformed,
   timeout: LANG.endTimeout, replaced: LANG.endReplaced,
@@ -41,7 +36,11 @@ function Request({ words }: { words: string[] }) {
 }
 
 /** The observation a call was given, drawn small with crisp pixels. */
-function Frame({ obs, label }: { obs: Uint8Array; label: string }) {
+function Frame({ obs, label, small }: {
+  obs: Uint8Array;
+  label: string;
+  small?: boolean;
+}) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const ctx = ref.current?.getContext("2d");
@@ -56,19 +55,19 @@ function Frame({ obs, label }: { obs: Uint8Array; label: string }) {
     ctx.putImageData(img, 0, 0);
   }, [obs]);
   return <canvas ref={ref} width={OBS_PX} height={OBS_PX}
-    className={styles.thumb} role="img" aria-label={label} />;
+    className={small ? styles.thumbSmall : styles.thumb} role="img"
+    aria-label={label} />;
 }
 
-/** One language-model call: why it was made, its input and its output,
- * exactly as sent and produced. `live`: false keeps screen readers from
- * announcing its updates (the latest done check is replaced in place). */
+/** One language-model call (grounding, what-now or a question): why it
+ * was made, its input and its output, exactly as sent and produced.
+ * `live`: false keeps screen readers from announcing its updates. */
 function CallBlock({ c, live, children }: {
   c: Call;
   live: boolean;
   children?: ReactNode;
 }) {
-  const title = c.kind === "done" ? LANG.callDone(c.t)
-    : LANG.callTitles[c.kind];
+  const title = LANG.callTitles[c.kind as keyof typeof LANG.callTitles];
   return (
     <div className={styles.call} aria-live={live ? undefined : "off"}>
       <p className={styles.callTitle}>{title}</p>
@@ -95,29 +94,60 @@ function CallBlock({ c, live, children }: {
     </div>);
 }
 
-/** A run: its calls (grounding, what-now, the latest done check), its
- * progress, its end and the lab verdict. `meant` (instructions only)
+/** A stretch of consecutive done checks: one tight row each (frame,
+ * step, the question as sent, any trace, the answer), under one label.
+ * Not announced row by row (aria-live off). */
+function Checks({ cs }: { cs: Call[] }) {
+  return (
+    <div className={styles.checks} aria-live="off">
+      <p className={styles.callTitle}>{LANG.callDone}</p>
+      <ol className={styles.checkList}>
+        {cs.map((c, i) => (
+          <li key={i} className={styles.checkRow}>
+            <Frame obs={c.frame} label={LANG.frameAlt} small />
+            <span className={`${styles.small} ${styles.mono}`}>
+              {LANG.checkStep(c.t)}</span>
+            <span className={styles.mono}>{c.prompt.join(" ")}</span>
+            {c.trace !== null && c.trace.length > 0 && (
+              <span className={`${styles.mono} ${styles.trace}`}>
+                {c.trace.join(" ")}</span>)}
+            {c.answer === null
+              ? <span className={styles.small}>{LANG.thinking}</span>
+              : <b className={styles.mono}>{c.answer.join(" ")}</b>}
+          </li>))}
+      </ol>
+    </div>);
+}
+
+/** A run: every language-model call in the order it was made (the call
+ * in progress last), consecutive done checks as one compact list; then
+ * its progress, its end and the lab verdict. `meant` (instructions only)
  * adds the mismatch notice under the grounding call. */
 function Run({ r, meant }: { r: RunStatus; meant: Pair[] | null }) {
   const t = r.truth;
-  const g = r.grounding, gp = r.grounded;
-  const groundingDone = g !== null && g.answer !== null;
+  const gp = r.grounded;
+  const groups: (Call | Call[])[] = [];
+  for (const c of r.calls) {
+    const last = groups[groups.length - 1];
+    if (c.kind === "done" && Array.isArray(last)) last.push(c);
+    else groups.push(c.kind === "done" ? [c] : c);
+  }
   return (
     <>
-      {g && (
-        <CallBlock c={g} live>
-          {heldoutIn(gp) && (
-            <p><span className={styles.heldout} title={LANG.heldoutHint}>
-              {LANG.heldout}</span></p>)}
-          {meant && gp && !samePairs(meant, gp) && (
-            <p className={styles.notice}>
-              {LANG.truthMismatch(fmtPairs(meant), fmtPairs(gp))}</p>)}
-        </CallBlock>)}
-      {groundingDone && gp === null && <p>{LANG.understoodNone}</p>}
-      {r.whatnows.map((c, i) => <CallBlock key={i} c={c} live />)}
+      {groups.map((x, i) => Array.isArray(x)
+        ? <Checks key={i} cs={x} />
+        : x.kind === "grounding" ? (
+          <div key={i} className={styles.call}>
+            <CallBlock c={x} live>
+              {meant && gp && !samePairs(meant, gp) && (
+                <p className={styles.notice}>
+                  {LANG.truthMismatch(fmtPairs(meant), fmtPairs(gp))}</p>)}
+            </CallBlock>
+            {x.answer !== null && gp === null && <p>{LANG.understoodNone}</p>}
+          </div>)
+        : <CallBlock key={i} c={x} live />)}
       {r.current && r.end === null && (
         <p>{LANG.working(pairText(r.current[0], r.current[1]))}</p>)}
-      {r.latest && <CallBlock c={r.latest} live={false} />}
       {r.end && <p className={styles.langEnd}>{END_TEXT[r.end]}</p>}
       {r.cut && <p className={styles.small}>{LANG.truthCut}</p>}
       {t && (
@@ -156,7 +186,7 @@ function EntryView({ e }: { e: Entry }) {
         {e.kind === "question" && <CallBlock c={e.call} live />}
         {e.kind === "instruction" && (
           <>
-            {e.run.grounding === null && e.run.end === null && (
+            {e.run.calls.length === 0 && e.run.end === null && (
               <p className={styles.small}>{LANG.thinking}</p>)}
             <Run r={e.run} meant={e.meant} />
           </>)}

@@ -47,17 +47,11 @@ export interface Pending { kind: CallKind; t: number; frame: Uint8Array;
 /** The live status of one run of the loop: an instruction, or its
  * restart after the user moved an object. */
 export interface RunStatus {
-  /** the grounding call (null: none yet, or a restarted run, which does
-   * not read the words again) */
-  grounding: Call | null;
+  /** every language-model call of the run in the order it was made,
+   * the call in progress last (callsOf) */
+  calls: Call[];
   /** grounded pairs; null before grounding or on a refusal */
   grounded: Pair[] | null;
-  /** the what-now calls in order (of a streak naming the same pair, only
-   * the latest) */
-  whatnows: Call[];
-  /** the latest done check (null before the first); after a counted yes
-   * it is the call that counted */
-  latest: Call | null;
   /** the pair the policy is working on */
   current: Pair | null;
   end: RunEnd | null;
@@ -83,7 +77,7 @@ export type Entry =
       run: RunStatus | null };
 
 export function startingRun(): RunStatus {
-  return { grounding: null, grounded: null, whatnows: [], latest: null,
+  return { calls: [], grounded: null,
            current: null, end: null, truth: null, cut: false };
 }
 
@@ -94,30 +88,24 @@ const callOf = (c: CallRecord): Call => ({
 const pendingCall = (p: Pending): Call => ({ ...p, trace: null,
                                               answer: null });
 
-const sameWords = (a: string[] | null, b: string[] | null) =>
-  a !== null && b !== null && a.length === b.length
-  && a.every((w, i) => w === b[i]);
+/** Every call of a run, exactly as made and in order (grounding, each
+ * what-now, every done check), then the call in progress if any. Nothing
+ * is collapsed or replaced: the turn is a log of what was sent to the
+ * language model and what came back. */
+export function callsOf(calls: CallRecord[], pending: Pending | null):
+    Call[] {
+  const out = calls.map(callOf);
+  if (pending) out.push(pendingCall(pending));
+  return out;
+}
 
 /** A run's status from its loop state (and the call in progress, if
  * any). `meant` is what the words mean on the frame the instruction
  * started on (null: outside the grammar); the verdict is checked against
- * it, else against what the model understood. A done check in progress
- * is not shown: the previous one stays until it is answered. */
+ * it, else against what the model understood. */
 export function runStatusOf(st: LoopState, scene: Scene4Spec,
                             meant: Pair[] | null,
                             pending: Pending | null): RunStatus {
-  const g = st.calls.find((c) => c.kind === "grounding");
-  const grounding = g ? callOf(g)
-    : pending?.kind === "grounding" ? pendingCall(pending) : null;
-  const whatnows: Call[] = [];
-  for (const c of st.calls) {
-    if (c.kind !== "whatnow") continue;
-    const prev = whatnows[whatnows.length - 1];
-    if (prev && sameWords(prev.answer, c.answer)) whatnows.pop();
-    whatnows.push(callOf(c));
-  }
-  if (pending?.kind === "whatnow") whatnows.push(pendingCall(pending));
-  const last = st.calls.findLast((c) => c.kind === "done");
   const end: RunEnd | null = st.phase !== "ended" && st.phase !== "still"
     ? null
     : st.termination === "done" ? "done"
@@ -135,8 +123,8 @@ export function runStatusOf(st: LoopState, scene: Scene4Spec,
     truth = { delivered: !checkable || held ? null : false, checkable,
               heldDuringRun: held };
   }
-  return { grounding, grounded: st.grounded, whatnows,
-           latest: last ? callOf(last) : null, current: st.pair, end,
+  return { calls: callsOf(st.calls, pending), grounded: st.grounded,
+           current: st.pair, end,
            truth, cut: false };
 }
 

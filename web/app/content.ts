@@ -135,7 +135,8 @@ export const LANG = {
     whatnow: "Choosing what to do next",
     question: "Answering your question",
   },
-  callDone: (t: number) => `Checking: is it there yet? (step ${t})`,
+  callDone: "Checking: is it there yet?",
+  checkStep: (t: number) => `step ${t}`,
   input: "In",
   output: "Out",
   frameAlt: "The camera frame the language model was given",
@@ -159,11 +160,6 @@ export const LANG = {
     + "could check.",
   truthNoCheck: "Nothing to check: it named something this scene does "
     + "not contain.",
-  heldout: "Never demonstrated in training",
-  heldoutHint: "Training never included this pairing of object colour and "
-    + `destination. The lab holds out four (${NEVER_TRAINED_TEXT}) to test `
-    + "whether the policy can combine what it learned. How the model works "
-    + "says how often it manages.",
   waiting: "Type an instruction or a question, or pick an example. Each "
     + "message acts on the scene as it is now.",
   s2ms: (ms: number) => `last language call ${ms.toFixed(0)} ms`,
