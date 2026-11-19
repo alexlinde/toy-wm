@@ -74,7 +74,7 @@ def test_actions_in_range_and_it_interacts():
 def play_demos(tmp_path_factory):
     out = str(tmp_path_factory.mktemp("play_demos"))
     run_collection("demos", "", 2, "test_play_demos", ["trained"],
-                   "play:v1", 0.0, out, "", "commanded", None, None, None)
+                   "play:v1", 0.0, out, "", "commanded", None, None, None, None)
     return out
 
 
@@ -83,7 +83,7 @@ def play_takeover(tmp_path_factory):
     out = str(tmp_path_factory.mktemp("play_takeover"))
     run_collection("demos", "", 2, "test_play_takeover", ["trained"],
                    "play:v1", 0.0, out, "", "commanded", None,
-                   TakeoverSpec("teacher:auto4_v2", 5, 45), None)
+                   TakeoverSpec("teacher:auto4_v2", 5, 45), None, None)
     return out
 
 
@@ -92,7 +92,7 @@ def play_shaken(tmp_path_factory):
     out = str(tmp_path_factory.mktemp("play_shaken"))
     run_collection("demos", "", 3, "test_play_shaken", ["trained"],
                    "play:v1", 0.0, out, "", "commanded", None, None,
-                   ShakeSpec(2, 16.0, 150))
+                   ShakeSpec(2, 16.0, 150), None)
     return out
 
 

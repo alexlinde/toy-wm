@@ -33,7 +33,7 @@ def episodes(tmp_path_factory):
                          window=40),
              ShakeSpec(count=3, speed=8.0, window=40))]:
         ep, _sh, _res = collect_scene(sc, "teacher:auto4_v2", 0.0, out,
-                                      True, "", perturb, None, shake)
+                                      True, "", perturb, None, shake, None)
         eps.append(read_episode(os.path.join(out, ep + ".npz")))
     return eps
 

@@ -39,7 +39,7 @@ def _auto4_episodes(name):
             _POLICY_SCENE["scene"] = sc
             out.append(rollout(sc, make_policy(name, sc.seed_path, ""),
                                CONSTANTS, 0.0, sc.seed_path, False, None,
-                               None))
+                               None, None))
     return out
 
 
@@ -57,7 +57,7 @@ def _push_episodes(stop_frac):
                 continue
             out.append(rollout(sc, PushTeacher(CONSTANTS, stop_frac),
                                CONSTANTS, 0.0, sc.seed_path, False, None,
-                               None))
+                               None, None))
     return out
 
 

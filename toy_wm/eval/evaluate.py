@@ -23,7 +23,7 @@ def evaluate_suite(suite_path: str, policy_name: str, device: str) -> dict:
         _POLICY_SCENE["scene"] = scene
         policy = make_policy(policy_name, scene.seed_path, device)
         res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False,
-                      None, None)
+                      None, None, None)
         rows.append(scene_row(rec["scene"], rec["scene_hash"], res))
     repo_root = os.path.dirname(os.path.dirname(os.path.dirname(
         os.path.abspath(__file__))))

@@ -27,7 +27,7 @@ def corpus(tmp_path_factory):
     out = str(tmp_path_factory.mktemp("wm_corpus"))
     run_collection("demos", "", 4, "test_wm_model_corpus", ["all"],
                    "teacher:auto4_v2", 0.0, out, "", "commanded",
-                   None, None, None)
+                   None, None, None, None)
     return out
 
 

@@ -29,7 +29,7 @@ def corpus(tmp_path_factory):
     out = str(tmp_path_factory.mktemp("wm_train_corpus"))
     run_collection("demos", "", 4, "test_wm_train_corpus", ["all"],
                    "teacher:auto4_v2", 0.0, out, "", "commanded",
-                   None, None, None)
+                   None, None, None, None)
     return out
 
 
@@ -39,7 +39,7 @@ def pert_corpus(tmp_path_factory):
     run_collection("demos", "", 2, "test_wm_pert_corpus", ["all"],
                    "teacher:auto4_v2", 0.0, out, "", "commanded",
                    PerturbSpec(bursts=3, length=6, motion=1.0, grip_prob=0.5,
-                               window=30), None, None)
+                               window=30), None, None, None)
     return out
 
 

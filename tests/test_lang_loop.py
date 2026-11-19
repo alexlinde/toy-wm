@@ -305,7 +305,7 @@ def test_token_fed_pairing(policy_ckpt):
     collect._POLICY_SCENE["scene"] = sc
     ref = rollout(sc, collect.make_policy("ckpt:" + policy_ckpt,
                                           sc.seed_path, "cpu"),
-                  C, 0.0, sc.seed_path, False, None, None)
+                  C, 0.0, sc.seed_path, False, None, None, None)
     low = L.CheckpointLow(L.load_policy_model(policy_ckpt, "cpu"), "cpu")
     rec, arr = _run(sc, clauses, FakeS2(pair, [pair], ["no"]), low)
     assert ref.T == rec["steps"] == C.t_max     # random policy: timeout
@@ -314,7 +314,7 @@ def test_token_fed_pairing(policy_ckpt):
     collect._POLICY_SCENE["scene"] = sc
     tref = rollout(sc, collect.make_policy("teacher:auto4_v2", sc.seed_path,
                                            ""), C, 0.0, sc.seed_path, False,
-                   None, None)
+                   None, None, None)
     rec, arr = _run(sc, clauses, FakeS2(pair, [pair], ["no"]),
                     L.TeacherLow("teacher:auto4_v2"))
     assert tref.success and rec["tracker_fired_t"] == tref.t_success
@@ -369,7 +369,7 @@ def test_learned_plumbing(policy_ckpt, tmp_path):
     d = str(tmp_path / "corpus")
     collect.run_collection("demos", None, 2, "lang_loop_test/c", ["all"],
                            "teacher:auto4_v2", 0.0, d, "", "commanded",
-                           None, None, None)
+                           None, None, None, None)
     lo = str(tmp_path / "lang")
     lang_train.main([
         "--corpus", d, "--eval-corpus", d, "--steps", "3", "--batch", "2",

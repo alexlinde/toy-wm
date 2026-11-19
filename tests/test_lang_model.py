@@ -40,7 +40,7 @@ def corpus_dirs(tmp_path_factory):
         d = str(root / name)
         run_collection("demos", None, n, f"lang_test_e2e/{name}", ["all"],
                        pol, 0.0, d, "", task, None,
-                       None, None)
+                       None, None, None)
         dirs.append(d)
     return dirs
 

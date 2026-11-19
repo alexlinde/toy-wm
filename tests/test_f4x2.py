@@ -172,7 +172,7 @@ def test_teacher_solves_each_method_combination():
     for methods, sc in first.items():
         _POLICY_SCENE["scene"] = sc
         pol = make_policy("teacher:auto4x2_v2", sc.seed_path, "")
-        res = rollout(sc, pol, C, 0.0, sc.seed_path, False, None, None)
+        res = rollout(sc, pol, C, 0.0, sc.seed_path, False, None, None, None)
         assert res.success, (sc.scene_id, methods, res.termination,
                              res.final_dist)
         assert max_idle_run(res.actions) < 5

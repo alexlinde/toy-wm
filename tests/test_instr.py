@@ -203,7 +203,7 @@ def instr_corpus(tmp_path_factory):
     out = str(tmp_path_factory.mktemp("instr_corpus"))
     run_collection("demos", "", 3, "test/instr_corpus",
                    ["all"], "teacher:auto4_v2",
-                   0.0, out, "", "commanded", None, None, None)
+                   0.0, out, "", "commanded", None, None, None, None)
     return out
 
 
@@ -255,7 +255,7 @@ def test_train_save_reload_rollout(instr_corpus, tmp_path, monkeypatch):
     os.makedirs(tmp_path / "ev")
     ep, sh, res = collect_scene(scene, f"ckpt:{path}", 0.0,
                                 str(tmp_path / "ev"), False, "cpu", None,
-                                None, None)
+                                None, None, None)
     assert res.T > 0 and sh == rec["scene_hash"]
     # an instruction model on a scene with no instruction fails loudly
     monkeypatch.setitem(_POLICY_SCENE, "scene",
@@ -291,7 +291,7 @@ def test_trainer_refuses_two_instruction_corpus(tmp_path):
     out = str(tmp_path / "x2")
     run_collection("demos", "", 3, "test/instr_x2", ["all"],
                    "teacher:auto4x2_v2", 0.0, out, "", "commanded2",
-                   None, None, None)
+                   None, None, None, None)
     with pytest.raises(ValueError, match="one instruction"):
         load_corpus([(0, out)], 16, 1, "cpu")
 

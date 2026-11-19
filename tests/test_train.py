@@ -29,7 +29,7 @@ def corpus(tmp_path_factory):
     out = str(tmp_path_factory.mktemp("corpus"))
     run_collection("demos", "", 6, "test_train_corpus", ["all"],
                    "teacher:auto4_v2", 0.0, out, "", "commanded",
-                   None, None, None)
+                   None, None, None, None)
     return out
 
 
@@ -86,7 +86,7 @@ def test_checkpoint_roundtrip_and_rollout(tmp_path):
     policy = CheckpointPolicy.from_file(path, "cpu", "test/ckpt",
                                         instr_ids(scene_dict_of(scene)))
     res = rollout(scene, policy, CONSTANTS, 0.0, scene.seed_path, False,
-                  None, None)
+                  None, None, None)
     assert res.T > 0 and res.actions.shape[1] == 3
     # replan cadence: T steps should need ceil(T/8) replans
     assert policy.replan_count == (res.T + EXEC_HORIZON - 1) // EXEC_HORIZON
@@ -218,7 +218,7 @@ def golden_corpus(tmp_path_factory):
     out = str(tmp_path_factory.mktemp("golden_corpus"))
     run_collection("demos", "", 6, "test_selfsft_corpus", ["all"],
                    "teacher:auto4_v2", 0.0, out, "", "commanded",
-                   None, None, None)
+                   None, None, None, None)
     return out
 
 

@@ -25,7 +25,9 @@ import sys
 
 from dataclasses import dataclass
 
-from toy_wm.data.rollout import (PerturbSpec, ShakeSpec, rollout, rollout_takeover)
+from toy_wm.data.rollout import (ARRANGE_KINDS, ArrangeSpec,
+                                 ArrangementInfeasible, PerturbSpec,
+                                 ShakeSpec, rollout, rollout_takeover)
 from toy_wm.data.schema import SCHEMA_VERSION, write_episode
 from toy_wm.eval.truth import aggregate, scene_row
 from toy_wm.teachers.push import STOP_FRAC_V1, STOP_FRAC_V2, PushTeacher
@@ -173,6 +175,16 @@ def make_policy(name: str, seed_path: str, device: str):
         return _auto4_policy(STOP_FRAC_V2)
     if name == "teacher:auto4x2_v2":
         return _auto4x2_policy()
+    if name == "teacher:carry4_v1":
+        # R9 amendment #22: carry for every destination, plus the
+        # clear-the-stack rule (toy_wm/teachers/carry4.py)
+        from toy_wm.teachers.carry4 import Carry4Teacher
+        scene = _POLICY_SCENE.get("scene")
+        if scene is None or not hasattr(scene, "goal_kind"):
+            raise ValueError("teacher:carry4_v1 requires a bound F4 scene")
+        return Carry4Teacher(CONSTANTS, CONSTANTS.ground_z
+                             + (CONSTANTS.ped_height
+                                if scene.goal_kind == "ped" else 0.0))
     if name == "play:v1":
         # R9 amendment #5: seeded task-free play (never imitated)
         from toy_wm.data.play import PlayPolicy
@@ -205,17 +217,24 @@ class TakeoverSpec:
 
 
 def collect_scene(scene, policy_name: str, action_noise: float, out_dir: str,
-                  record_obs: bool, device: str, perturb, takeover, shake):
-    """perturb: PerturbSpec | None; takeover: TakeoverSpec | None. Returns
+                  record_obs: bool, device: str, perturb, takeover, shake,
+                  arrange):
+    """perturb: PerturbSpec | None; takeover: TakeoverSpec | None;
+    arrange: ArrangeSpec | None (raises ArrangementInfeasible, nothing
+    written, when the arrangement does not apply or does not hold). Returns
     (episode_id, scene_hash, result); for a takeover scene the driver
     solved, nothing is written and (None, scene_hash, None) is returned."""
     _POLICY_SCENE["scene"] = scene
     extra_meta = {}
     extra_arrays = {}
+    if arrange is not None and takeover is not None:
+        raise ValueError("--arrange and takeover are mutually exclusive")
     if takeover is None:
         policy = make_policy(policy_name, scene.seed_path, device)
         res = rollout(scene, policy, CONSTANTS, action_noise,
-                      scene.seed_path, record_obs, perturb, shake)
+                      scene.seed_path, record_obs, perturb, shake, arrange)
+        if arrange is not None:
+            extra_meta["arrange"] = res.arrange_meta
         if shake is not None:
             extra_meta["shake"] = {"spec": shake.to_dict(),
                                    "schedule": res.shake_schedule}
@@ -327,12 +346,18 @@ def demo_scenes(task: str, namespace: str, n_scenes: int, bands: list,
 def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
                    bands: list, policy_name: str, action_noise: float,
                    out_dir: str, device: str, task: str, perturb,
-                   takeover, shake) -> dict:
+                   takeover, shake, arrange) -> dict:
     if takeover is not None and mode != "demos":
         raise ValueError("takeover demos are demos-mode only")
+    if arrange is not None and takeover is not None:
+        raise ValueError("--arrange and takeover are mutually exclusive")
     # takeover: scenes the driver solves yield no episode, so generate a
-    # pool of candidate scenes and stop once `episodes` are produced
-    n_scenes = episodes if takeover is None else 4 * episodes + 50
+    # pool of candidate scenes and stop once `episodes` are produced.
+    # arrange (demos): an index whose arrangement is infeasible or does
+    # not hold is skipped and counted; the pool is likewise oversized and
+    # collection stops at `episodes` (fewer is an error).
+    pooled = takeover is not None or arrange is not None
+    n_scenes = episodes if not pooled else 4 * episodes + 50
     os.makedirs(out_dir, exist_ok=True)
     scenes = []
     if mode == "suite":
@@ -357,12 +382,17 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
 
     index_rows, truth_rows = [], []
     n_driver_solved = 0
+    arr_skipped = {"arrange_infeasible": 0, "arrange_not_held": 0}
     for scene in scenes:
-        if takeover is not None and len(index_rows) >= episodes:
+        if pooled and mode == "demos" and len(index_rows) >= episodes:
             break
-        ep_id, sh, res = collect_scene(scene, policy_name, action_noise,
-                                       out_dir, True, device, perturb,
-                                       takeover, shake)
+        try:
+            ep_id, sh, res = collect_scene(
+                scene, policy_name, action_noise, out_dir, True, device,
+                perturb, takeover, shake, arrange)
+        except ArrangementInfeasible as e:
+            arr_skipped["arrange_" + e.reason] += 1
+            continue
         if res is None:
             n_driver_solved += 1
             continue
@@ -374,6 +404,10 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
         })
         truth_rows.append(scene_row(scene_dict_of(scene), sh, res))
 
+    if arrange is not None and mode == "demos" and len(index_rows) < episodes:
+        raise RuntimeError(f"arrange {arrange.kind}: only {len(index_rows)}/"
+                           f"{episodes} episodes from {n_scenes} candidate "
+                           f"scenes ({arr_skipped})")
     if takeover is not None and len(index_rows) < episodes:
         raise RuntimeError(f"takeover: only {len(index_rows)}/{episodes} "
                            f"episodes from {n_scenes} candidate scenes "
@@ -398,6 +432,9 @@ def run_collection(mode: str, suite_path: str, episodes: int, namespace: str,
         index["perturb"] = perturb.to_dict()
     if shake is not None:
         index["shake"] = shake.to_dict()
+    if arrange is not None:
+        index["arrange"] = arrange.to_dict()
+        index["counts"]["skipped_arrange"] = arr_skipped
     if takeover is not None:
         index["takeover"] = {"driver": takeover.driver, "lo": takeover.lo,
                              "hi": takeover.hi}
@@ -443,6 +480,9 @@ def main():
                    help="impulse scale in Body.vx units (u/s)")
     p.add_argument("--shake-window", type=int, default=None,
                    help="shake steps are uniform integers in [0, window)")
+    p.add_argument("--arrange", default=None, choices=list(ARRANGE_KINDS),
+                   help="start arrangement (single kind; omitted = off): "
+                        "wall | top | under | occupied (R9 amendment #22)")
     p.add_argument("--takeover-driver", default=None,
                    help="takeover demos (group: all three or none; demos "
                         "mode): driver policy spec")
@@ -480,6 +520,13 @@ def main():
             p.error("--shake-* and --action-noise > 0 are exclusive")
     else:
         shake = None
+    if a.arrange is not None:
+        arrange = ArrangeSpec(a.arrange)
+        arrange.validate()
+        if a.takeover_driver is not None:
+            p.error("--arrange and --takeover-* are exclusive")
+    else:
+        arrange = None
     tf = ("takeover_driver", "takeover_lo", "takeover_hi")
     if any(getattr(a, k) is not None for k in tf):
         if any(getattr(a, k) is None for k in tf):
@@ -510,9 +557,9 @@ def main():
         bands = []
 
     index = run_collection(a.mode, a.suite, a.episodes or 0,
-                           a.seed_namespace or "", bands, a.policy,
-                           a.action_noise, a.out, a.device, a.task,
-                           perturb, takeover, shake)
+                                    a.seed_namespace or "", bands, a.policy,
+                                    a.action_noise, a.out, a.device, a.task,
+                                    perturb, takeover, shake, arrange)
     c = index["counts"]
     extra = (f", {c['driver_solved']} driver-solved scenes skipped"
              if "driver_solved" in c else "")
@@ -520,6 +567,8 @@ def main():
         sk = c["skipped_indices"]
         extra += (f", indices skipped: {sk['no_allowed']} with no allowed "
                   f"instruction, {sk['infeasible']} infeasible near-miss")
+    if "skipped_arrange" in c:
+        extra += f", arrangement skips: {c['skipped_arrange']}"
     print(f"collected {c['total']} episodes ({c['successes']} successes"
           f"{extra}) -> {a.out}")
 

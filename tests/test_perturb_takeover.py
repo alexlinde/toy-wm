@@ -77,7 +77,7 @@ def test_spec_validation_and_exclusivity():
     with pytest.raises(ValueError):
         PerturbSpec(0, 4, 0.5, 0.5, 10).validate()
     with pytest.raises(ValueError):
-        rollout(_scene(), _teacher(), C, 0.1, "p", False, SPEC, None)
+        rollout(_scene(), _teacher(), C, 0.1, "p", False, SPEC, None, None)
 
 
 def _replay_check(scene, teacher, res):
@@ -96,7 +96,7 @@ def _replay_check(scene, teacher, res):
 
 def test_perturbed_actions_clean_labels_exec_moves_world():
     sc = _scene()
-    res = rollout(sc, _teacher(), C, 0.0, sc.seed_path, False, SPEC, None)
+    res = rollout(sc, _teacher(), C, 0.0, sc.seed_path, False, SPEC, None, None)
     _replay_check(sc, _teacher(), res)
     sched = res.perturb_schedule
     covered = set()
@@ -108,7 +108,7 @@ def test_perturbed_actions_clean_labels_exec_moves_world():
     assert res.exec_actions.shape == res.actions.shape
     assert res.exec_actions.dtype == np.float32
     # the unperturbed rollout is a different trajectory
-    base = rollout(sc, _teacher(), C, 0.0, sc.seed_path, False, None, None)
+    base = rollout(sc, _teacher(), C, 0.0, sc.seed_path, False, None, None, None)
     assert base.exec_actions is None and base.perturb_schedule is None
     assert np.array_equal(base.actions[:min(diff)], res.actions[:min(diff)])
 
@@ -119,7 +119,7 @@ def test_grip_burst_flips_executed_grip_and_proprio():
     spec = PerturbSpec(bursts=1, length=6, motion=0.0, grip_prob=1.0,
                        window=1)
     tea = PickPlaceTeacher(C, C.ground_z + C.ped_height)
-    res = rollout(sc, tea, C, 0.0, sc.seed_path, False, spec, None)
+    res = rollout(sc, tea, C, 0.0, sc.seed_path, False, spec, None, None)
     assert res.perturb_schedule[0]["grip"] and res.perturb_schedule[0]["start"] == 0
     clean_g = res.actions[:, 2] > 0.5
     exec_g = res.exec_actions[:, 2] > 0.5
@@ -144,7 +144,7 @@ def test_no_perturbation_byte_identical_to_head(tmp_path):
              "commanded_rec")]:
         out = str(tmp_path / ns.replace("/", "_"))
         run_collection("demos", "", n, ns, bands, pol, noise, out, "", task,
-                       None, None, None)
+                       None, None, None, None)
         eps = sorted((read_episode(p) for p in glob.glob(out + "/*.npz")),
                      key=lambda x: x[1]["seed_path"])
         for arr, meta in eps:
@@ -165,7 +165,7 @@ def test_collect_with_perturb_writes_exec_and_meta(tmp_path):
     out = str(tmp_path / "p")
     idx = run_collection("demos", "", 2, "test/pertc", TILE_BANDS,
                          "teacher:push_v1", 0.0, out, "", "commanded",
-                         SPEC, None, None)
+                         SPEC, None, None, None)
     assert idx["perturb"]["bursts"] == 3
     for p in glob.glob(out + "/*.npz"):
         arr, meta = read_episode(p)
@@ -209,7 +209,7 @@ def test_takeover_starts_at_driver_state(tmp_path):
 
 def test_driver_solved_yields_no_episode(tmp_path):
     sc = _scene(0)
-    full = rollout(sc, _teacher(), C, 0.0, sc.seed_path, False, None, None)
+    full = rollout(sc, _teacher(), C, 0.0, sc.seed_path, False, None, None, None)
     assert full.success
     hi = full.t_success + 5
     out = rollout_takeover(sc, _teacher(), _teacher(), C, sc.seed_path,
@@ -217,7 +217,7 @@ def test_driver_solved_yields_no_episode(tmp_path):
     assert out.driver_solved and out.res is None
     ep, sh, res = collect_scene(sc, "teacher:push_v1", 0.0, str(tmp_path),
                                 True, "", None,
-                                TakeoverSpec("teacher:push_v1", hi, hi), None)
+                                TakeoverSpec("teacher:push_v1", hi, hi), None, None)
     assert ep is None and res is None
     assert glob.glob(str(tmp_path / "*.npz")) == []
 
@@ -227,7 +227,7 @@ def test_takeover_collection_skips_and_counts(tmp_path):
     idx = run_collection("demos", "", 4, "test/takeover", TILE_BANDS,
                          "teacher:push_v1", 0.0, out, "", "commanded",
                          None,
-                         TakeoverSpec("teacher:push_v1", 60, 150), None)
+                         TakeoverSpec("teacher:push_v1", 60, 150), None, None)
     assert idx["counts"]["total"] == 4
     assert idx["counts"]["driver_solved"] >= 1
     for p in glob.glob(out + "/*.npz"):
@@ -239,7 +239,7 @@ def test_takeover_collection_skips_and_counts(tmp_path):
     with pytest.raises(ValueError):
         run_collection("suite", "x", 0, "", [], "teacher:push_v1", 0.0,
                        out, "", "commanded", None,
-                       TakeoverSpec("teacher:push_v1", 1, 2), None)
+                       TakeoverSpec("teacher:push_v1", 1, 2), None, None)
 
 
 def test_takeover_with_perturb_perturbs_driver_only():
@@ -251,7 +251,7 @@ def test_takeover_with_perturb_perturbs_driver_only():
     assert not out.driver_solved and out.res.exec_actions is None
     assert out.driver_perturb == draw_perturb_schedule(spec, sc.seed_path)
     # driver phase state == perturbed full rollout's state at t_star
-    ref = rollout(sc, _teacher(), C, 0.0, sc.seed_path, False, spec, None)
+    ref = rollout(sc, _teacher(), C, 0.0, sc.seed_path, False, spec, None, None)
     np.testing.assert_array_equal(out.res.priv_state[0], ref.priv_state[25])
     clean = rollout_takeover(sc, _teacher(), _teacher(), C, sc.seed_path,
                              False, 25, 25, None, None)
@@ -279,14 +279,14 @@ def test_shake_schedule_determinism_and_golden():
             assert (kx * 4 / 10.0) == round(kx * 4 / 10.0)
     assert [(e["t"], e["impulses"]) for e in a] == GOLDEN_SHAKE
     with pytest.raises(ValueError):
-        rollout(_scene(), _teacher(), C, 0.1, "p", False, None, SHAKE)
+        rollout(_scene(), _teacher(), C, 0.1, "p", False, None, SHAKE, None)
 
 
 def test_shake_moves_free_body_and_skips_latched():
     sc = _scene()
-    base = rollout(sc, _teacher(), C, 0.0, sc.seed_path, False, None, None)
+    base = rollout(sc, _teacher(), C, 0.0, sc.seed_path, False, None, None, None)
     big = ShakeSpec(count=6, speed=10.0, window=30)
-    res = rollout(sc, _teacher(), C, 0.0, sc.seed_path, False, None, big)
+    res = rollout(sc, _teacher(), C, 0.0, sc.seed_path, False, None, big, None)
     assert res.exec_actions is None
     t0 = min(e["t"] for e in res.shake_schedule)
     # identical until the first shake, different after it
@@ -310,7 +310,7 @@ def test_shake_moves_free_body_and_skips_latched():
 def test_shake_meta_and_takeover_driver_only(tmp_path):
     out = str(tmp_path / "s")
     run_collection("demos", "", 2, "test/shake", TILE_BANDS,
-                   "teacher:push_v1", 0.0, out, "", "commanded", None, None, SHAKE)
+                   "teacher:push_v1", 0.0, out, "", "commanded", None, None, SHAKE, None)
     for p in glob.glob(out + "/*.npz"):
         arr, meta = read_episode(p)
         assert "exec_actions" not in arr
@@ -320,7 +320,7 @@ def test_shake_meta_and_takeover_driver_only(tmp_path):
     o = rollout_takeover(sc, _teacher(), _teacher(), C, sc.seed_path, False,
                          25, 25, None, SHAKE)
     assert o.driver_shake and o.res.shake_schedule is None
-    ref = rollout(sc, _teacher(), C, 0.0, sc.seed_path, False, None, SHAKE)
+    ref = rollout(sc, _teacher(), C, 0.0, sc.seed_path, False, None, SHAKE, None)
     np.testing.assert_array_equal(o.res.priv_state[0], ref.priv_state[25])
 
 GOLDEN_SHAKE = [(14, [[-2.5, 7.5], [-2.5, 7.5]]),

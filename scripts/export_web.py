@@ -188,7 +188,7 @@ def policy_inputs() -> list:
     for i, ((o, g), t_want) in enumerate(picks):
         sc = bind_instruction(generate_scene4(f"webio/{i}", C), o, g)
         res = rollout(sc, teacher_for(sc), C, 0.0, sc.seed_path, True, None,
-                      None)
+                      None, None)
         t = min(t_want, res.T - 1)
         out.append((res.obs[t], res.obs[max(t - 1, 0)], res.proprio[t],
                     instr_ids(scene4_to_dict(sc))))
@@ -534,7 +534,7 @@ def pick_scenarios() -> list:
 
     def run(sc):
         return rollout(sc, teacher_for(sc), C, 0.0, sc.seed_path, False,
-                       None, None)
+                       None, None, None)
 
     want = [
         ("f5_push", (0, "tile_a"), False, lambda sc, r: not blocked(sc)),

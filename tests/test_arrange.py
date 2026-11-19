@@ -1,0 +1,306 @@
+"""R9 amendment #22: start arrangements, the carry4_v1 teacher, the gate
+script, and the off-switch (arrange=None reproduces the plain rollout)."""
+
+import dataclasses
+import importlib.util
+import json
+import os
+
+import numpy as np
+import pytest
+
+import toy_wm.data.collect as C
+from toy_wm.data import rollout as R
+from toy_wm.data.schema import read_episode
+from toy_wm.teachers.carry4 import Carry4Teacher
+from toy_wm.world.constants import CONSTANTS as K
+from toy_wm.world.scenes import object_half_width
+from toy_wm.world.scenes4 import GOALS4, bind_instruction, demo_scene4
+from toy_wm.world.world import World
+
+KINDS = R.ARRANGE_KINDS
+DIST_SHAKE = R.ShakeSpec(3, 16.0, 60)
+DIST_PERT = R.PerturbSpec(2, 4, 0.8, 0.3, 60)
+
+
+def _scene(i, ns="test/arr"):
+    base = demo_scene4(ns, i, K, frozenset())
+    return bind_instruction(base, i % 2, GOALS4[(i // 2) % 3])
+
+
+def _policy(scene, name="teacher:carry4_v1"):
+    C._POLICY_SCENE["scene"] = scene
+    return C.make_policy(name, scene.seed_path, "")
+
+
+def _arranged(kind, i):
+    s = _scene(i)
+    w = World(s, K)
+    try:
+        meta = R.apply_arrangement(w, s, K, R.ArrangeSpec(kind), s.seed_path)
+    except R.ArrangementInfeasible:
+        return s, w, None
+    return s, w, meta
+
+
+def test_draw_deterministic_and_integer():
+    a = R.draw_arrangement(R.ArrangeSpec("wall"), "x/1")
+    assert a == R.draw_arrangement(R.ArrangeSpec("wall"), "x/1")
+    sides = {R.draw_arrangement(R.ArrangeSpec("wall"), f"x/{i}")["left_first"]
+             for i in range(20)}
+    assert sides == {True, False}
+    for k in ("top", "under", "occupied"):
+        assert R.draw_arrangement(R.ArrangeSpec(k), "x/1") == {}
+    with pytest.raises(ValueError):
+        R.ArrangeSpec("sideways").validate()
+
+
+def test_wall_placement_and_skip_path():
+    n_ok = n_skip = 0
+    for i in range(40):
+        s, w, meta = _arranged("wall", i)
+        if meta is None:
+            n_skip += 1
+            continue
+        n_ok += 1
+        t = w.engine.bodies[s.target_idx]
+        half = object_half_width(s.objects[s.target_idx].shape, K)
+        assert min(abs(t.x - (K.wall_x_lo + half)),
+                   abs(t.x - (K.wall_x_hi - half))) <= 0.5
+        assert meta["kind"] == "wall" and "wall_x" in meta["drawn"]
+        assert meta["start"]["bodies"][s.target_idx][0] == pytest.approx(t.x)
+    assert n_ok > 0 and n_skip > 0     # the pedestal blocks some scenes
+    # deterministic: same path -> same meta
+    assert _arranged("wall", 3)[2] == _arranged("wall", 3)[2]
+
+
+@pytest.mark.parametrize("kind", ["top", "under"])
+def test_stack_placement_survives(kind):
+    for i in range(10):
+        s, w, meta = _arranged(kind, i)
+        T = w.engine.bodies[s.target_idx]
+        O = w.engine.bodies[1 - s.target_idx]
+        up, lo = (T, O) if kind == "top" else (O, T)
+        assert abs(up.x - lo.x) < R.ARRANGE_STACK_DX
+        assert up.z - lo.z > R.ARRANGE_STACK_DZ
+        assert meta["kind"] == kind
+
+
+def test_occupied_placement():
+    n = 0
+    for i in range(20):
+        s, w, meta = _arranged("occupied", i)
+        if meta is None:
+            continue
+        n += 1
+        O = w.engine.bodies[1 - s.target_idx]
+        dest = s.ped_x if s.goal_kind == "ped" else s.goal_x
+        assert abs(O.x - dest) <= K.tol_success
+        if s.goal_kind == "ped":
+            assert O.z > K.ground_z + K.ped_height
+    assert n > 0
+
+
+def test_infeasible_and_lost_raise():
+    # find a wall-infeasible scene
+    for i in range(60):
+        s, w, meta = _arranged("wall", i)
+        if meta is None:
+            with pytest.raises(R.ArrangementInfeasible) as e:
+                R.rollout(s, _policy(s), K, 0.0, s.seed_path, False,
+                          None, None, R.ArrangeSpec("wall"))
+            assert e.value.reason == "infeasible"
+            return
+    pytest.fail("no infeasible wall scene in 60")
+
+
+def test_rollout_arranged_start_and_initial_dist():
+    s = _scene(2)
+    spec = R.ArrangeSpec("under")
+    res = R.rollout(s, _policy(s), K, 0.0, s.seed_path, True, None, None,
+                    spec)
+    meta = res.arrange_meta
+    assert res.success
+    # recorded arrays start after the still steps: arranged scene at step 0
+    T = res.priv_state[0][2 + 5 * s.target_idx: 4 + 5 * s.target_idx]
+    O = res.priv_state[0][2 + 5 * (1 - s.target_idx): 4 + 5 * (1 - s.target_idx)]
+    assert O[1] - T[1] > R.ARRANGE_STACK_DZ
+    assert meta["start"]["bodies"][s.target_idx] == pytest.approx(list(T))
+    assert res.initial_dist == pytest.approx(abs(T[0] - s.goal_x), abs=1e-4)
+
+
+def test_arrange_off_is_identical():
+    for i in (0, 1, 2):
+        s = _scene(i)
+        a = R.rollout(s, _policy(s), K, 0.0, s.seed_path, False, None, None,
+                      None)
+        b = R.rollout(s, _policy(s), K, 0.0, s.seed_path, False, None, None,
+                      None)
+        assert a.arrange_meta is None and b.arrange_meta is None
+        assert np.array_equal(a.priv_state, b.priv_state)
+        assert np.array_equal(a.actions, b.actions)
+        assert a.initial_dist == b.initial_dist
+
+
+def test_arrange_with_shake_and_perturb():
+    s = _scene(4)
+    res = R.rollout(s, _policy(s), K, 0.0, s.seed_path, False,
+                    DIST_PERT, DIST_SHAKE, R.ArrangeSpec("top"))
+    meta = res.arrange_meta
+    assert res.shake_schedule is not None and res.perturb_schedule is not None
+    assert all(0 <= e["t"] < 60 for e in res.shake_schedule)
+    assert meta["kind"] == "top"
+
+
+def test_teacher_pure():
+    s = _scene(5)
+    w = World(s, K)
+    R.apply_arrangement(w, s, K, R.ArrangeSpec("under"), s.seed_path)
+    pol = _policy(s)
+    obs = w.observable_state()
+    a1 = pol.act(obs)
+    # interleave unrelated calls: no hidden state
+    other = _scene(6)
+    _policy(other).act(World(other, K).observable_state())
+    pol.act(dataclasses.replace(obs, effector_x=obs.effector_x + 5.0))
+    a2 = pol.act(obs)
+    assert np.array_equal(a1[0], a2[0]) and a1[1:] == a2[1:]
+    assert Carry4Teacher.version == "carry4_v1"
+
+
+def test_teacher_unarranged_matches_carry():
+    from toy_wm.teachers.pick_place import PickPlaceTeacher
+    s = _scene(7)
+    top = K.ground_z + (K.ped_height if s.goal_kind == "ped" else 0.0)
+    w = World(s, K)
+    obs = w.observable_state()
+    a = _policy(s).act(obs)
+    b = PickPlaceTeacher(K, top).act(obs)
+    assert np.array_equal(a[0], b[0])
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_success_smoke(kind):
+    n = ok = 0
+    for i in range(40):
+        s = _scene(i, "test/arr_smoke")
+        try:
+            res = R.rollout(s, _policy(s), K, 0.0, s.seed_path, False, None,
+                            None, R.ArrangeSpec(kind))
+        except R.ArrangementInfeasible:
+            continue
+        n += 1
+        ok += res.success
+        if n == 15:
+            break
+    assert n == 15 and ok >= 14
+
+
+def test_collection_meta_counts_and_gates(tmp_path):
+    out = str(tmp_path / "wall")
+    idx = C.run_collection(
+        "demos", "", 4, "test/arr_coll", ["trained"], "teacher:carry4_v1",
+        0.0, out, "", "commanded", None, None, None, R.ArrangeSpec("wall"))
+    assert idx["counts"]["total"] == 4
+    assert idx["counts"]["skipped_arrange"]["arrange_infeasible"] >= 0
+    assert idx["arrange"] == {"kind": "wall"}
+    ep = idx["episodes"][0]["episode_id"]
+    arrays, meta = read_episode(os.path.join(out, ep + ".npz"))
+    assert meta["arrange"]["kind"] == "wall"
+    assert set(meta["arrange"]) == {"spec", "kind", "drawn", "start"}
+    # gate script
+    path = os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "research", "artifacts",
+        "r9k_arrange_gates.py")
+    spec = importlib.util.spec_from_file_location("r9k_gates", path)
+    g = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(g)
+    r = g.check_dir(out)
+    assert r["episodes"] == 4 and r["arrangement_holds_all_successful"]
+    assert r["wall_leak_count"] == 0
+    json.dumps(r)
+
+
+def test_off_collection_has_no_arrange_keys(tmp_path):
+    idx = C.run_collection("demos", "", 2, "test/arr_off", ["trained"],
+                           "teacher:carry4_v1", 0.0, str(tmp_path), "",
+                           "commanded", None, None, None, None)
+    assert "arrange" not in idx and "skipped_arrange" not in idx["counts"]
+
+
+def test_wall_pocket_allowed():
+    """A wall placement may touch the pedestal flank (the recorded human
+    case); some generated scenes now use it."""
+    n = 0
+    for i in range(150):
+        s, w, meta = _arranged("wall", i)
+        if meta is not None and meta["drawn"]["pocket"]:
+            n += 1
+            t = w.engine.bodies[s.target_idx]
+            half = object_half_width(s.objects[s.target_idx].shape, K)
+            assert abs(t.x - s.ped_x) >= K.ped_half_w + half - 0.5
+    assert n > 0
+
+
+def _occupied_state(kind_goal, i0=0):
+    """A scene of the given goal kind with the other object placed on the
+    destination, still, the instructed one free on the ground."""
+    for i in range(i0, i0 + 80):
+        s, w, meta = _arranged("occupied", i)
+        if meta is not None and s.goal_kind == kind_goal:
+            return s, w
+    raise AssertionError("no scene")
+
+
+@pytest.mark.parametrize("goal_kind", ["tile", "ped"])
+def test_occupied_destination_cleared_first(goal_kind):
+    s, w = _occupied_state(goal_kind)
+    pol = _policy(s)
+    res = R.rollout(s, pol, K, 0.0, s.seed_path, False, None, None,
+                    R.ArrangeSpec("occupied"))
+    assert res.success
+    oi = 1 - s.target_idx
+    # the blocker was moved away from the destination, and the instructed
+    # object ends centred on it
+    dest = s.ped_x if s.goal_kind == "ped" else s.goal_x
+    last = res.priv_state[-1]
+    assert abs(last[2 + 5 * s.target_idx] - dest) <= 1.0
+    assert abs(last[2 + 5 * oi] - dest) >= 8.0
+    # the first action steers toward the blocker, not the instructed object
+    first = res.priv_state[0]
+    assert abs(first[2 + 5 * oi] - dest) < 8.0 or goal_kind == "ped"
+
+
+def test_occupied_rule_off_when_instructed_in_hand():
+    """Instructed object already latched: plain carry behaviour (no aside)."""
+    from toy_wm.teachers.pick_place import PickPlaceTeacher
+    s, w = _occupied_state("tile")
+    ti = s.target_idx
+    eng = w.engine
+    T = eng.bodies[ti]
+    # hand the instructed object to the gripper
+    eng.eff_x, eng.eff_z = T.x, T.z + K.ball_radius + K.effector_radius
+    for _ in range(3):
+        w.step(np.array([0.0, 0.0, 1.0], dtype=np.float32))
+    obs = w.observable_state()
+    assert obs.latched > 0.5
+    pol = _policy(s)
+    top = K.ground_z
+    assert np.array_equal(pol.act(obs)[0], PickPlaceTeacher(K, top).act(obs)[0])
+
+
+def test_gate_script_fields(tmp_path):
+    idx = C.run_collection("demos", "", 3, "test/arr_gate", ["trained"],
+                           "teacher:carry4_v1", 0.0, str(tmp_path), "",
+                           "commanded", None, None, None, R.ArrangeSpec("top"))
+    path = os.path.join(os.path.dirname(os.path.dirname(
+        os.path.abspath(__file__))), "research", "artifacts",
+        "r9k_arrange_gates.py")
+    spec = importlib.util.spec_from_file_location("r9k_gates2", path)
+    g = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(g)
+    r = g.check_dir(str(tmp_path))
+    assert r["timeouts"] == 3 - r["successes"]
+    assert set(r["final_dist_to_destination_successes"]) == {"median", "p95", "max"}
+    assert set(r["T_successes"]) == {"median", "p95", "max"}
+    assert "wall_leaks_timeouts" in r and "wall_leak_split_first_class" in r

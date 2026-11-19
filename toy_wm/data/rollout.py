@@ -44,6 +44,7 @@ class RolloutResult:
                            # perturbation, else None
     perturb_schedule: object  # drawn burst schedule (list of dicts) or None
     shake_schedule: object    # drawn shake events (list of dicts) or None
+    arrange_meta: object      # start-arrangement meta block, or None (off)
 
 
 @dataclass
@@ -115,6 +116,145 @@ def _apply_shake(world: World, shake: list, t: int) -> None:
                 continue
             eng.bodies[i].vx += kx
             eng.bodies[i].vz += kz
+
+
+# --------------------------------------------------------- start arrangements
+
+ARRANGE_KINDS = ("wall", "top", "under", "occupied")
+ARRANGE_STILL_STEPS = 20       # unrecorded zero-action steps after placing
+ARRANGE_CLEARANCE = 0.25       # u of clearance required for a wall placement
+ARRANGE_WALL_TOUCH = 0.5       # u: wall object must still touch the wall
+ARRANGE_STACK_DX = 4.0         # stack survives if |dx| < this ...
+ARRANGE_STACK_DZ = 4.0         # ... and the vertical gap exceeds this
+
+
+class ArrangementInfeasible(Exception):
+    """The start arrangement does not apply to this scene (reason
+    'infeasible') or did not survive the still steps (reason 'not_held')."""
+
+    def __init__(self, reason: str, detail: str):
+        super().__init__(f"{reason}: {detail}")
+        self.reason = reason
+
+
+@dataclass
+class ArrangeSpec:
+    """Start arrangement of the two bodies, applied to the fresh World
+    before step 0 (then ARRANGE_STILL_STEPS unrecorded still steps).
+    wall: instructed object on the ground touching a wall; top: instructed
+    object resting on the other; under: the other resting on the
+    instructed one; occupied: the other resting on the destination (tile
+    at goal_x, or the pedestal top)."""
+    kind: str
+
+    def validate(self) -> None:
+        if self.kind not in ARRANGE_KINDS:
+            raise ValueError(f"arrange: kind must be one of "
+                             f"{ARRANGE_KINDS}: {self.kind!r}")
+
+    def to_dict(self) -> dict:
+        return {"kind": self.kind}
+
+
+def draw_arrangement(spec: ArrangeSpec, noise_seed_path: str) -> dict:
+    """rng_for('arrange/'+path). Draw order: kind wall draws ONE integer,
+    randbelow(2) (0 = try the left wall first, 1 = the right wall first);
+    the other kinds draw nothing (their placement is a function of the
+    scene alone)."""
+    spec.validate()
+    rng = rng_for("arrange/" + noise_seed_path)
+    if spec.kind == "wall":
+        return {"left_first": bool(rng.randbelow(2) == 0)}
+    return {}
+
+
+def _wall_x_ok(x: float, scene, c: PhysicsConstants, wt: float, wo: float,
+               other_x: float) -> bool:
+    # the pedestal flank may be touched (the pocket between wall and
+    # pedestal, a recorded human case); the other object keeps a clearance
+    return (abs(x - scene.ped_x) >= c.ped_half_w + wt
+            and abs(x - other_x) >= wt + wo + ARRANGE_CLEARANCE)
+
+
+def _dest(scene, c: PhysicsConstants) -> tuple:
+    """(x, rest z of the other object's centre offset base) of the
+    destination surface: (goal_x, ground_z) or (ped_x, ground_z+ped)."""
+    if scene.goal_kind == "ped":
+        return scene.ped_x, c.ground_z + c.ped_height
+    return scene.goal_x, c.ground_z
+
+
+def _arrangement_holds(world: World, scene, c: PhysicsConstants, kind: str,
+                       placed_x: object) -> bool:
+    ti = scene.target_idx
+    oi = 1 - ti
+    T, O = world.engine.bodies[ti], world.engine.bodies[oi]
+    if kind == "wall":
+        return abs(T.x - placed_x) <= ARRANGE_WALL_TOUCH
+    if kind == "top":
+        return (abs(T.x - O.x) < ARRANGE_STACK_DX
+                and T.z - O.z > ARRANGE_STACK_DZ)
+    if kind == "under":
+        return (abs(T.x - O.x) < ARRANGE_STACK_DX
+                and O.z - T.z > ARRANGE_STACK_DZ)
+    dx, _top = _dest(scene, c)
+    return abs(O.x - dx) <= c.tol_success
+
+
+def apply_arrangement(world: World, scene, c: PhysicsConstants,
+                      spec: ArrangeSpec, noise_seed_path: str) -> dict:
+    """Place the bodies, run the still steps, verify; returns the episode
+    meta block {"spec", "kind", "drawn", "start"}. Raises
+    ArrangementInfeasible."""
+    from toy_wm.world.scenes import object_half_width
+    drawn = draw_arrangement(spec, noise_seed_path)
+    eng = world.engine
+    ti = scene.target_idx
+    oi = 1 - ti
+    wt = object_half_width(scene.objects[ti].shape, c)
+    wo = object_half_width(scene.objects[oi].shape, c)
+    T, O = eng.bodies[ti], eng.bodies[oi]
+    placed_x = None
+    if spec.kind == "wall":
+        lo = c.wall_x_lo + wt
+        hi = c.wall_x_hi - wt
+        order = (lo, hi) if drawn["left_first"] else (hi, lo)
+        for x in order:
+            if _wall_x_ok(x, scene, c, wt, wo, O.x):
+                placed_x = x
+                break
+        if placed_x is None:
+            raise ArrangementInfeasible(
+                "infeasible", "wall: both wall positions blocked")
+        T.x = placed_x
+        drawn["wall_x"] = float(placed_x)
+        # pocket: wall side on the pedestal's side, flank within clearance
+        drawn["pocket"] = bool(abs(placed_x - scene.ped_x)
+                               < c.ped_half_w + wt + ARRANGE_CLEARANCE)
+    elif spec.kind == "top":
+        T.x = O.x
+        T.z = O.z + wo + wt
+    elif spec.kind == "under":
+        O.x = T.x
+        O.z = T.z + wt + wo
+    else:
+        dx, top = _dest(scene, c)
+        if scene.goal_kind != "ped" and abs(dx - T.x) < wt + wo + \
+                ARRANGE_CLEARANCE:
+            raise ArrangementInfeasible(
+                "infeasible", "occupied: other would overlap the target")
+        O.x = dx
+        O.z = top + wo
+    still = np.array([0.0, 0.0, 0.0], dtype=np.float32)
+    for _ in range(ARRANGE_STILL_STEPS):
+        world.step(still)
+    if not _arrangement_holds(world, scene, c, spec.kind, placed_x):
+        raise ArrangementInfeasible(
+            "not_held", f"{spec.kind}: arrangement lost in the still steps")
+    return {"spec": spec.to_dict(), "kind": spec.kind, "drawn": drawn,
+            "start": {"eff": [float(eng.eff_x), float(eng.eff_z)],
+                      "bodies": [[float(b.x), float(b.z)]
+                                 for b in eng.bodies]}}
 
 
 _S2 = math.sqrt(0.5)
@@ -260,6 +400,7 @@ def _finish(world, tracker, c, st: _Steps, record_obs: bool, initial_dists,
                       if perturbed else None),
         perturb_schedule=schedule if perturbed else None,
         shake_schedule=shake,
+        arrange_meta=None,
     )
 
 
@@ -270,13 +411,21 @@ def _check_perturb(action_noise: float, perturb, shake):
 
 
 def rollout(scene, policy, c: PhysicsConstants, action_noise: float,
-            noise_seed_path: str, record_obs: bool,
-            perturb, shake) -> RolloutResult:
-    """perturb: a PerturbSpec or None; shake: a ShakeSpec or None (both
-    None = byte-identical to the unperturbed behaviour)."""
+            noise_seed_path: str, record_obs: bool, perturb, shake,
+            arrange) -> RolloutResult:
+    """perturb: a PerturbSpec or None; shake: a ShakeSpec or None;
+    arrange: an ArrangeSpec or None (all None = byte-identical to the
+    plain rollout). With an arrangement the result's `arrange_meta` is the
+    episode meta block; raises ArrangementInfeasible when the arrangement
+    does not apply to the scene or does not survive the still steps.
+    Shake / burst schedules index RECORDED steps (step 0 = the first
+    recorded step, after the still steps)."""
     from toy_wm.eval.truth import make_tracker
     _check_perturb(action_noise, perturb, shake)
     world = World(scene, c)
+    ameta = None
+    if arrange is not None:
+        ameta = apply_arrangement(world, scene, c, arrange, noise_seed_path)
     goals = scene.goals
     tracker = make_tracker(c, scene)
     t_max = c.t_max_two_stage if len(goals) > 1 else c.t_max
@@ -286,11 +435,18 @@ def rollout(scene, policy, c: PhysicsConstants, action_noise: float,
     shk = (draw_shake_schedule(shake, noise_seed_path,
                                len(world.engine.bodies))
            if shake is not None else None)
-    initial_dists = [abs(scene.objects[t_].x0 - gx) for t_, gx in goals]
+    if arrange is None:
+        initial_dists = [abs(scene.objects[t_].x0 - gx) for t_, gx in goals]
+    else:
+        # from the arranged, settled start, not the generated x0
+        initial_dists = [abs(world.engine.bodies[t_].x - gx)
+                         for t_, gx in goals]
     st = _run_steps(world, policy, tracker, t_max, record_obs, noise_rng,
                     action_noise, schedule, shk)
-    return _finish(world, tracker, c, st, record_obs, initial_dists,
-                   perturb is not None, schedule, shk)
+    res = _finish(world, tracker, c, st, record_obs, initial_dists,
+                  perturb is not None, schedule, shk)
+    res.arrange_meta = ameta
+    return res
 
 
 @dataclass

@@ -64,12 +64,12 @@ def fx(tmp_path_factory):
     teach, pert = str(base / "teach"), str(base / "pert")
     run_collection("demos", "", 4, "test_wm_eval_teach", ["all"],
                    "teacher:auto4_v2", 0.0, teach, "", "commanded",
-                   None, None, None)
+                   None, None, None, None)
     run_collection("demos", "", 3, "test_wm_eval_pert", ["all"],
                    "teacher:auto4_v2", 0.0, pert, "", "commanded",
                    PerturbSpec(bursts=3, length=6, motion=1.0, grip_prob=0.5,
                                window=40),
-                   None, ShakeSpec(count=2, speed=8.0, window=40))
+                   None, ShakeSpec(count=2, speed=8.0, window=40), None)
     sets = [("teach", teach), ("pert", pert)]
     for si, (_n, d) in enumerate(sets):
         _stamp(d, si)

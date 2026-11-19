@@ -93,7 +93,7 @@ def test_end_to_end_report_count(tmp_path):
     run_collection("demos", "", 5, "test/mask", tile_bands,
                    "teacher:push_v1", 0.0, out, "", "commanded", PerturbSpec(bursts=2, length=4, motion=0.8,
                                    grip_prob=0.5, window=20),
-                   None, ShakeSpec(count=2, speed=16.0, window=20))
+                   None, ShakeSpec(count=2, speed=16.0, window=20), None)
     with open(out + "/index.json") as f:
         rows = json.load(f)["episodes"]
     kept = [r for r in rows if r["success"]]
