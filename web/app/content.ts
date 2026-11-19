@@ -72,13 +72,6 @@ export const SITE = {
     "Type an instruction and watch a learned robot policy carry it out "
     + "in a tiny 2D world, with a small language model deciding what you "
     + "meant and when the job is done, all running in your browser.",
-  intro:
-    "Two small learned models run live in your browser. A language model "
-    + "reads one camera frame and your words: it works out which object "
-    + "and which destination you mean, and later checks whether the job "
-    + "is done. A controller then pushes, carries or places the object. "
-    + "You can also ask questions about the scene. Nudge the object to "
-    + "see how they cope.",
   modelLink: "How the model works",
 };
 
@@ -89,7 +82,7 @@ export const EXAMPLE = {
   seed: "35",
   say: "put the pink ball on the cyan tile",
   note: "Example scene. Press New scene for a random one. Outcomes vary "
-    + "from scene to scene; Details has the lab’s totals.",
+    + "from scene to scene; the lab’s totals are under How the model works.",
 };
 
 export const TASK = {
@@ -113,14 +106,22 @@ const pairingText = ([o, d]: Pairing) => pairText(OBJ_COLOR_NAMES[o],
   d < TILE_COLOR_NAMES.length ? TILE_COLOR_NAMES[d] : "pedestal");
 export const NEVER_TRAINED_TEXT = NEVER_TRAINED.map(pairingText).join(", ");
 
-/** The text box, the chips and the language-layer panel. */
+/** A destination as a sentence names it: `the cyan tile`, `the pedestal`. */
+const destText = (dw: string) =>
+  dw === "pedestal" ? "the pedestal" : `the ${dw} tile`;
+
+/** The conversation with the language layer: transcript, text box and
+ * chips. */
 export const LANG = {
   boxLabel: "Tell the robot what to do, or ask about the scene",
   boxPlaceholder: "put the red block on the cyan tile",
-  run: "Run",
+  run: "Send",
   chipsLabel: "Examples for this scene",
   chipKinds: { instruction: "Do", two: "Two steps", question: "Ask" },
-  readAs: "Read as",
+  you: "You (as the language model read it)",
+  model: "Language model",
+  queued: "Waiting",
+  queuedHint: "Sent when the current instruction ends.",
   unknownWords: (ws: string[]) => ws.length === 1
     ? `The language model does not know the word “${ws[0]}”. It only `
       + "knows the words of this world (about 130: colours, shapes, "
@@ -131,13 +132,11 @@ export const LANG = {
       + "nothing was run. Try one of the examples.",
   unrouted: "Start an instruction with put, move, place or push, or a "
     + "question with is, can, what, where, how or which. Nothing was run.",
-  routingNote: "An instruction starts with put, move, place or push; a "
-    + "question with is, can, what, where, how or which. The language model has no separate switch for this: "
-    + "the form of the sentence is the signal it was trained on.",
   panelTitle: "Language layer",
+  logLabel: "Conversation with the language layer",
   understood: "Understood",
   understoodNone: "Nothing it can act on",
-  trace: "Its working (the scene as it read it, step by step)",
+  reasoning: "Reasoning",
   working: (p: string) => `Working on ${p}`,
   thinking: "Reading the scene…",
   doneChecks: "Done checks (every 8 steps)",
@@ -149,6 +148,11 @@ export const LANG = {
   endNone: "I can’t find that in this scene",
   endMalformed: "I could not make sense of that",
   endTimeout: "Ran out of time",
+  endReplaced: "Stopped: a new instruction took over from here",
+  endNudged: "Stopped by the nudge below",
+  nudged: (oc: string, dw: string, d: number) => `Nudge: the ${oc} object `
+    + `was moved to ${d.toFixed(1)} u from ${destText(dw)}. Same `
+    + "instruction, fresh time budget.",
   truthTitle: "Lab rule check",
   truthDelivered: (yes: boolean) => yes
     ? "Delivered by the lab’s rule: yes"
@@ -167,21 +171,21 @@ export const LANG = {
   truthNoCheck: "Nothing to check: it named something this scene does "
     + "not contain.",
   answer: "Answer",
-  questionNoRun: "Questions are answered from the current frame; the "
-    + "robot does not move.",
+  questionNoRun: "Answered from the frame at that moment; questions do "
+    + "not move the robot.",
   heldout: "Never demonstrated in training",
   heldoutHint: "Training never included this pairing of object colour and "
     + `destination. The lab holds out four (${NEVER_TRAINED_TEXT}) to test `
-    + "whether the policy can combine what it learned. See Details for how "
-    + "often it manages.",
+    + "whether the policy can combine what it learned. How the model works "
+    + "says how often it manages.",
   nearMiss: "Start from a near miss",
-  nearMissHint: "The object of the first instruction starts 7 to 12 units "
-    + "from its destination (beside the pedestal, for the pedestal) "
-    + "instead of far away.",
-  nearMissNone: "No near-miss start here (it needs an instruction this "
-    + "page can read in this scene, with a legal start), so the normal "
-    + "scene is shown.",
-  waiting: "Type an instruction or a question, or pick an example.",
+  nearMissFirst: "The scene is set up when you send the first "
+    + "instruction.",
+  nearMissNone: "No near-miss start here (the first message must be an "
+    + "instruction this page can read in this scene, with a legal start), "
+    + "so the normal scene is shown.",
+  waiting: "Type an instruction or a question, or pick an example. Each "
+    + "message acts on the scene as it is now.",
   s2ms: (ms: number) => `last language call ${ms.toFixed(0)} ms`,
 };
 
@@ -201,14 +205,10 @@ export const UI = {
   failed: "Error",
   retry: "Retry",
   newScene: "New scene",
-  replay: "Replay",
+  resetScene: "Reset scene",
   pause: "Pause",
   resume: "Resume",
   nudge: "Nudge it",
-  nudgeHint: (lo: number, hi: number) => `Moves the object it is working `
-    + `on ${lo} to ${hi} units off its destination (success needs it within `
-    + `${C.tolSuccess}); the language layer then asks what to do next, `
-    + "with the same instruction and a fresh time budget.",
   timeBar: "Time used",
   timeText: (t: number, max: number) => `step ${t} of ${max}`,
   advanced: "Advanced",
@@ -239,12 +239,9 @@ export const LEGEND = {
   },
 };
 
+/** Sentences the /model write-up uses (app/model/content.ts), and the
+ * labels of the readout at the bottom of the main page. */
 export const DETAILS = {
-  heading: "Details for the curious",
-  headline: "In the lab this model carries out a trained instruction on "
-    + `${fmtFrac(LAB.singleTrained)} fresh scenes, and typed instructions `
-    + `end to end on ${fmtFrac(LAB.systemSingle)}.`,
-  modelLink: "How the model works: architecture, training and full results",
   contract: "Scenes, rendering and physics are bit-exact with the Python "
     + `lab (owned engine, PCG32 seed contract, world version ${WORLD_VERSION}), `
     + "and the success check is a tested twin of the lab’s. Policy "
@@ -316,16 +313,10 @@ export const DETAILS = {
     + `${fmtFrac(LAB.pooledTwo)} (${pct(LAB.pooledTwo)}).`,
   langModel: "The language layer is the median of three language seeds "
     + "by trained rows of the whole-system test, final checkpoint.",
-  routingTitle: "Instruction or question?",
   langCompute: "Browser compute: the language model writes one word per "
     + "pass and keeps what it has already read in a cache, so a done "
     + "check (three short passes) is quick; understanding an instruction "
     + "writes out the whole scene first and takes longer.",
-  langHonest: "The lab rule check under the language panel comes from "
-    + "the simulator, not from either model, so a wrong “done” shows up "
-    + "as such. For instructions the page reads your words itself with "
-    + "the same phrasing rules the training data used; words outside "
-    + "them are checked against what the model understood.",
   tokens: "The instruction reaches the policy only as two token ids (the "
     + "object’s colour; the destination, a tile colour or the pedestal). "
     + "They steer the image encoder and the action decoder; nothing about "
@@ -334,13 +325,6 @@ export const DETAILS = {
     + "denoising passes (expect a short pause on phones). The sampling "
     + "noise uses the browser’s own random stream, so per-scene outcomes "
     + "differ from the lab census; the numbers above are the lab’s.",
-  interactive: "“Nudge it”, the near-miss start and typed text are "
-    + "interactive features of this page. Near-miss scenes use the lab’s "
-    + "recovery-start construction (twinned and tested), but nudges, "
-    + "this page’s random seeds and your own words are not part of any "
-    + "lab census. After a nudge the language layer does not re-read "
-    + "your words; it asks what to do next with the instruction it "
-    + "already understood.",
   goalLab: "Lab wording of the task",
   provenance: "Checkpoint",
   langProvenance: "Language model",

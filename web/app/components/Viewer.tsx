@@ -1,42 +1,63 @@
 "use client";
 
 /**
- * toy-wm viewer: type an instruction or a question. System 2 (the
- * language layer, lib/lang.ts) grounds an instruction once and drives the
- * policy through the loop (lib/loop.ts, twin of toy_wm/lang/loop.py);
- * a question is answered from the current frame. Scenes, rendering AND
+ * toy-wm viewer: a conversation with the language layer about one scene.
+ * System 2 (lib/lang.ts) grounds an instruction once and drives the
+ * policy through the loop (lib/loop.ts, twin of toy_wm/lang/loop.py); a
+ * question is answered from the current frame. Scenes, rendering AND
  * physics are bit-exact contracts with the Python lab (owned engine,
  * PCG32 seeds); see content.ts for all copy and tasks.ts for the URL.
  *
+ * Turn lifecycle. The scene is built only by rebuild() (first load, New
+ * scene, a loaded seed, Reset scene, the near-miss switch, retry); every
+ * message acts on the world as it is. Messages go into a queue that ONE
+ * driver (drive) works through, interleaved with the steps of the
+ * current instruction's run:
+ *  - an instruction stops the current run (at a step boundary) and
+ *    starts a fresh loop on the same world: its own grounding, step
+ *    budget, trackers, policy reset;
+ *  - a question is answered from the frame at the next step boundary,
+ *    then the run carries on;
+ *  - a nudge (not a message) restarts the current instruction as a new
+ *    run from what-now, as before;
+ *  - a link's messages are replayed in order, each waiting for the
+ *    previous instruction's run to end; typing takes over from a replay.
+ *
  * Concurrency rule: onnxruntime-web wasm sessions must not run
- * concurrently, so ONE chain runs everything that touches a runner (the
- * loop, a question), and a new run waits for the previous one to finish.
+ * concurrently, so ONE chain (chainRef) runs everything that touches a
+ * runner: the scene build, then the driver; every runner call is awaited
+ * before the next starts, so a question at a step boundary is safe. A
+ * rebuild bumps genRef, and work of an older generation stops touching
+ * state at its next check.
  */
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NUDGE_MAX, NUDGE_MIN, World } from "../../lib/episode";
 import {
   LangManifest, PEDESTAL, Pair, System2Runner, routeOf,
 } from "../../lib/lang";
 import {
-  LoopOptions, LoopState, PolicyLow, RunnerSystem2, SystemLoop,
-  tMaxForPairs, trackerForPairs,
+  PolicyLow, RunnerSystem2, SystemLoop, tMaxForPairs, trackerForPairs,
 } from "../../lib/loop";
-import { Chip, exampleChips } from "../../lib/phrases";
+import { Chip } from "../../lib/phrases";
 import {
   Manifest, PolicyRunner, progressSessionFactory,
 } from "../../lib/policy";
 import { HI } from "../../lib/raster";
-import { OBJ_COLOR_NAMES, TILE_COLOR_NAMES } from "../../lib/scenes4";
+import { OBJ_COLOR_NAMES, Scene4Spec, TILE_COLOR_NAMES } from "../../lib/scenes4";
+import {
+  Entry, Queued, RunStatus, canSend, conversationSays, enqueueTyped,
+  messageKind, replayQueue, runStatusOf, startingRun, stoppedRun,
+} from "../chat";
 import { EXAMPLE, LANG, SITE, TASK, UI, pairText } from "../content";
 import {
-  Cfg, DEFAULT_CFG, MadeScene, cfgFromQuery, makeScene, queryFromCfg,
-  sameCfg, wordsOf,
+  Cfg, MadeScene, cfgFromQuery, chipsNow, makeScene, meantNow,
+  queryFromCfg, wordsOf,
 } from "../tasks";
-import Details from "./Details";
-import LangPanel, { LangView } from "./LangPanel";
+import Chat from "./Chat";
 import Legend from "./Legend";
+import Readout from "./Readout";
 import ScenePanel, { PanelState, Phase, emptyPanel } from "./ScenePanel";
 import styles from "./viewer.module.css";
 
@@ -44,82 +65,58 @@ const STEP_MS = 100;
 
 interface Progress { frac: number; done: number; total: number }
 
+/** The current instruction's run: its loop, the entry that shows it
+ * (the instruction, or the nudge that restarted it) and what its words
+ * meant on the frame it started on. */
+interface Run { loop: SystemLoop; entryId: number; meant: Pair[] | null }
+
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** The language panel's view of a loop state. */
-function viewOf(st: LoopState, words: string[], made: MadeScene,
-                thinking: boolean, checkable: boolean,
-                groundTrace: string[] | null): LangView {
-  const checks = st.calls.filter((c) => c.kind === "done").map((c) => ({
-    yes: c.answer.length === 1 && c.answer[0] === "yes",
-    counted: !!c.counted }));
-  const end = st.phase !== "ended" && st.phase !== "still"
-    ? null
-    : st.termination === "done" ? "done"
-    : st.termination === "timeout" ? "timeout"
-    : st.reason?.endsWith("_none") ? "none" : "malformed";
-  let truth: LangView["truth"] = null;
-  const against = made.truth ?? st.grounded;
-  if (st.phase === "ended" && st.termination === "done") {
-    truth = { delivered: checkable ? st.success : null,
-              against: checkable ? against : null,
-              fromWords: made.truth !== null, heldDuringRun: false };
-  } else if (st.phase === "ended" && st.termination === "timeout") {
-    const held = st.trackerFiredT >= 0;
-    truth = { delivered: !checkable ? null : held ? null : false,
-              against: checkable ? against : null,
-              fromWords: made.truth !== null, heldDuringRun: held };
-  }
-  return { mode: "instruction", words, thinking,
-           trace: groundTrace, grounded: st.grounded,
-           current: st.pair, checks, end, answer: null, truth,
-           meant: made.truth };
-}
-
 /** x of a destination word in a scene. */
-function destX(made: MadeScene, dw: string): number {
-  if (dw === PEDESTAL) return made.scene.pedX;
+function destX(s: Scene4Spec, dw: string): number {
+  if (dw === PEDESTAL) return s.pedX;
   const ti = (TILE_COLOR_NAMES as readonly string[]).indexOf(dw);
-  return ti === made.scene.tileColors[0] ? made.scene.tileXa
-    : made.scene.tileXb;
+  return ti === s.tileColors[0] ? s.tileXa : s.tileXb;
 }
 
-function slotOf(made: MadeScene, oc: string): number {
+function slotOf(s: Scene4Spec, oc: string): number {
   const ci = (OBJ_COLOR_NAMES as readonly string[]).indexOf(oc);
-  return made.scene.objects.findIndex((o) => o.colorIdx === ci);
+  return s.objects.findIndex((o) => o.colorIdx === ci);
 }
+
+const withRun = (e: Entry, r: RunStatus): Entry =>
+  e.kind === "instruction" || e.kind === "nudge" ? { ...e, run: r } : e;
 
 export default function Viewer() {
   const policyRef = useRef<PolicyRunner | null>(null);
   const s2Ref = useRef<System2Runner | null>(null);
   const worldRef = useRef<World | null>(null);
-  const loopRef = useRef<SystemLoop | null>(null);
   const madeRef = useRef<MadeScene | null>(null);
-  const wordsRef = useRef<string[]>([]);
-  /** the grounding call's trace (kept across a resume after a nudge) */
-  const groundTraceRef = useRef<string[] | null>(null);
+  const runRef = useRef<Run | null>(null);
+  const queueRef = useRef<Queued[]>([]);
+  const entriesRef = useRef<Entry[]>([]);
+  const nextIdRef = useRef(0);
   const genRef = useRef(0);
   const chainRef = useRef<Promise<void>>(Promise.resolve());
   const pausedRef = useRef(false);
-  const loopActiveRef = useRef(false);
   const pendingNudgeRef = useRef<number | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  const [hydrated, setHydrated] = useState(false);
-  const [cfg, setCfg] = useState<Cfg>(DEFAULT_CFG);
-  const [seedInput, setSeedInput] = useState(DEFAULT_CFG.seed);
-  const [text, setText] = useState(DEFAULT_CFG.say ?? "");
-  const [epoch, setEpoch] = useState(0);
+  /** what the scene was built from (its `says` are the replayed link) */
+  const [cfg, setCfg] = useState<Cfg | null>(null);
+  const [seedInput, setSeedInput] = useState("");
+  const [text, setText] = useState("");
   const [manifest, setManifest] = useState<Manifest | null>(null);
   const [langManifest, setLangManifest] = useState<LangManifest | null>(null);
   const [panel, setPanel] = useState<PanelState>(emptyPanel());
-  const [view, setView] = useState<LangView | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [made, setMade] = useState<MadeScene | null>(null);
   const [chips, setChips] = useState<Chip[]>([]);
   const [s2ms, setS2ms] = useState(0);
+  const [entries, setEntriesState] = useState<Entry[]>([]);
+  const [queued, setQueued] = useState<string[]>([]);
+  const [nudgeable, setNudgeable] = useState(false);
 
   const getPolicy = useCallback(() => {
     if (!policyRef.current) policyRef.current = new PolicyRunner();
@@ -130,13 +127,23 @@ export default function Viewer() {
     return s2Ref.current;
   }, []);
 
-  // first load: query string
-  useEffect(() => {
-    const c = cfgFromQuery(new URLSearchParams(window.location.search));
-    setCfg(c);
-    setSeedInput(c.seed);
-    setText(c.say ?? "");
-    setHydrated(true);
+  // ---- transcript and queue state (refs mirrored into React state) ------
+
+  const setEntries = useCallback((f: (es: Entry[]) => Entry[]) => {
+    entriesRef.current = f(entriesRef.current);
+    setEntriesState(entriesRef.current);
+  }, []);
+  const addEntry = useCallback((gen: number, e: Entry) => {
+    if (gen === genRef.current) setEntries((es) => [...es, e]);
+  }, [setEntries]);
+  const patch = useCallback((gen: number, id: number,
+                             f: (e: Entry) => Entry) => {
+    if (gen !== genRef.current) return;
+    setEntries((es) => es.map((e) => e.id === id ? f(e) : e));
+  }, [setEntries]);
+  const setQueue = useCallback((q: Queued[]) => {
+    queueRef.current = q;
+    setQueued(q.map((m) => m.text));
   }, []);
 
   const paint = useCallback((w: World) => {
@@ -154,104 +161,23 @@ export default function Viewer() {
     ctx.putImageData(img, 0, 0);
   }, []);
 
+  const refreshChips = useCallback(() => {
+    const m = madeRef.current, w = worldRef.current;
+    if (m && w) setChips(chipsNow(m.scene, w.engine));
+  }, []);
+
   /** distance of the pair's object to its destination, u */
   const distOf = useCallback((p: Pair | null): number | null => {
     const m = madeRef.current, w = worldRef.current;
     if (!p || !m || !w) return null;
-    const i = slotOf(m, p[0]);
+    const i = slotOf(m.scene, p[0]);
     if (i < 0) return null;
-    return Math.abs(w.engine.bodies[i].x - destX(m, p[1]));
+    return Math.abs(w.engine.bodies[i].x - destX(m.scene, p[1]));
   }, []);
 
-  const loopOptions = useCallback((m: MadeScene): LoopOptions => {
-    const s2 = s2Ref.current as System2Runner;
-    return {
-      kDone: (s2.manifest as LangManifest).k_done,
-      cadence: (s2.manifest as LangManifest).cadence,
-      tMaxFor: (g) => tMaxForPairs(m.truth ?? g),
-      makeTracker: (g) => m.truth ? trackerForPairs(m.scene, m.truth)
-        : g ? trackerForPairs(m.scene, g) : null,
-    };
-  }, []);
+  // ---- models ----------------------------------------------------------
 
-  const newLoop = useCallback((words: string[] | null, grounded: Pair[] | null) => {
-    const m = madeRef.current as MadeScene;
-    const s2 = new RunnerSystem2(s2Ref.current as System2Runner);
-    const loop = new SystemLoop(worldRef.current as World, {
-      ask: async (kind, prompt, frame) => {
-        const a = await s2.ask(kind, prompt, frame);
-        setS2ms(s2.lastMs);
-        return a;
-      },
-    }, new PolicyLow(getPolicy()), words, grounded, loopOptions(m));
-    loopRef.current = loop;
-    return loop;
-  }, [getPolicy, loopOptions]);
-
-  const showLoop = useCallback((loop: SystemLoop, thinking: boolean,
-                                ms: number) => {
-    const st = loop.state;
-    const m = madeRef.current as MadeScene;
-    const checkable = (m.truth ?? st.grounded) !== null
-      && trackerForPairs(m.scene, (m.truth ?? st.grounded) as Pair[]) !== null;
-    const g = st.calls.find((c) => c.kind === "grounding");
-    if (g) groundTraceRef.current = g.trace;
-    setView(viewOf(st, wordsRef.current, m, thinking, checkable,
-                   groundTraceRef.current));
-    const phase: Phase = thinking ? "thinking"
-      : st.phase !== "ended" ? "running"
-      : st.termination === "done" ? "declared"
-      : st.termination === "timeout" ? "timeout" : "refused";
-    setPanel((p) => ({ ...p, phase, t: st.t, tMax: st.tMax ?? p.tMax,
-                       dist: distOf(st.pair ?? st.grounded?.[0] ?? null),
-                       ms }));
-  }, [distOf]);
-
-  /** The loop driver: one loop step per iteration, paced to STEP_MS. A
-   * pending nudge moves the current object and resumes from what-now. */
-  const runLoop = useCallback(async (gen: number) => {
-    const stale = () => gen !== genRef.current;
-    if (loopActiveRef.current || loopRef.current === null) return;
-    loopActiveRef.current = true;
-    try {
-      for (;;) {
-        if (stale()) return;
-        let loop = loopRef.current as SystemLoop;
-        const dx = pendingNudgeRef.current;
-        if (dx !== null) {
-          pendingNudgeRef.current = null;
-          const st = loop.state;
-          const m = madeRef.current as MadeScene;
-          const target = st.pair ?? st.grounded?.[0] ?? null;
-          if (target && st.grounded) {
-            const slot = slotOf(m, target[0]);
-            if (slot >= 0) {
-              (worldRef.current as World).nudgeObject(
-                slot, destX(m, target[1]), dx);
-            }
-            loop = newLoop(null, st.grounded);
-            pausedRef.current = false;
-            setPaused(false);
-            paint(worldRef.current as World);
-          }
-        }
-        if (pausedRef.current) { await sleep(100); continue; }
-        if (loop.ended) return;
-        if (loop.nextStepAsks) showLoop(loop, true, 0);
-        const t0 = performance.now();
-        await loop.step();
-        if (stale()) return;
-        paint(loop.world);
-        showLoop(loop, false, performance.now() - t0);
-        if (loop.ended && pendingNudgeRef.current === null) return;
-        await sleep(Math.max(0, STEP_MS - (performance.now() - t0)));
-      }
-    } finally {
-      loopActiveRef.current = false;
-    }
-  }, [newLoop, paint, showLoop]);
-
-  /** Load the graphs a run needs (once each), with byte progress. */
+  /** Load the graphs a message needs (once each), with byte progress. */
   const loadModels = useCallback(async (gen: number, policy: boolean) => {
     const stale = () => gen !== genRef.current;
     const s2 = getS2();
@@ -283,6 +209,7 @@ export default function Viewer() {
     });
     s2.createSession = factory;
     pr.createSession = factory;
+    if (stale()) return;
     setPanel((p) => ({ ...p, phase: "loading" }));
     setProgress({ frac: 0, done: 0, total: files.length });
     await s2.load();
@@ -290,21 +217,227 @@ export default function Viewer() {
     setProgress(null);
   }, [getPolicy, getS2]);
 
-  const begin = useCallback((gen: number, c: Cfg) => {
-    const prev = chainRef.current;
+  // ---- runs --------------------------------------------------------------
+
+  /** A loop on the current world. `meant` (what the words meant when the
+   * instruction started) sets the budget and the trackers; `prev` is the
+   * observation one step before now (null: at rest or just nudged). */
+  const newLoop = useCallback((words: string[] | null,
+                               grounded: Pair[] | null,
+                               meant: Pair[] | null,
+                               prev: Uint8Array | null) => {
+    const scene = (madeRef.current as MadeScene).scene;
+    const runner = s2Ref.current as System2Runner;
+    const lm = runner.manifest as LangManifest;
+    const s2 = new RunnerSystem2(runner);
+    return new SystemLoop(worldRef.current as World, {
+      ask: async (kind, prompt, frame) => {
+        const a = await s2.ask(kind, prompt, frame);
+        setS2ms(s2.lastMs);
+        return a;
+      },
+    }, new PolicyLow(getPolicy(), prev), words, grounded, {
+      kDone: lm.k_done,
+      cadence: lm.cadence,
+      tMaxFor: (g) => tMaxForPairs(meant ?? g),
+      makeTracker: (g) => {
+        const p = meant ?? g;
+        return p ? trackerForPairs(scene, p) : null;
+      },
+      prevObs: prev,
+    });
+  }, [getPolicy]);
+
+  /** Show a run's state in its entry and the scene panel. */
+  const showRun = useCallback((gen: number, run: Run, thinking: boolean,
+                               ms: number) => {
+    if (gen !== genRef.current) return;
+    const st = run.loop.state;
+    const scene = (madeRef.current as MadeScene).scene;
+    const status = runStatusOf(st, scene, run.meant, thinking);
+    const g = st.calls.find((c) => c.kind === "grounding");
+    patch(gen, run.entryId, (e) => e.kind === "instruction"
+      ? { ...e, run: status, grounded: st.grounded,
+          trace: g ? g.trace : e.trace }
+      : withRun(e, status));
+    setNudgeable(st.grounded !== null && st.termination !== "refused");
+    const phase: Phase = thinking ? "thinking"
+      : st.phase !== "ended" ? "running"
+      : st.termination === "done" ? "declared"
+      : st.termination === "timeout" ? "timeout" : "refused";
+    setPanel((p) => ({ ...p, phase, t: st.t, tMax: st.tMax ?? p.tMax,
+                       dist: distOf(st.pair ?? st.grounded?.[0] ?? null),
+                       ms }));
+  }, [distOf, patch]);
+
+  /** A new instruction: the current run stops where it is, and a fresh
+   * loop starts on the same world. */
+  const startInstruction = useCallback(async (gen: number, text: string,
+                                              words: string[]) => {
+    const prevRun = runRef.current;
+    if (prevRun && !prevRun.loop.ended) {
+      patch(gen, prevRun.entryId,
+            (e) => e.kind === "instruction" || e.kind === "nudge"
+              ? withRun(e, stoppedRun(e.run, "replaced")) : e);
+    }
+    const prev = prevRun ? prevRun.loop.prevObs : null;
+    runRef.current = null;
+    pendingNudgeRef.current = null;
+    pausedRef.current = false;
+    setPaused(false);
+    setNudgeable(false);
+    const m = madeRef.current as MadeScene;
+    const meant = meantNow(m.scene, (worldRef.current as World).engine, words);
+    const id = nextIdRef.current++;
+    addEntry(gen, { kind: "instruction", id, text, words, trace: null,
+                    grounded: null, meant, run: startingRun() });
+    await loadModels(gen, true);
+    if (gen !== genRef.current) return;
+    const run = { loop: newLoop(words, null, meant, prev), entryId: id,
+                  meant };
+    runRef.current = run;
+    showRun(gen, run, true, 0);
+  }, [addEntry, loadModels, newLoop, patch, showRun]);
+
+  /** A question, answered from the frame as it is now. */
+  const answer = useCallback(async (gen: number, text: string,
+                                    words: string[]) => {
+    const id = nextIdRef.current++;
+    addEntry(gen, { kind: "question", id, text, words, trace: null,
+                    answer: null });
+    await loadModels(gen, false);
+    if (gen !== genRef.current) return;
+    setPanel((p) => ({ ...p, phase: "thinking" }));
+    const p = await getS2().predict(
+      (worldRef.current as World).renderObs(), words);
+    if (gen !== genRef.current) return;
+    setS2ms(p.ms);
+    patch(gen, id, (e) => e.kind === "question"
+      ? { ...e, trace: p.trace, answer: p.answer } : e);
+    const run = runRef.current;
+    if (run && !run.loop.ended) showRun(gen, run, false, 0);
+    else setPanel((q) => ({ ...q, phase: "answered", ms: p.ms }));
+  }, [addEntry, getS2, loadModels, patch, showRun]);
+
+  /** One message from the queue. */
+  const send = useCallback(async (gen: number, text: string) => {
+    const words = wordsOf(text);
+    const tok = getS2().tok as NonNullable<System2Runner["tok"]>;
+    const k = messageKind(words, routeOf(words),
+                          tok.tokenize(words.join(" ")).unknown);
+    if (k.kind === "empty") return;
+    if (k.kind === "notice") {
+      addEntry(gen, { kind: "notice", id: nextIdRef.current++, text, words,
+                      notice: k.notice });
+    } else if (k.kind === "question") await answer(gen, text, words);
+    else await startInstruction(gen, text, words);
+  }, [addEntry, answer, getS2, startInstruction]);
+
+  /** Apply a nudge to the current run's object and restart the run from
+   * what-now (same instruction, fresh budget), shown under a nudge line. */
+  const applyNudge = useCallback((gen: number, dx: number) => {
+    const run = runRef.current;
+    const st = run?.loop.state;
+    if (!run || !st || !st.grounded) return;
+    const scene = (madeRef.current as MadeScene).scene;
+    const w = worldRef.current as World;
+    const target = st.pair ?? st.grounded[0];
+    const slot = slotOf(scene, target[0]);
+    if (slot < 0) return;
+    const gx = destX(scene, target[1]);
+    w.nudgeObject(slot, gx, dx);
+    patch(gen, run.entryId,
+          (e) => e.kind === "instruction" || e.kind === "nudge"
+            ? withRun(e, stoppedRun(e.run, "nudged")) : e);
+    const id = nextIdRef.current++;
+    addEntry(gen, { kind: "nudge", id, obj: target[0], dest: target[1],
+                    dist: Math.abs(w.engine.bodies[slot].x - gx),
+                    run: startingRun() });
+    const next = { loop: newLoop(null, st.grounded, run.meant, null),
+                   entryId: id, meant: run.meant };
+    runRef.current = next;
+    pausedRef.current = false;
+    setPaused(false);
+    paint(w);
+    showRun(gen, next, true, 0);
+  }, [addEntry, newLoop, paint, patch, showRun]);
+
+  /** The driver: sends queued messages and applies nudges between steps
+   * of the current run, paced to STEP_MS; returns when nothing is left. */
+  const drive = useCallback(async (gen: number) => {
     const stale = () => gen !== genRef.current;
+    try {
+      for (;;) {
+        if (stale()) return;
+        const run = runRef.current;
+        const running = run !== null && !run.loop.ended;
+        // a new run makes its t = 0 calls (grounding) before anything
+        // else is sent, so every instruction shows what it understood
+        const starting = running && run.loop.state.phase === "start";
+        if (!starting && canSend(queueRef.current, running)) {
+          const [m, ...rest] = queueRef.current;
+          setQueue(rest);
+          await send(gen, m.text);
+          continue;
+        }
+        const dx = pendingNudgeRef.current;
+        if (dx !== null) {
+          pendingNudgeRef.current = null;
+          applyNudge(gen, dx);
+          continue;
+        }
+        if (!running) return;
+        if (pausedRef.current) { await sleep(100); continue; }
+        const loop = run.loop;
+        if (loop.nextStepAsks) showRun(gen, run, true, 0);
+        const t0 = performance.now();
+        await loop.step();
+        if (stale()) return;
+        paint(loop.world);
+        showRun(gen, run, false, performance.now() - t0);
+        if (loop.ended) refreshChips();
+        else await sleep(Math.max(0, STEP_MS - (performance.now() - t0)));
+      }
+    } catch (e) {
+      if (stale()) return;
+      const msg = e instanceof Error ? e.message : String(e);
+      setProgress(null);
+      setPanel((p) => ({ ...p, phase: "error", error: msg }));
+    }
+  }, [applyNudge, paint, refreshChips, send, setQueue, showRun]);
+
+  /** Queue the driver on the chain (a no-op if the running one picks
+   * the work up first). */
+  const kick = useCallback(() => {
+    const gen = genRef.current;
+    const prev = chainRef.current;
+    chainRef.current = (async () => {
+      await prev;
+      if (gen === genRef.current) await drive(gen);
+    })();
+  }, [drive]);
+
+  /** Build the scene from scratch and replay the config's messages. */
+  const rebuild = useCallback((c: Cfg) => {
+    genRef.current += 1;
+    const gen = genRef.current;
+    const stale = () => gen !== genRef.current;
+    runRef.current = null;
+    pendingNudgeRef.current = null;
+    pausedRef.current = false;
+    setEntries(() => []);
+    setQueue(replayQueue(c.says));
+    setCfg(c);
+    setSeedInput(c.seed);
+    setPaused(false);
+    setProgress(null);
+    setNudgeable(false);
+    setChips([]);
+    const prev = chainRef.current;
     chainRef.current = (async () => {
       await prev;
       if (stale()) return;
       try {
-        setProgress(null);
-        setPaused(false);
-        setNotice(null);
-        setView(null);
-        pausedRef.current = false;
-        loopRef.current = null;
-        groundTraceRef.current = null;
-        // the scene first (fast, no model needed)
         const ms = await makeScene(c);
         if (stale()) return;
         madeRef.current = ms;
@@ -314,202 +447,129 @@ export default function Viewer() {
         setPanel({ ...emptyPanel(), phase: "waiting" });
         await sleep(0); // let React mount the canvas
         paint(w);
-        setChips(exampleChips(ms.scene));
-
+        refreshChips();
         const s2 = getS2();
         if (!s2.manifest) {
           const lm = await s2.loadManifest("/model/lang");
           setLangManifest(lm);
           if (stale()) return;
         }
-        if (c.say === null) return;
-        const words = wordsOf(c.say);
-        wordsRef.current = words;
-        const unknown = (s2.tok as NonNullable<typeof s2.tok>)
-          .tokenize(words.join(" ")).unknown;
-        if (unknown.length) { setNotice(LANG.unknownWords(unknown)); return; }
-        const route = routeOf(words);
-        if (route === "empty") return;
-        if (route === "unrouted") { setNotice(LANG.unrouted); return; }
-
-        await loadModels(gen, route === "instruction");
-        if (stale()) return;
-
-        if (route === "question") {
-          setView({ mode: "question", words, thinking: true, trace: null,
-                    grounded: null, current: null, checks: [], end: null,
-                    answer: null, truth: null, meant: null });
-          setPanel((p) => ({ ...p, phase: "thinking" }));
-          const p = await s2.predict(w.renderObs(), words);
-          if (stale()) return;
-          setS2ms(p.ms);
-          setView({ mode: "question", words, thinking: false,
-                    trace: p.trace, grounded: null, current: null,
-                    checks: [], end: null, answer: p.answer, truth: null,
-                    meant: null });
-          setPanel((q) => ({ ...q, phase: "answered", ms: p.ms }));
-          return;
-        }
-        const loop = newLoop(words, null);
-        showLoop(loop, true, 0);
-        await runLoop(gen);
       } catch (e) {
         if (stale()) return;
         const msg = e instanceof Error ? e.message : String(e);
-        setProgress(null);
         setPanel((p) => ({ ...p, phase: "error", error: msg }));
+        return;
       }
+      await drive(gen);
     })();
-  }, [getS2, loadModels, newLoop, paint, runLoop, showLoop]);
+  }, [drive, getS2, paint, refreshChips, setEntries, setQueue]);
 
-  // (re)start whenever the scene or the text changes
+  // first load: the query string
   useEffect(() => {
-    if (!hydrated) return;
-    genRef.current += 1;
-    pendingNudgeRef.current = null;
-    begin(genRef.current, cfg);
-  }, [hydrated, cfg, epoch, begin]);
+    rebuild(cfgFromQuery(new URLSearchParams(window.location.search)));
+    // stop all work on unmount
+    return () => { genRef.current += 1; };
+  }, [rebuild]);
 
-  // stop the loop on unmount
-  useEffect(() => () => { genRef.current += 1; }, []);
-
-  // shareable URL
+  // shareable URL: the seed and the conversation's messages
+  const says = useMemo(() => conversationSays(entries, queued),
+                       [entries, queued]);
+  const query = useMemo(() => cfg === null ? null
+    : queryFromCfg({ ...cfg, says }), [cfg, says]);
   useEffect(() => {
-    if (!hydrated) return;
+    if (query === null) return;
     try {
-      window.history.replaceState(null, "", `?${queryFromCfg(cfg)}`);
+      window.history.replaceState(null, "", `?${query}`);
     } catch { /* ignore */ }
-  }, [hydrated, cfg]);
+  }, [query]);
 
-  const restart = () => setEpoch((e) => e + 1);
-  const loadSeed = (s: string) => {
-    const seed = s.trim();
-    if (!seed) return;
-    setSeedInput(seed);
-    if (seed === cfg.seed) restart();
-    else setCfg({ ...cfg, seed });
-  };
-  const newScene = () => {
-    // a new scene keeps no text: its colours and positions differ
-    const seed = String(Math.floor(Math.random() * 1e9));
-    setSeedInput(seed);
-    setText("");
-    setCfg({ ...cfg, seed, say: null });
-  };
-  const say = (t: string) => {
+  // ---- controls ------------------------------------------------------------
+
+  const seed = cfg?.seed ?? EXAMPLE.seed;
+  const nearMiss = cfg?.nearMiss ?? false;
+  const chatEmpty = entries.length === 0 && queued.length === 0;
+
+  const sendText = (t: string) => {
     const s = t.trim();
-    setText(s);
-    const next = { ...cfg, say: s === "" ? null : s };
-    if (sameCfg(next, cfg)) restart();
-    else setCfg(next);
+    if (wordsOf(s).length === 0) return;
+    setText("");
+    // a near-miss start is built for the first message: on an untouched
+    // scene the first message sets the scene up
+    if (nearMiss && entriesRef.current.length === 0
+        && queueRef.current.length === 0) {
+      rebuild({ seed, says: [s], nearMiss });
+      return;
+    }
+    setQueue(enqueueTyped(queueRef.current, s));
+    kick();
   };
+  const fresh = (s: string) => rebuild({ seed: s, says: [], nearMiss });
+  const loadSeed = (s: string) => { if (s.trim()) fresh(s.trim()); };
+  const newScene = () => fresh(String(Math.floor(Math.random() * 1e9)));
+  const resetScene = () => fresh(seed);
+  const resend = (nm: boolean) => rebuild({ seed, says, nearMiss: nm });
   const nudge = () => {
-    if (loopRef.current === null || !loopRef.current.state.grounded) return;
+    if (!nudgeable) return;
     pendingNudgeRef.current = (Math.random() < 0.5 ? -1 : 1)
       * (NUDGE_MIN + (NUDGE_MAX - NUDGE_MIN) * Math.random());
-    if (loopActiveRef.current) return;
-    const gen = genRef.current;
-    const prev = chainRef.current;
-    chainRef.current = (async () => {
-      await prev;
-      if (gen !== genRef.current) return;
-      await runLoop(gen);
-    })();
+    kick();
   };
   const togglePause = () => {
     pausedRef.current = !pausedRef.current;
     setPaused(pausedRef.current);
   };
 
-  const ended = panel.phase === "declared" || panel.phase === "timeout";
-  const canNudge = view?.mode === "instruction" && view.grounded !== null
-    && (panel.phase === "running" || ended);
-  const isExample = sameCfg(cfg, DEFAULT_CFG);
-  const label = view?.current
-    ? LANG.working(pairText(view.current[0], view.current[1]))
+  const live = [...entries].reverse().find(
+    (e) => e.kind === "instruction" || e.kind === "nudge");
+  const current = live && (live.kind === "instruction" || live.kind === "nudge")
+    && live.run.end === null ? live.run.current : null;
+  const label = current ? LANG.working(pairText(current[0], current[1]))
     : TASK.name;
+  const canNudge = nudgeable && panel.phase !== "loading";
 
   return (
     <main className={styles.page}>
       <header>
         <h1 className={styles.h1}>{SITE.heading}</h1>
-        <p className={styles.lede}>{SITE.intro}</p>
         <p className={styles.modelLink}>
           <Link href="/model">{SITE.modelLink}</Link>
         </p>
-      </header>
-
-      <form className={styles.ask}
-        onSubmit={(e) => { e.preventDefault(); say(text); }}>
-        <label htmlFor="say">{LANG.boxLabel}</label>
-        <div className={styles.askRow}>
-          <input id="say" className={styles.input} value={text}
-            placeholder={LANG.boxPlaceholder} spellCheck={false}
-            autoComplete="off" autoCapitalize="none"
-            onChange={(e) => setText(e.target.value)} />
-          <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`}>
-            {LANG.run}</button>
-        </div>
-        {notice && (
-          <p className={styles.notice} role="alert">{notice}</p>)}
-        {chips.length > 0 && (
-          <div className={styles.field}>
-            <span className={styles.small}>{LANG.chipsLabel}</span>
-            <ul className={styles.chips}>
-              {chips.map((c) => (
-                <li key={c.text}>
-                  <button type="button" className={styles.chip}
-                    onClick={() => say(c.text)}>
-                    <span className={styles.chipKind}>
-                      {LANG.chipKinds[c.kind]}</span>{c.text}
-                  </button>
-                </li>))}
-            </ul>
-          </div>)}
-        {isExample && (
+        {seed === EXAMPLE.seed && !nearMiss && (
           <p className={styles.exampleNote}>{EXAMPLE.note}</p>)}
-      </form>
-
-      <div className={styles.instr}>
-        <div className={styles.field}>
-          <label className={styles.check}>
-            <input type="checkbox" checked={cfg.nearMiss}
-              onChange={(e) => setCfg({ ...cfg,
-                                        nearMiss: e.target.checked })} />
-            {LANG.nearMiss}
-          </label>
-          <span className={styles.small}>
-            {cfg.nearMiss && made?.nearMissUnavailable
-              ? LANG.nearMissNone : LANG.nearMissHint}
-          </span>
-        </div>
-      </div>
+      </header>
 
       <div className={styles.controls}>
         <button type="button" className={styles.btn} onClick={newScene}>
           {UI.newScene}</button>
-        <button type="button" className={styles.btn} onClick={restart}>
-          {UI.replay}</button>
+        <button type="button" className={styles.btn} onClick={resetScene}>
+          {UI.resetScene}</button>
         <button type="button" className={styles.btn} onClick={togglePause}
           disabled={panel.phase !== "running" && panel.phase !== "thinking"}>
           {paused ? UI.resume : UI.pause}</button>
         <button type="button" className={styles.btn} onClick={nudge}
-          disabled={!canNudge} aria-describedby="nudge-hint">
+          disabled={!canNudge}>
           {UI.nudge}</button>
       </div>
 
-      <p id="nudge-hint" className={styles.small}>
-        {UI.nudgeHint(NUDGE_MIN, NUDGE_MAX)}</p>
+      <div className={styles.field}>
+        <label className={styles.check}>
+          <input type="checkbox" checked={nearMiss}
+            onChange={(e) => resend(e.target.checked)} />
+          {LANG.nearMiss}
+        </label>
+        {nearMiss && (chatEmpty || made?.nearMissUnavailable) && (
+          <span className={styles.small}>
+            {chatEmpty ? LANG.nearMissFirst : LANG.nearMissNone}</span>)}
+      </div>
 
       <div className={styles.stage}>
         <ScenePanel label={label} panel={panel} paused={paused}
-          canvasRef={canvasRef} progress={progress} onRetry={restart} />
-        {view ? <LangPanel v={view} /> : (
-          <section className={styles.lang}>
-            <h2 className={styles.h2}>{LANG.panelTitle}</h2>
-            <p className={styles.small}>{LANG.waiting}</p>
-          </section>)}
+          canvasRef={canvasRef} progress={progress}
+          onRetry={() => resend(nearMiss)} />
+        <Chat entries={entries} queued={queued} chips={chips} text={text}
+          onText={setText} onSend={sendText} />
       </div>
+
       <Legend />
 
       <details className={styles.disclosure}>
@@ -529,7 +589,7 @@ export default function Viewer() {
         </div>
       </details>
 
-      <Details manifest={manifest} langManifest={langManifest} panel={panel}
+      <Readout manifest={manifest} langManifest={langManifest} panel={panel}
         s2ms={s2ms} />
     </main>
   );

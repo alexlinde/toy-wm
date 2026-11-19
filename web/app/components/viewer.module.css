@@ -9,11 +9,8 @@
 
 .h1 { font-size: 1.5rem; line-height: 1.2; margin-bottom: 6px; }
 .h2 { font-size: 1.05rem; margin-bottom: 4px; }
-.h3 { font-size: 0.95rem; margin: 12px 0 4px; }
-.lede { font-size: 1.05rem; max-width: 62ch; }
 .modelLink { margin-top: 6px; font-size: 0.95rem; font-weight: 600; }
 .modelLink a { color: var(--accent); }
-.disclosureBody a { color: var(--accent); font-weight: 600; }
 .muted { color: var(--muted); font-size: 0.9rem; }
 .small { color: var(--muted); font-size: 0.8rem; }
 .mono { font-family: var(--font-geist-mono), ui-monospace, monospace;
@@ -56,17 +53,14 @@
   font-weight: 600; padding: 2px 10px; border-radius: 999px;
   background: var(--warn-bg); color: var(--warn-fg);
   border: 1px solid currentColor; }
-.instr { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-start; }
 .notice { margin-top: 6px; font-size: 0.85rem; color: var(--warn-fg);
   max-width: 70ch; }
-.exampleNote { font-size: 0.85rem; color: var(--muted); margin-top: 6px;
+.exampleNote { font-size: 0.85rem; color: var(--muted); margin-top: 4px;
   max-width: 70ch; }
 .controls { display: flex; flex-wrap: wrap; gap: 10px 12px;
             align-items: flex-end; }
 
 /* panels */
-.panels { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px;
-          max-width: 520px; width: 100%; }
 .panel { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .canvas {
   width: 100%; aspect-ratio: 1 / 1; height: auto;
@@ -78,7 +72,6 @@
 .badge { font-weight: 600; font-size: 0.85rem; padding: 3px 10px;
          border-radius: 999px; border: 1px solid currentColor; }
 .toneInfo { background: var(--info-bg); color: var(--info-fg); }
-.toneOk { background: var(--ok-bg); color: var(--ok-fg); }
 .toneWarn { background: var(--warn-bg); color: var(--warn-fg); }
 .toneErr { background: var(--err-bg); color: var(--err-fg); }
 .bar { height: 8px; background: var(--track); border-radius: 4px;
@@ -103,6 +96,10 @@
 .swatch { width: 36px; height: 36px; flex: none; border-radius: 3px;
           border: 1px solid var(--border); }
 
+/* the readout at the bottom of the page */
+.readout { display: flex; flex-direction: column; gap: 4px;
+           overflow-wrap: anywhere; }
+
 /* disclosures */
 .disclosure { border: 1px solid var(--border); border-radius: 8px;
               background: var(--card); }
@@ -112,28 +109,24 @@
                   flex-direction: column; gap: 12px; font-size: 0.9rem;
                   max-width: 80ch; }
 
-
-/* the text box and example chips */
-.ask { display: flex; flex-direction: column; gap: 8px; }
-.ask > label { font-weight: 600; font-size: 0.95rem; }
+/* the text box and example chips (the bottom of the conversation) */
+.ask { display: flex; flex-direction: column; gap: 6px; }
+.ask > label { font-weight: 600; font-size: 0.9rem; }
 .askRow { display: flex; gap: 8px; flex-wrap: wrap; }
 .askRow .input { flex: 1 1 240px; }
-.chips { display: flex; flex-wrap: wrap; gap: 6px 8px; list-style: none; }
+/* the examples are one row that scrolls sideways (as in toy-cot), so the
+   transcript keeps its height and the text box stays under it */
+.chips { display: flex; gap: 6px 8px; list-style: none; overflow-x: auto;
+         padding-bottom: 6px; scroll-snap-type: x proximity;
+         scrollbar-width: thin; -webkit-overflow-scrolling: touch; }
+.chips > li { flex: none; scroll-snap-align: start; }
 .chip {
   font: inherit; font-size: 0.85rem; cursor: pointer; text-align: left;
   padding: 5px 12px; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--card); color: var(--fg); max-width: 100%;
-  overflow-wrap: anywhere;
+  background: var(--card); color: var(--fg); white-space: nowrap;
 }
 .chip:hover { border-color: var(--accent); }
-/* narrow screens: the examples are one row that scrolls sideways, so the
-   scene stays near the text box */
-@media (max-width: 640px) {
-  .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px;
-           scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; }
-  .chips > li { flex: none; scroll-snap-align: start; }
-  .chip { white-space: nowrap; overflow-wrap: normal; max-width: none; }
-}
+.chipsWrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .chipKind { font-size: 0.7rem; text-transform: uppercase;
             letter-spacing: 0.06em; color: var(--muted); font-weight: 600;
             margin-right: 6px; }
@@ -144,15 +137,39 @@
 @media (min-width: 860px) {
   .stage { grid-template-columns: minmax(0, 520px) minmax(0, 1fr); }
 }
-.lang { border: 1px solid var(--border); border-radius: 8px;
-        background: var(--card); padding: 12px 16px; display: flex;
-        flex-direction: column; gap: 8px; font-size: 0.95rem; min-width: 0;
-        overflow-wrap: anywhere; }
+
+/* the conversation (after toy-cot's ChatLog): a transcript that scrolls
+   inside the column, chips and the text box below it */
+.chat { border: 1px solid var(--border); border-radius: 8px;
+        background: var(--card); padding: 12px 14px; display: flex;
+        flex-direction: column; gap: 10px; min-width: 0; }
+.log { list-style: none; overflow-y: auto; overscroll-behavior: contain;
+       display: flex; flex-direction: column; gap: 14px;
+       min-height: 160px; max-height: 60vh; padding: 4px 4px 4px 0;
+       font-size: 0.92rem; overflow-wrap: anywhere; }
+@media (min-width: 860px) {
+  /* as tall as the scene beside it; the transcript takes what is left */
+  .chat { align-self: stretch; }
+  .log { flex: 1 1 0; max-height: none; min-height: 240px;
+         contain: size; }
+}
+.empty { color: var(--muted); font-size: 0.9rem; margin: auto 0;
+         text-align: center; padding: 16px 8px; }
+.turn { display: flex; flex-direction: column; gap: 6px; }
+.msgUser { align-self: flex-end; max-width: 85%;
+           background: var(--info-bg); color: var(--info-fg);
+           border-radius: 12px 12px 2px 12px; padding: 6px 12px; }
+.msgQueued { opacity: 0.6; }
+.queuedNote { align-self: flex-end; }
+.msgModel { display: flex; flex-direction: column; gap: 6px;
+            border-left: 2px solid var(--border); padding-left: 10px; }
+.event { font-size: 0.8rem; color: var(--muted); text-align: center;
+         border-top: 1px dashed var(--border);
+         border-bottom: 1px dashed var(--border); padding: 4px 8px; }
 .langKey { font-size: 0.7rem; text-transform: uppercase;
            letter-spacing: 0.08em; color: var(--muted); font-weight: 600;
            margin-right: 6px; }
-.trace > summary { cursor: pointer; font-size: 0.85rem; color: var(--muted); }
-.trace p { margin-top: 6px; font-size: 0.8rem; }
+.trace { font-size: 0.78rem; color: var(--muted); line-height: 1.6; }
 .checks { display: flex; flex-direction: column; gap: 4px; }
 .checkList { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; }
 .check1 { width: 22px; height: 22px; border-radius: 50%; display: flex;

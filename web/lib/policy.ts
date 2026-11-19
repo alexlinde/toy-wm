@@ -155,11 +155,14 @@ export class PolicyRunner {
     return this.cond !== null && this.eps !== null;
   }
 
-  /** Start a new episode: empty action buffer, no previous frame, the
-   * noise stream back at its fixed seed (so a replay is identical). */
-  reset(): void {
+  /** Start a new episode: empty action buffer, the noise stream back at
+   * its fixed seed (so a replay is identical). `prev` is the observation
+   * one control step before the first act: null for a world at rest (the
+   * lab's t = 0, where obs_tm1 = obs_t), or the real previous frame when
+   * the page starts an instruction on a world that is still moving. */
+  reset(prev: Uint8Array | null): void {
     this.buffer = [];
-    this.prevFrame = null;
+    this.prevFrame = prev;
     this.noise = new SceneRandom(NOISE_SEED);
   }
 

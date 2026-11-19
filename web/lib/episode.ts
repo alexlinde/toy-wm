@@ -84,6 +84,11 @@ export class PairsTracker {
     return Math.max(...this.parts.map((p) => p.dist(eng)));
   }
 
+  /** This step's condition for every pair (no hold bookkeeping). */
+  ok(eng: Engine): boolean {
+    return this.parts.every((p) => p.ok(eng));
+  }
+
   update(eng: Engine): boolean {
     let all = true;
     for (const p of this.parts) all = p.ok(eng) && all;

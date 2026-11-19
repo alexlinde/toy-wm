@@ -5,8 +5,10 @@ The public page at https://toy-wm.vercel.app (Vercel project
 simulated world, the policy and the language layer. There is no inference
 server. Design: `../research/2026-08-20_web_viewer_design.md`.
 
-- `/` — the viewer. Type an instruction or a question
-  (`?seed=&say=<text>[&nm=1]` links reproduce an episode exactly).
+- `/` — the viewer: a conversation about one scene. Each instruction or
+  question acts on the world as the previous one left it
+  (`?seed=&say=<text>[&say=<text>...][&nm=1]` links rebuild the scene and
+  replay the messages in order).
 - `/model` — the write-up: architecture, training regime, full results.
 
 ## Layout

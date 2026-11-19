@@ -24,6 +24,13 @@
  * `resume` (a page feature with no Python counterpart, used after a
  * nudge) starts a new run from what_now on an already grounded
  * instruction: parse once, as amendment #12 requires.
+ *
+ * A loop need not start at world time 0: the page runs each instruction
+ * on the world as the previous one left it. Everything here is relative
+ * to the loop's own start (t, the budget, both trackers, the done-check
+ * cadence); the only thing carried in is `prevObs`, the observation one
+ * control step before the start, so the policy sees the world's real
+ * motion (see PolicyLow).
  */
 
 import { PairsTracker, World } from "./episode";
@@ -102,6 +109,9 @@ export interface LoopOptions {
   /** a fresh truth tracker (the episode's from t = 0, and one more at the
    * declaration); null: nothing to check against */
   makeTracker: (grounded: Pair[] | null) => Tracker | null;
+  /** the observation one control step before this loop starts (null: the
+   * world is at rest, or was just moved by hand) */
+  prevObs: Uint8Array | null;
   onCall?: (c: CallRecord, s: LoopState) => void;
 }
 
@@ -115,6 +125,7 @@ export class SystemLoop {
   private epTracker: Tracker | null = null;
   private hold: Tracker | null = null;
   private frame: Uint8Array | null = null;
+  private prev: Uint8Array | null;
   private stillGrip = 0;
 
   /** words: the user's words (grounding first), or null with
@@ -134,6 +145,7 @@ export class SystemLoop {
     this.low = low;
     this.opt = opt;
     this.words = words;
+    this.prev = opt.prevObs;
     this.state = {
       phase: "start", t: 0, tMax: null, grounded, pair: null,
       canonical: grounded ? canonicalPrompt(grounded) : null, consec: 0,
@@ -146,6 +158,13 @@ export class SystemLoop {
 
   get ended(): boolean {
     return this.state.phase === "ended";
+  }
+
+  /** The observation one control step before the world's current state
+   * (the one carried in until this loop has stepped the world). A loop
+   * that follows this one on the same world starts from it. */
+  get prevObs(): Uint8Array | null {
+    return this.prev;
   }
 
   /** The next step makes a System 2 call (the t = 0 calls, or a control
@@ -246,6 +265,7 @@ export class SystemLoop {
       const a = [Math.max(-1, Math.min(1, raw[0])),
                  Math.max(-1, Math.min(1, raw[1])), raw[2]];
       st.actions.push(a);
+      this.prev = this.frame;
       this.world.step(a);
       this.trackEpisode();
       st.t += 1;
@@ -267,6 +287,7 @@ export class SystemLoop {
     const cap = STILL_CAP_FACTOR * C.holdSteps;
     const a = [0, 0, this.stillGrip];
     st.actions.push(a);
+    this.prev = this.frame;
     this.world.step(a);
     const fired = this.hold !== null && this.hold.update(this.world.engine);
     this.trackEpisode();
@@ -338,18 +359,22 @@ export class RunnerSystem2 implements System2Like {
 }
 
 /** The policy under the loop (loop.CheckpointLow): the first pair starts
- * a fresh episode runner; a switch drops the plan so the next act
- * re-plans from the current observation under the new instruction. */
+ * a fresh episode runner (fixed noise seed, empty plan, `prev` as its
+ * previous frame: null at rest, as at the lab's t = 0); a switch drops
+ * the plan so the next act re-plans from the current observation under
+ * the new instruction. */
 export class PolicyLow implements LowLevel {
   private readonly runner: PolicyRunner;
+  private readonly prev: Uint8Array | null;
   private instr: number[] | null = null;
 
-  constructor(runner: PolicyRunner) {
+  constructor(runner: PolicyRunner, prev: Uint8Array | null) {
     this.runner = runner;
+    this.prev = prev;
   }
 
   setPair(pair: Pair): void {
-    if (this.instr === null) this.runner.reset();
+    if (this.instr === null) this.runner.reset(this.prev);
     else this.runner.dropPlan();
     this.instr = pairIds(pair);
   }

@@ -5,10 +5,11 @@
  *    the current scene (so every chip is something System 2 was trained
  *    to read);
  *  - the honest check: tasks.parse_clauses + resolve_obj / resolve_dest
- *    read the user's words against the scene at t = 0, giving the pairs
- *    the words really mean (bookkeeping only, as loop.py computes truth;
- *    the loop never sees them). Words outside the grammar have no truth
- *    pairs.
+ *    read the user's words against the frame the instruction starts on
+ *    (the lab's t = 0; on the page, the world as the previous message
+ *    left it), giving the pairs the words really mean (bookkeeping only,
+ *    as loop.py computes truth; the loop never sees them). Words outside
+ *    the grammar have no truth pairs.
  * Positions are whole units (tasks.ux); a tie is unresolvable. Fixture:
  * web/fixtures/lang_io.json `grammar` and the grounding samples
  * (tests/lang_io.test.ts).
@@ -245,11 +246,13 @@ function clauseText(verb: string, op: string[], prep: string,
  * colour, the pedestal by colour + shape, a position reference, a
  * tile by its relation to the pedestal), two two-step instructions
  * (distinct objects and destinations, as the generator draws them) and
- * three questions (where, holding, which is left). A template whose
- * reference does not pick out one thing here is skipped.
+ * three questions (where, holding, which is left). Positions are the
+ * objects' x (null: their start x0), so the chips follow a scene whose
+ * objects have moved. A template whose reference does not pick out one
+ * thing here is skipped.
  */
-export function exampleChips(s: Scene4Spec): Chip[] {
-  const f = factsOf(s, null);
+export function exampleChips(s: Scene4Spec, xs: number[] | null): Chip[] {
+  const f = factsOf(s, xs);
   const [o0, o1] = f.objects;
   const byX = [...f.tiles].sort((a, b) => a.x - b.x);
   const [tL, tR] = byX;

@@ -76,7 +76,7 @@ describe.skipIf(!SUITE && !SPEC)("browser-build episodes (onnxruntime-node)", ()
       const extra = [];
       for (const seed of [null, ...noise]) {
         const ep = new Episode(scene);
-        runner.reset();
+        runner.reset(null);
         if (seed !== null) runner.seedNoise(seed);
         let st = ep.status;
         while (!st.done) st = await ep.tick(runner);

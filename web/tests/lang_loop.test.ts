@@ -62,6 +62,67 @@ function actionsOf(r: Rec): Float32Array {
   return new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
 }
 
+describe("a loop that starts where another left the world", () => {
+  it("carries the previous observation; its own clock, budget and "
+     + "policy reset", async () => {
+    const r = (fx.episodes as Rec[]).find((e) => e.termination === "done"
+      && e.true_slots.length === 1) as Rec;
+    const scene = sceneOf(r);
+    const world = new World(scene);
+    const acts = actionsOf(r);
+    let ci = 0, ai = 0;
+    const s2: System2Like = {
+      async ask(): Promise<Answer> {
+        const c = r.calls[ci++];
+        return { trace: c.trace, answer: c.answer };
+      },
+    };
+    const low: LowLevel = {
+      setPair() {},
+      async act() {
+        const a = [acts[3 * ai], acts[3 * ai + 1], acts[3 * ai + 2]];
+        ai++;
+        return a;
+      },
+    };
+    const opts = {
+      kDone: r.k_done, cadence: r.cadence, tMaxFor: tMaxForPairs,
+      makeTracker: (g: Pair[] | null) => g ? trackerForPairs(scene, g) : null,
+    };
+    const first = new SystemLoop(world, s2, low, r.words, null,
+                                 { ...opts, prevObs: null });
+    await first.step(); // the t = 0 calls: no world step
+    expect(first.prevObs).toBeNull();
+    let before: Uint8Array | null = null;
+    while (first.state.t < 5) {
+      before = world.renderObs();
+      await first.step();
+    }
+    expect(first.prevObs).toEqual(before);
+    // interrupted at t = 5: a resumed instruction on the same world
+    const grounded = first.state.grounded as Pair[];
+    const resets: (Uint8Array | null)[] = [];
+    const fakeRunner = {
+      reset(p: Uint8Array | null) { resets.push(p); },
+      dropPlan() {},
+      async act() { return [0, 0, 0]; },
+    } as unknown as PolicyRunner;
+    const ask2: System2Like = {
+      async ask() { return { trace: [], answer: [...grounded[0]] }; },
+    };
+    const second = new SystemLoop(world, ask2,
+      new PolicyLow(fakeRunner, first.prevObs), null, grounded,
+      { ...opts, prevObs: first.prevObs });
+    expect(second.state.t).toBe(0);
+    expect(second.state.tMax).toBe(tMaxForPairs(grounded));
+    expect(second.prevObs).toBe(first.prevObs);
+    await second.step();
+    expect(second.state.pair).toEqual(grounded[0]);
+    expect(resets).toEqual([first.prevObs]);
+    expect(second.prevObs).toBe(first.prevObs); // no world step yet
+  });
+});
+
 describe("loop twin vs Python transcripts (stub System 2 + stub low level)", () => {
   const eps: Rec[] = fx.episodes;
 
@@ -105,7 +166,7 @@ describe("loop twin vs Python transcripts (stub System 2 + stub low level)", () 
       const loop = new SystemLoop(world, s2, low, r.words, null, {
         kDone: r.k_done, cadence: r.cadence,
         tMaxFor: () => tMaxForPairs(r.true_pairs),
-        makeTracker: () => new PairsTracker(truth),
+        makeTracker: () => new PairsTracker(truth), prevObs: null,
       });
       loopRef.l = loop;
       const st = await loop.run();
@@ -174,10 +235,11 @@ describe("end to end: real ONNX System 2 + the exported policy", () => {
         return a;
       },
     };
-    const loop = new SystemLoop(new World(scene), timed, new PolicyLow(pr),
+    const loop = new SystemLoop(new World(scene), timed, new PolicyLow(pr, null),
       words, null, {
         kDone: lm.k_done, cadence: lm.cadence, tMaxFor: tMaxForPairs,
         makeTracker: (g) => trackerForPairs(scene, truth ?? g ?? []),
+        prevObs: null,
       });
     const st = await loop.run();
     expect(["done", "refused", "timeout"]).toContain(st.termination);

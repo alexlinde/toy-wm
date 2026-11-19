@@ -1,13 +1,21 @@
-/** Task wiring (scene, typed text, URL state). Copy lives in content.ts.
+/** Task wiring (scene, the conversation, URL state). Copy lives in
+ * content.ts.
  *
- * URL: ?seed=<seed>&say=<url-encoded text>[&nm=1]
- * e.g. ?seed=35&say=put%20the%20pink%20ball%20on%20the%20cyan%20tile.
- * The text is what the user typed: an instruction for the language layer
- * to ground and carry out, or a question about the scene. No `say` shows
- * the scene and waits for text. No seed opens the example. */
+ * URL: ?seed=<seed>[&say=<text>]...[&nm=1]
+ * e.g. ?seed=35&say=put%20the%20pink%20ball%20on%20the%20cyan%20tile
+ *        &say=where%20is%20the%20pink%20ball
+ * Each `say` is one message the user sent, in order: an instruction for
+ * the language layer to ground and carry out, or a question about the
+ * scene. Opening a link builds the seed's scene and replays the
+ * messages in order on it. No `say` shows the scene and waits for text.
+ * No seed opens the example. */
 
+import { Engine } from "../lib/engine";
 import { Pair, preprocessText } from "../lib/lang";
-import { Facts, factsOf, slotsOf, truthPairs } from "../lib/phrases";
+import { trackerForPairs } from "../lib/loop";
+import {
+  Chip, exampleChips, factsOf, slotsOf, truthPairs,
+} from "../lib/phrases";
 import {
   RecoveryInfeasible, Scene4Spec, generateScene4, recoveryScene4,
 } from "../lib/scenes4";
@@ -15,35 +23,32 @@ import { EXAMPLE } from "./content";
 
 export interface Cfg {
   seed: string;
-  /** the typed text (null: nothing asked yet) */
-  say: string | null;
-  /** near-miss start */
+  /** the messages sent, in order (empty: nothing asked yet) */
+  says: string[];
+  /** near-miss start (for the first message's instruction) */
   nearMiss: boolean;
 }
 
 export const DEFAULT_CFG: Cfg = {
-  seed: EXAMPLE.seed, say: EXAMPLE.say, nearMiss: false,
+  seed: EXAMPLE.seed, says: [EXAMPLE.say], nearMiss: false,
 };
 
-/** ?seed=..&say=..[&nm=1]; anything else in the query (e.g. the retired
- * obj / dest) is ignored. No seed opens the example scene. */
+/** ?seed=..&say=..&say=..[&nm=1]; empty messages are dropped; anything
+ * else in the query (e.g. the retired obj / dest) is ignored. No seed
+ * opens the example scene. */
 export function cfgFromQuery(q: URLSearchParams): Cfg {
   const seed = (q.get("seed") ?? "").trim();
   if (!seed) return DEFAULT_CFG;
-  const say = (q.get("say") ?? "").trim();
-  return { seed, say: say === "" ? null : say, nearMiss: q.get("nm") === "1" };
+  const says = q.getAll("say").map((s) => s.trim()).filter((s) => s !== "");
+  return { seed, says, nearMiss: q.get("nm") === "1" };
 }
 
 export function queryFromCfg(c: Cfg): string {
   const q = new URLSearchParams();
   q.set("seed", c.seed);
-  if (c.say !== null) q.set("say", c.say);
+  for (const s of c.says) q.append("say", s);
   if (c.nearMiss) q.set("nm", "1");
   return q.toString();
-}
-
-export function sameCfg(a: Cfg, b: Cfg): boolean {
-  return queryFromCfg(a) === queryFromCfg(b);
 }
 
 /** One base scene per seed. */
@@ -62,43 +67,54 @@ export function wordsOf(text: string): string[] {
 
 export interface MadeScene {
   scene: Scene4Spec;
-  /** facts of the start frame (positions as the grammar reads them) */
-  facts: Facts;
-  /** what the typed words mean in this start frame (tasks.py grammar);
-   * null: not an instruction in the grammar, or it does not resolve */
-  truth: Pair[] | null;
-  /** near-miss requested but not possible here (no instruction the
-   * grammar resolves, or no legal start for it) */
+  /** near-miss requested but not possible here (no first message the
+   * grammar resolves to an instruction, or no legal start for it) */
   nearMissUnavailable: boolean;
 }
 
 /**
- * The scene for a Cfg. A near-miss start needs an instruction: the typed
- * words' first pair, resolved on the base scene, gets the lab's recovery
- * start (recovery_scene4). The truth pairs are then read again on the
- * scene actually shown (position words can change meaning when an
- * object moves), which is the frame System 2 grounds on.
+ * The scene for a Cfg. A near-miss start needs an instruction: the first
+ * message's first pair, resolved on the base scene, gets the lab's
+ * recovery start (recovery_scene4). Later messages never change the
+ * scene; they act on the world as it is.
  */
 export async function makeScene(c: Cfg): Promise<MadeScene> {
   const sp = seedPathFor(c.seed);
   const plain = await generateScene4(sp);
-  const words = c.say === null ? [] : wordsOf(c.say);
-  let scene = plain;
-  let unavailable = false;
-  if (c.nearMiss) {
-    const first = truthPairs(factsOf(plain, null), words)?.[0] ?? null;
-    const sl = first ? slotsOf(plain, first) : null;
-    if (sl === null) unavailable = true;
-    else {
-      try {
-        scene = await recoveryScene4(sp, sl.objSlot, sl.goalSlot);
-      } catch (e) {
-        if (!(e instanceof RecoveryInfeasible)) throw e;
-        unavailable = true;
-      }
-    }
+  if (!c.nearMiss) return { scene: plain, nearMissUnavailable: false };
+  const words = c.says.length ? wordsOf(c.says[0]) : [];
+  const first = truthPairs(factsOf(plain, null), words)?.[0] ?? null;
+  const sl = first ? slotsOf(plain, first) : null;
+  if (sl === null) return { scene: plain, nearMissUnavailable: true };
+  try {
+    return { scene: await recoveryScene4(sp, sl.objSlot, sl.goalSlot),
+             nearMissUnavailable: false };
+  } catch (e) {
+    if (!(e instanceof RecoveryInfeasible)) throw e;
+    return { scene: plain, nearMissUnavailable: true };
   }
-  const facts = factsOf(scene, null);
-  return { scene, facts, truth: truthPairs(facts, words),
-           nearMissUnavailable: unavailable };
+}
+
+/** The objects' x in the world as it is now. */
+export function objectXs(eng: Engine): number[] {
+  return eng.bodies.map((b) => b.x);
+}
+
+/** What the words mean in the world as it is now (the frame an
+ * instruction starts on); null outside the grammar or unresolvable. */
+export function meantNow(scene: Scene4Spec, eng: Engine, words: string[]):
+    Pair[] | null {
+  return truthPairs(factsOf(scene, objectXs(eng)), words);
+}
+
+/** The example chips for the world as it is now: built from the current
+ * positions, without instructions whose every pair already meets the
+ * lab's rule this step (nothing to do). */
+export function chipsNow(scene: Scene4Spec, eng: Engine): Chip[] {
+  return exampleChips(scene, objectXs(eng)).filter((c) => {
+    if (c.kind === "question") return true;
+    const meant = meantNow(scene, eng, wordsOf(c.text));
+    const tr = meant ? trackerForPairs(scene, meant) : null;
+    return tr === null || !tr.ok(eng);
+  });
 }
