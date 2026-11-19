@@ -14,11 +14,27 @@ import tempfile
 import time
 
 SUITE = "suites/suite_f5_heldout_v1.json"
+ARRANGE = ("none", "wall", "top", "under", "occupied")
 CKPT = "ckpt:runs/r8p4/wide/take_s0/train/ckpt_040000.pt"
 # the disturbance of runs/r8p4/wide/take_s0/pert_f5_both (its recorded argv), verbatim
 DISTURB = ["--shake-count", "3", "--shake-speed", "16", "--shake-window", "60",
            "--perturb-bursts", "2", "--perturb-len", "4", "--perturb-motion", "0.8",
            "--perturb-grip-prob", "0.3", "--perturb-window", "60"]
+
+
+def collect_flags(a) -> list:
+    """The collector flags that --disturb and --arrange stand for (R9 amendment #25)."""
+    if a.disturb not in ("on", "off"):
+        raise SystemExit("--disturb must be on or off")
+    if a.arrange not in ARRANGE:
+        raise SystemExit(f"--arrange must be one of {ARRANGE}")
+    return (DISTURB if a.disturb == "on" else []) + \
+        ([] if a.arrange == "none" else ["--arrange", a.arrange])
+
+
+def add_scene_args(r) -> None:
+    r.add_argument("--arrange", required=True, choices=ARRANGE)
+    r.add_argument("--disturb", required=True, choices=("on", "off"))
 
 
 def run(a) -> None:
@@ -52,7 +68,7 @@ def run(a) -> None:
     saved = sys.argv
     C.make_policy = salted
     sys.argv = [C.__file__, "--mode", "suite", "--suite", suite, "--policy", CKPT,
-                "--action-noise", "0.0", "--out", a.out, "--device", a.device, *DISTURB]
+                "--action-noise", "0.0", "--out", a.out, "--device", a.device, *collect_flags(a)]
     t0 = time.time()
     try:
         C.main()
@@ -177,6 +193,7 @@ def main() -> None:
     r.add_argument("--threads", type=int, required=True)
     r.add_argument("--out", required=True)
     r.add_argument("--limit", required=True, help="N scenes or 'all'")
+    add_scene_args(r)
     d = sub.add_parser("read")
     d.add_argument("--runs", required=True)
     d.add_argument("--ref", required=True)

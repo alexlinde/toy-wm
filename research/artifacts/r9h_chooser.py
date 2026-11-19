@@ -4,7 +4,13 @@ in one batched DDIM call (candidate 0 = the draw of record, candidate j > 0 from
 noise stream salted `/cand{j}`); each is executed for its 16 steps with plain
 `World.step` in a deep copy of the live world (no shake, no perturbation); the best by
 #20's score is kept and its first 8 steps are executed, as the policy always does.
-`run` wraps the collector's own `main`; `read` scores a run as #20 specifies."""
+`run` wraps the collector's own `main`; `read` scores a run as #20 specifies.
+
+R9 amendment #25 (phase 0): `--forecast` replaces only where the 16-step positions of the
+instructed object and the gripper come from: `sim` (the world copy, #20), `kin` (no
+learning, no contact) or `oracle:<ckpt>` (a state-oracle predictor rolled from the true
+state; an evaluation reference within #11's limits). The simulator's copy is always
+computed alongside as the reference for the forecast error and never touches the choice."""
 import argparse
 import copy
 import json
@@ -17,6 +23,7 @@ import time
 
 import r9g_streams as G
 
+HELPS_AT, NO_HELP_BELOW, SIM_SUCCESSES = 1036, 1020, 1050   # #20's words, #21's SIM
 CAND_SIZE = 0.25     # score rounding, #20
 LIVE = {}            # the live World of the episode being rolled out
 LOG = {}             # scene seed_path -> list of {"chosen", "scores"} per re-plan
@@ -28,28 +35,98 @@ def _fingerprint(world) -> bytes:
     return pickle.dumps((world.engine, world.grip_cmd_prev, world._prev_snapshot))
 
 
-def score_candidate(world, scene, plan, c):
-    """Execute `plan` ([16,3]) in a deep copy of `world`; return the #20 score tuple
-    (rounded distance of the instructed object's centre to its delivered resting point,
-    gripper-to-object distance). The real world is not touched."""
+def goal_of(scene, c):
+    """The delivered resting point (x, z) of the instructed object's centre."""
     from toy_wm.world.scenes import object_half_width
-    w = copy.deepcopy(world)
-    for a in plan:
-        a = a.astype("float32").copy()
-        a[2] = 1.0 if a[2] > 0.5 else 0.0
-        w.step(a)
-    idx = scene.target_idx
-    half = object_half_width(scene.objects[idx].shape, c)
+    half = object_half_width(scene.objects[scene.target_idx].shape, c)
     if scene.goal_kind == "tile":
-        gx, gz = scene.goal_x, c.ground_z + half
-    elif scene.goal_kind == "ped":
-        gx, gz = scene.ped_x, c.ground_z + c.ped_height + half
-    else:
-        raise ValueError(f"unsupported goal kind {scene.goal_kind!r}")
-    b = w.engine.bodies[idx]
-    d = math.hypot(b.x - gx, b.z - gz)
-    g = math.hypot(w.engine.eff_x - b.x, w.engine.eff_z - b.z)
+        return scene.goal_x, c.ground_z + half
+    if scene.goal_kind == "ped":
+        return scene.ped_x, c.ground_z + c.ped_height + half
+    raise ValueError(f"unsupported goal kind {scene.goal_kind!r}")
+
+
+def score_of(pos, scene, c):
+    """The #20 score tuple from 16-step positions pos = (obj_x, obj_z, eff_x, eff_z)."""
+    gx, gz = goal_of(scene, c)
+    d = math.hypot(pos[0] - gx, pos[1] - gz)
+    g = math.hypot(pos[2] - pos[0], pos[3] - pos[1])
     return round(d / CAND_SIZE) * CAND_SIZE, g
+
+
+def binarised(plan):
+    """The plan with the grip binarised at 0.5, float32 [16, 3] (as the policy does)."""
+    out = plan.astype("float32").copy()
+    out[:, 2] = (out[:, 2] > 0.5).astype("float32")
+    return out
+
+
+def sim_positions(world, scene, plan):
+    """Execute `plan` ([16,3]) in a deep copy of `world`; return (obj_x, obj_z, eff_x, eff_z)
+    after 16 steps. The real world is not touched."""
+    w = copy.deepcopy(world)
+    for a in binarised(plan):
+        w.step(a)
+    b = w.engine.bodies[scene.target_idx]
+    return (b.x, b.z, w.engine.eff_x, w.engine.eff_z)
+
+
+def kin_positions(world, scene, plan, c):
+    """#25's KIN forecast: the gripper moves by each action x max_step inside its clamp box;
+    the instructed object moves only if it is latched at the re-plan (read from the live
+    engine), rigidly with the gripper until the first step whose grip command is open, then
+    straight down to the ground (or the pedestal top if its centre x is within the pedestal
+    half-width of ped_x). An unlatched object never moves; nothing is grabbed."""
+    e = world.engine
+    idx = scene.target_idx
+    ex, ez = e.eff_x, e.eff_z
+    b = e.bodies[idx]
+    bx, bz = b.x, b.z
+    carried = e.latched_idx == idx
+    released = False
+    for a in binarised(plan):
+        if carried and a[2] <= 0.5:
+            carried, released = False, True
+        tx = min(max(ex + float(min(max(a[0], -1.0), 1.0)) * c.max_step, c.eff_x_lo), c.eff_x_hi)
+        tz = min(max(ez + float(min(max(a[1], -1.0), 1.0)) * c.max_step, c.eff_z_lo), c.eff_z_hi)
+        ex, ez = tx, tz
+        if carried:
+            bx, bz = ex + e.latch_dx, ez + e.latch_dz
+    if released:
+        from toy_wm.world.scenes import object_half_width
+        half = object_half_width(scene.objects[idx].shape, c)
+        on_ped = scene.ped_x is not None and abs(bx - scene.ped_x) <= c.ped_half_w
+        bz = c.ground_z + (c.ped_height if on_ped else 0.0) + half
+    return (bx, bz, ex, ez)
+
+
+def parse_forecast(spec: str):
+    if spec in ("sim", "kin"):
+        return spec, None
+    if spec.startswith("oracle:") and len(spec) > 7:
+        return "oracle", spec[7:]
+    raise SystemExit("--forecast must be sim, kin or oracle:<ckpt.pt>")
+
+
+def oracle_positions(model, feats, scene, plans):
+    """The oracle's 16-step forecast of every candidate from the true-state feature rows
+    feats = (row t, row t-1), each [1, FEAT]: -> [K, 4] (obj_x, obj_z, eff_x, eff_z) in
+    world units, the instructed object read from its colour slot."""
+    import torch
+    from toy_wm.wm import evaluate as EV
+    from toy_wm.wm.state import denorm_pos
+    k = plans.shape[0]
+    col = scene.objects[scene.target_idx].color_idx
+    acts = np_stack([binarised(plans[j]) for j in range(k)])
+    with torch.no_grad():
+        z = model.encode_raw(torch.from_numpy(feats[0]), torch.from_numpy(feats[1]), None)
+        r = EV.roll_readout(model, z.expand(k, -1).contiguous(), acts, "cpu", k)[:, -1]
+    return denorm_pos(r[:, [2 * col, 2 * col + 1, 8, 9]])
+
+
+def np_stack(xs):
+    import numpy as np
+    return np.stack(xs).astype("float32")
 
 
 def run(a) -> None:
@@ -69,6 +146,12 @@ def run(a) -> None:
         raise SystemExit("--k must be >= 1")
     torch.set_num_threads(a.threads)
     DEBUG["on"] = bool(a.debug)
+    fkind, fpath = parse_forecast(a.forecast)
+    omodel = None
+    if fkind == "oracle":
+        import r9d_oracle as O
+        omodel, _ = O.load_oracle(fpath)
+    from toy_wm.data.collect import scene_dict_of
     suite = G.SUITE
     tmp = None
     if a.limit != "all" or a.start != 0:
@@ -101,15 +184,33 @@ def run(a) -> None:
                                                     _ddim_steps())
             chunks = chunks.cpu().numpy()
             world = LIVE["world"]
+            scene = world.scene
             before = _fingerprint(world) if DEBUG["on"] else None
-            scores = [score_candidate(world, world.scene, chunks[j], CONSTANTS) for j in range(self.k)]
+            sim = [sim_positions(world, scene, chunks[j]) for j in range(self.k)]
+            err = None
+            if fkind == "sim":
+                pos = sim
+            elif fkind == "kin":
+                pos = [kin_positions(world, scene, chunks[j], CONSTANTS) for j in range(self.k)]
+            else:
+                hist = LIVE["hist"]
+                rows = hist[-2:] if len(hist) >= 2 else hist[-1:] * 2
+                sc = scene_dict_of(scene)
+                f = [O.state_features(r[0][None], r[1][None], sc) for r in (rows[-1], rows[-2])]
+                pos = [tuple(x) for x in oracle_positions(omodel, f, scene, chunks)]
+            if fkind != "sim":
+                err = [round(math.hypot(pos[j][0] - sim[j][0], pos[j][1] - sim[j][1]), 4)
+                       for j in range(self.k)]
             if DEBUG["on"]:
                 if _fingerprint(world) != before:
                     raise SystemExit("scoring changed the real world")
                 DEBUG["checked"] += 1
+            scores = [score_of(pos[j], scene, CONSTANTS) for j in range(self.k)]
             best = min(range(self.k), key=lambda j: (scores[j][0], scores[j][1], j))
-            LOG.setdefault(self.seed_path, []).append(
-                {"chosen": best, "scores": [[s[0], round(s[1], 4)] for s in scores]})
+            rec = {"chosen": best, "scores": [[s[0], round(s[1], 4)] for s in scores]}
+            if err is not None:
+                rec["err_obj"] = err
+            LOG.setdefault(self.seed_path, []).append(rec)
             self.replan_count += 1
             self.buffer = [chunks[best, i] for i in range(EXEC_HORIZON)]
 
@@ -121,6 +222,17 @@ def run(a) -> None:
         def __init__(self, *args, **kw):
             super().__init__(*args, **kw)
             LIVE["world"] = self
+            LIVE["hist"] = []
+
+        def proprio(self):
+            # the rollout loop calls this once per control step, right after it stores the
+            # frame, so the last two snapshots are the loop's rows t and t-1 (priv_state and
+            # proprio as stored in an episode). Consumed only by the oracle forecast.
+            out = super().proprio()
+            if fkind == "oracle":
+                LIVE["hist"].append((self.priv_state(), out))
+                del LIVE["hist"][:-2]
+            return out
 
     orig_make, orig_world = C.make_policy, R.World
 
@@ -134,7 +246,7 @@ def run(a) -> None:
     saved = sys.argv
     C.make_policy, R.World = make_policy, RecordingWorld
     sys.argv = [C.__file__, "--mode", "suite", "--suite", suite, "--policy", G.CKPT,
-                "--action-noise", "0.0", "--out", a.out, "--device", a.device, *G.DISTURB]
+                "--action-noise", "0.0", "--out", a.out, "--device", a.device, *G.collect_flags(a)]
     t0 = time.time()
     try:
         C.main()
@@ -144,7 +256,7 @@ def run(a) -> None:
             os.unlink(tmp.name)
     dt = time.time() - t0
     with open(os.path.join(a.out, "chooser.json"), "w") as f:
-        json.dump({"k": a.k, "start": a.start, "limit": a.limit, "debug": bool(a.debug),
+        json.dump({"k": a.k, "forecast": a.forecast, "arrange": a.arrange, "disturb": a.disturb, "start": a.start, "limit": a.limit, "debug": bool(a.debug),
                    "debug_scorings_checked": DEBUG["checked"], "wall_seconds": dt,
                    "replans": LOG}, f)
     print(f"k={a.k}: {dt:.1f} s, debug scorings checked {DEBUG['checked']}", flush=True)
@@ -206,14 +318,34 @@ def read(a) -> None:
     gained = [i for i in range(n) if succ[i] and not s0[i]]
     p = mcnemar_exact(len(lost), len(gained))
     pts = (rate - M) * 100
-    if pts >= 3.0 and p < 0.05:
+    if tot >= HELPS_AT and p < 0.05:
         word = "HELPS"
-    elif pts < 1.5:
+    elif tot < NO_HELP_BELOW:
         word = "NO HELP"
     else:
         word = "MARGINAL"
-    chosen = [x["chosen"] for r in rows for x in replans[r["seed_path"]]]
+    # LOG is keyed by seed_path, which several episodes of one scene share; each key holds the
+    # re-plans of all of them once, so count each key once
+    sps = sorted({r["seed_path"] for r in rows})
+    chosen = [x["chosen"] for sp in sps for x in replans[sp]]
     nz = sum(c != 0 for c in chosen)
+    errs = sorted(e for sp in sps for x in replans[sp] for e in x.get("err_obj", []))
+    q = lambda v, f: v[min(len(v) - 1, int(math.ceil(f * len(v))) - 1)] if v else float("nan")
+    err_med, err_p95 = (q(errs, 0.5), q(errs, 0.95))
+    share_sim = (tot - M * n) / (SIM_SUCCESSES * n / 1080 - M * n) if n else float("nan")
+    arm_dirs = {}
+    if a.against:
+        orows = []
+        for d in a.against.split(","):
+            orows += G._load(d)["episodes"]
+        ok = [(r["seed_path"], r["scene_hash"]) for r in orows]
+        if ok != skey:
+            raise SystemExit("--against run covers different scenes")
+        osucc = [bool(r["success"]) for r in orows]
+        g2 = [skey[i][0] for i in range(n) if succ[i] and not osucc[i]]
+        l2 = [skey[i][0] for i in range(n) if osucc[i] and not succ[i]]
+        arm_dirs = {"against": a.against, "against_successes": sum(osucc), "gained_vs_against": len(g2),
+                    "lost_vs_against": len(l2), "mcnemar_p_vs_against": mcnemar_exact(len(l2), len(g2))}
     by_term, by_band = {}, {}
     for i, r in enumerate(rows):
         by_term[r["termination"]] = by_term.get(r["termination"], 0) + 1
@@ -229,6 +361,8 @@ def read(a) -> None:
            "scenes_chooser_solves_no_stream_does": sum(1 for i in range(n) if succ[i] and not anyc[i]),
            "terminations": by_term, "failures_by_band": by_band,
            "replans": len(chosen), "replans_chosen_not_0": nz,
+           "forecast_error_obj_median": err_med, "forecast_error_obj_p95": err_p95,
+           "forecast_error_n": len(errs), "share_of_sim_gain": share_sim, **arm_dirs,
            "share_chosen_not_0": nz / len(chosen) if chosen else float("nan"),
            "disturbance_mismatch_vs_stream0": dist_bad,
            "lost_scenes": [skey[i][0] for i in lost], "gained_scenes": [skey[i][0] for i in gained],
@@ -241,7 +375,102 @@ def read(a) -> None:
     print(f"terminations {by_term}  disturbance mismatches {dist_bad}")
     print(f"re-plans {len(chosen)}, chosen != 0 in {nz} ({100 * nz / max(1, len(chosen)):.1f}%)")
     print(f"failures by band {dict(sorted(by_band.items()))}")
+    print(f"share of SIM's gain {share_sim:.3f}  forecast error (instructed object, u) median {err_med:.3f} p95 {err_p95:.3f} over {len(errs)}")
+    if arm_dirs:
+        print(f"vs {a.against}: gains {arm_dirs['gained_vs_against']}, loses {arm_dirs['lost_vs_against']}, "
+              f"exact McNemar p {arm_dirs['mcnemar_p_vs_against']:.4g}")
     print(f"WORD: {word}")
+
+
+def arranged(a) -> None:
+    """#25 0-B: per arrangement kind, scenes run / skipped, successes of stream 0
+    (`<base>/s0_<kind>`) and of the SIM chooser (`<base>/sim8_<kind>`), and the paired
+    gained/lost between them. Pairs by scene_hash; the two runs must hold the same scenes."""
+    out = {}
+    for kind in a.kinds.split(","):
+        runs = {}
+        for tag in ("s0", "sim8"):
+            idx = G._load(os.path.join(a.base, f"{tag}_{kind}"))
+            runs[tag] = idx
+        r0, r1 = runs["s0"]["episodes"], runs["sim8"]["episodes"]
+        k0 = [(r["seed_path"], r["scene_hash"]) for r in r0]
+        k1 = [(r["seed_path"], r["scene_hash"]) for r in r1]
+        if k0 != k1:
+            raise SystemExit(f"{kind}: s0 and sim8 hold different scenes ({len(k0)} vs {len(k1)})")
+        s0 = [bool(r["success"]) for r in r0]
+        s1 = [bool(r["success"]) for r in r1]
+        gained = sum(1 for x, y in zip(s0, s1) if y and not x)
+        lost = sum(1 for x, y in zip(s0, s1) if x and not y)
+        out[kind] = {"scenes_run": len(r0), "skipped": {t: runs[t]["counts"].get("skipped_arrange") for t in runs},
+                     "s0_successes": sum(s0), "sim8_successes": sum(s1), "gained": gained, "lost": lost,
+                     "mcnemar_p_two_sided": mcnemar_exact(lost, gained),
+                     "s0_timeouts": sum(r["termination"] == "timeout" for r in r0),
+                     "sim8_timeouts": sum(r["termination"] == "timeout" for r in r1)}
+        print(kind, out[kind])
+    with open(a.out, "w") as f:
+        json.dump(out, f, indent=1)
+
+
+def selfcheck(a) -> None:
+    """Hand-made cases for the KIN forecast (#25) and its gripper agreement with the simulator."""
+    import types
+    import numpy as np
+    from toy_wm.world.constants import CONSTANTS as c
+    from toy_wm.world.scenes import object_half_width
+
+    def mk(latched, ped_x, bx, bz, eff, ldx, ldz, shape="block"):
+        eng = types.SimpleNamespace(eff_x=eff[0], eff_z=eff[1], latched_idx=latched, latch_dx=ldx, latch_dz=ldz,
+                                    bodies=[types.SimpleNamespace(x=bx, z=bz)])
+        sc = types.SimpleNamespace(target_idx=0, ped_x=ped_x, objects=[types.SimpleNamespace(shape=shape)])
+        return types.SimpleNamespace(engine=eng), sc
+    half = object_half_width("block", c)
+    ms = c.max_step
+
+    def plan(moves):
+        return np.array([[m[0], m[1], m[2]] for m in moves] + [moves[-1]] * (16 - len(moves)), np.float32)
+
+    # 1. latched, carried 4 steps right (x +4*ms), then released: lands on the pedestal top
+    w, sc = mk(0, 30.0, 20.0, 10.0, (20.0, 10.0), 0.0, 0.0)
+    pl = plan([(1, 0, 1)] * 4 + [(0, 0, 0)])
+    bx, bz, ex, ez = kin_positions(w, sc, pl, c)
+    assert abs(bx - (20 + 4 * ms)) < 1e-9 and bz == c.ground_z + c.ped_height + half, (bx, bz)
+    assert abs(ex - (20 + 4 * ms)) < 1e-9
+    # 2. same release with the pedestal far away: lands on the ground
+    w, sc = mk(0, 50.0, 20.0, 10.0, (20.0, 10.0), 0.0, 0.0)
+    assert kin_positions(w, sc, pl, c)[1] == c.ground_z + half
+    # 3. never released: follows rigidly (with the latch offset), clamped with the gripper
+    w, sc = mk(0, None, 56.0, 20.0, (56.5, 20.0), -0.5, 0.0)
+    bx, bz, ex, ez = kin_positions(w, sc, plan([(1, 0, 1)]), c)
+    assert ex == c.eff_x_hi and abs(bx - (c.eff_x_hi - 0.5)) < 1e-9 and bz == 20.0
+    # 4. an unlatched object stays, however the gripper moves or closes
+    w, sc = mk(None, 30.0, 20.0, c.ground_z + half, (20.0, 10.0), 0.0, 0.0)
+    bx, bz, ex, ez = kin_positions(w, sc, plan([(1, 1, 1)] * 16), c)
+    assert (bx, bz) == (20.0, c.ground_z + half) and ex > 20.0
+    # 5. latched to the OTHER body: the instructed object stays
+    w, sc = mk(1, 30.0, 20.0, 10.0, (20.0, 10.0), 0.0, 0.0)
+    assert kin_positions(w, sc, plan([(1, 0, 1)] * 16), c)[:2] == (20.0, 10.0)
+    # 6. release on the first step: the object does not move with the gripper
+    w, sc = mk(0, 50.0, 20.0, 15.0, (20.0, 15.0), 0.0, 0.0)
+    bx, bz, _, _ = kin_positions(w, sc, plan([(1, 0, 0)]), c)
+    assert bx == 20.0 and bz == c.ground_z + half
+    print("kin hand cases: ok (6)")
+    # 7. the gripper path equals the simulator's in free space (real World, open grip)
+    from toy_wm.world.world import World
+    from toy_wm.data.collect import any_scene_from_dict
+    with open(G.SUITE) as f:
+        sc4 = any_scene_from_dict(json.load(f)["scenes"][0]["scene"])
+    rng = np.random.RandomState(0)
+    worst = 0.0
+    for j in range(20):
+        world = World(sc4, c)
+        pl = rng.uniform(-1, 1, (16, 3)).astype("float32")
+        pl[:, 2] = 0.0
+        sim = sim_positions(world, types.SimpleNamespace(target_idx=0), pl)
+        kin = kin_positions(world, types.SimpleNamespace(target_idx=0, ped_x=getattr(sc4, "ped_x", None),
+                                                         objects=sc4.objects), pl, c)
+        worst = max(worst, abs(sim[2] - kin[2]), abs(sim[3] - kin[3]))
+    assert worst < 1e-6, worst
+    print(f"kin gripper path vs simulator over 20 random open-grip plans: max |diff| {worst:.2e}")
 
 
 def main() -> None:
@@ -253,14 +482,22 @@ def main() -> None:
     r.add_argument("--threads", type=int, required=True)
     r.add_argument("--start", type=int, required=True, help="first scene index")
     r.add_argument("--limit", required=True, help="number of scenes from --start, or 'all'")
+    r.add_argument("--forecast", required=True, help="sim | kin | oracle:<ckpt.pt>")
+    G.add_scene_args(r)
     r.add_argument("--debug", type=int, required=True, help="1: assert scoring leaves the live world unchanged")
     r.add_argument("--out", required=True)
     d = sub.add_parser("read")
     d.add_argument("--run", required=True, help="DIR or DIR,DIR,... (scene-range parts in order)")
     d.add_argument("--streams", required=True)
     d.add_argument("--out", required=True)
+    d.add_argument("--against", default="", help="optional: another arm's run dir(s), for a scene-for-scene McNemar")
+    sub.add_parser("selfcheck")
+    b = sub.add_parser("arranged")
+    b.add_argument("--base", required=True)
+    b.add_argument("--kinds", required=True)
+    b.add_argument("--out", required=True)
     a = p.parse_args()
-    run(a) if a.cmd == "run" else read(a)
+    {"run": run, "read": read, "selfcheck": selfcheck, "arranged": arranged}[a.cmd](a)
 
 
 if __name__ == "__main__":

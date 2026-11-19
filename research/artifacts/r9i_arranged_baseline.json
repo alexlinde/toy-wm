@@ -1,0 +1,82 @@
+{
+ "wall": {
+  "scenes_run": 606,
+  "skipped": {
+   "s0": {
+    "arrange_infeasible": 474,
+    "arrange_not_held": 0
+   },
+   "sim8": {
+    "arrange_infeasible": 474,
+    "arrange_not_held": 0
+   }
+  },
+  "s0_successes": 577,
+  "sim8_successes": 590,
+  "gained": 13,
+  "lost": 0,
+  "mcnemar_p_two_sided": 0.000244140625,
+  "s0_timeouts": 29,
+  "sim8_timeouts": 16
+ },
+ "top": {
+  "scenes_run": 1080,
+  "skipped": {
+   "s0": {
+    "arrange_infeasible": 0,
+    "arrange_not_held": 0
+   },
+   "sim8": {
+    "arrange_infeasible": 0,
+    "arrange_not_held": 0
+   }
+  },
+  "s0_successes": 930,
+  "sim8_successes": 1046,
+  "gained": 134,
+  "lost": 18,
+  "mcnemar_p_two_sided": 4.148295275979771e-23,
+  "s0_timeouts": 150,
+  "sim8_timeouts": 34
+ },
+ "under": {
+  "scenes_run": 1080,
+  "skipped": {
+   "s0": {
+    "arrange_infeasible": 0,
+    "arrange_not_held": 0
+   },
+   "sim8": {
+    "arrange_infeasible": 0,
+    "arrange_not_held": 0
+   }
+  },
+  "s0_successes": 949,
+  "sim8_successes": 976,
+  "gained": 65,
+  "lost": 38,
+  "mcnemar_p_two_sided": 0.010063333265586337,
+  "s0_timeouts": 131,
+  "sim8_timeouts": 104
+ },
+ "occupied": {
+  "scenes_run": 785,
+  "skipped": {
+   "s0": {
+    "arrange_infeasible": 295,
+    "arrange_not_held": 0
+   },
+   "sim8": {
+    "arrange_infeasible": 295,
+    "arrange_not_held": 0
+   }
+  },
+  "s0_successes": 768,
+  "sim8_successes": 781,
+  "gained": 16,
+  "lost": 3,
+  "mcnemar_p_two_sided": 0.004425048828125,
+  "s0_timeouts": 17,
+  "sim8_timeouts": 4
+ }
+}
