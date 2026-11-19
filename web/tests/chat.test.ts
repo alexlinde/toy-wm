@@ -26,13 +26,14 @@ describe("the message queue", () => {
     expect(enqueueTyped(q, "y").map((m) => m.text)).toEqual(["x", "y"]);
   });
 
-  it("the URL's messages: sent in order, nudges skipped, then waiting",
+  it("the URL's messages: sent in order, moves skipped, then waiting",
      () => {
     const run = startingRun();
     const es: Entry[] = [
       { kind: "instruction", id: 0, text: "Put the red one on the cyan tile.",
         words: [], trace: null, grounded: null, meant: null, run },
-      { kind: "nudge", id: 1, obj: "red", dest: "cyan", dist: 7, run },
+      { kind: "moved", id: 1, obj: "red", shape: "ball", run },
+      { kind: "moved", id: 4, obj: "red", shape: "ball", run: null },
       { kind: "question", id: 2, text: "where is the red ball", words: [],
         trace: null, answer: null },
       { kind: "notice", id: 3, text: "hello", words: ["hello"], notice: "" },
@@ -41,7 +42,7 @@ describe("the message queue", () => {
     expect(says).toEqual(["Put the red one on the cyan tile.",
       "where is the red ball", "hello", "put the green ball on the pedestal"]);
     // and they round-trip through the link
-    const q = queryFromCfg({ seed: "5", says, nearMiss: false });
+    const q = queryFromCfg({ seed: "5", says });
     expect(cfgFromQuery(new URLSearchParams(q)).says).toEqual(says);
   });
 });
@@ -107,8 +108,8 @@ describe("run status", () => {
     const r = { ...startingRun(), thinking: false,
                 current: ["pink", "cyan"] as [string, string] };
     expect(stoppedRun(r, "replaced")).toEqual({ ...r, end: "replaced" });
-    expect(stoppedRun(startingRun(), "nudged").thinking).toBe(false);
+    expect(stoppedRun(startingRun(), "moved").thinking).toBe(false);
     const ended = { ...r, end: "done" as const };
-    expect(stoppedRun(ended, "nudged")).toBe(ended);
+    expect(stoppedRun(ended, "moved")).toBe(ended);
   });
 });

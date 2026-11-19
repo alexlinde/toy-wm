@@ -106,10 +106,6 @@ const pairingText = ([o, d]: Pairing) => pairText(OBJ_COLOR_NAMES[o],
   d < TILE_COLOR_NAMES.length ? TILE_COLOR_NAMES[d] : "pedestal");
 export const NEVER_TRAINED_TEXT = NEVER_TRAINED.map(pairingText).join(", ");
 
-/** A destination as a sentence names it: `the cyan tile`, `the pedestal`. */
-const destText = (dw: string) =>
-  dw === "pedestal" ? "the pedestal" : `the ${dw} tile`;
-
 /** The conversation with the language layer: transcript, text box and
  * chips. */
 export const LANG = {
@@ -121,7 +117,6 @@ export const LANG = {
   you: "You (as the language model read it)",
   model: "Language model",
   queued: "Waiting",
-  queuedHint: "Sent when the current instruction ends.",
   unknownWords: (ws: string[]) => ws.length === 1
     ? `The language model does not know the word “${ws[0]}”. It only `
       + "knows the words of this world (about 130: colours, shapes, "
@@ -149,10 +144,9 @@ export const LANG = {
   endMalformed: "I could not make sense of that",
   endTimeout: "Ran out of time",
   endReplaced: "Stopped: a new instruction took over from here",
-  endNudged: "Stopped by the nudge below",
-  nudged: (oc: string, dw: string, d: number) => `Nudge: the ${oc} object `
-    + `was moved to ${d.toFixed(1)} u from ${destText(dw)}. Same `
-    + "instruction, fresh time budget.",
+  endMoved: "Stopped: you moved an object (below)",
+  moved: (oc: string, shape: string) => `You moved the ${oc} ${shape}.`,
+  movedRestart: "Same instruction, fresh time budget.",
   truthTitle: "Lab rule check",
   truthDelivered: (yes: boolean) => yes
     ? "Delivered by the lab’s rule: yes"
@@ -168,6 +162,8 @@ export const LANG = {
     + "can check by itself, so this checks what the model understood.",
   truthMismatch: (meant: string, got: string) => `Your words mean ${meant} `
     + `in this scene; the language model understood ${got}.`,
+  truthCut: "Lab rule check not made: you moved an object before it "
+    + "could check.",
   truthNoCheck: "Nothing to check: it named something this scene does "
     + "not contain.",
   answer: "Answer",
@@ -178,12 +174,6 @@ export const LANG = {
     + `destination. The lab holds out four (${NEVER_TRAINED_TEXT}) to test `
     + "whether the policy can combine what it learned. How the model works "
     + "says how often it manages.",
-  nearMiss: "Start from a near miss",
-  nearMissFirst: "The scene is set up when you send the first "
-    + "instruction.",
-  nearMissNone: "No near-miss start here (the first message must be an "
-    + "instruction this page can read in this scene, with a legal start), "
-    + "so the normal scene is shown.",
   waiting: "Type an instruction or a question, or pick an example. Each "
     + "message acts on the scene as it is now.",
   s2ms: (ms: number) => `last language call ${ms.toFixed(0)} ms`,
@@ -193,7 +183,6 @@ export const UI = {
   loadingModel: "Loading model…",
   loadingFiles: (done: number, total: number) =>
     `Loading model files (${done} of ${total})`,
-  loadingLang: "Loading the language model…",
   running: "Running",
   paused: "Paused",
   timedOut: "Timed out",
@@ -201,6 +190,8 @@ export const UI = {
   declared: (n: number) => `Said done at step ${n}`,
   refused: "Did not start",
   answered: "Answered",
+  held: "Object held",
+  settling: "Settling",
   waiting: "Waiting for text",
   failed: "Error",
   retry: "Retry",
@@ -208,7 +199,6 @@ export const UI = {
   resetScene: "Reset scene",
   pause: "Pause",
   resume: "Resume",
-  nudge: "Nudge it",
   timeBar: "Time used",
   timeText: (t: number, max: number) => `step ${t} of ${max}`,
   advanced: "Advanced",
@@ -217,6 +207,12 @@ export const UI = {
   seedHint: "The same seed always gives the same scene: layout, object "
     + "and tile colours.",
   distance: "Distance",
+  sceneRole: "scene",
+  sceneHelp: "Drag an object to move it. With the keyboard: Space picks "
+    + "up an object (press it again for the other one), the arrow keys "
+    + "move it (hold Shift for bigger steps), Enter puts it down.",
+  pickedUp: (oc: string, shape: string) => `Picked up the ${oc} ${shape}.`,
+  putDown: (oc: string, shape: string) => `Put down the ${oc} ${shape}.`,
   loadError: "Could not load or run the model",
 };
 
@@ -228,7 +224,8 @@ export const LEGEND = {
     gripper: "Gripper: a white circle when open, an orange circle when "
       + "closed (gripping).",
     objects: "Objects: two per scene, each red, green, blue or pink (no "
-      + "two alike), each a ball (circle) or a block (square).",
+      + "two alike), each a ball (circle) or a block (square). Drag one to "
+      + "move it.",
     pedestal: "Pedestal: a raised grey platform; an object sent there "
       + "must rest on top of it.",
     tiles: "Tiles: two strips painted on the ground, each yellow, "
@@ -272,7 +269,8 @@ export const DETAILS = {
   robust: "Shoved mid-episode (objects shaken and the gripper’s actions "
     + "briefly overridden), trained instructions: "
     + `${fmtFrac(LAB.disturbedTrained)}, against ${fmtFrac(LAB.singleTrained)} `
-    + "undisturbed. “Nudge it” is a milder version of the same test.",
+    + "undisturbed. Dragging an object on the main page while the robot "
+    + "works is a hands-on version of the same test.",
   seedTitle: "This page’s model.",
   seed: "The policy is the median of three training seeds, on "
     + "128-pixel observations; the numbers above are that seed’s.",

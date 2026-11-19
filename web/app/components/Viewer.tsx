@@ -9,31 +9,35 @@
  * PCG32 seeds); see content.ts for all copy and tasks.ts for the URL.
  *
  * Turn lifecycle. The scene is built only by rebuild() (first load, New
- * scene, a loaded seed, Reset scene, the near-miss switch, retry); every
- * message acts on the world as it is. Messages go into a queue that ONE
- * driver (drive) works through, interleaved with the steps of the
- * current instruction's run:
+ * scene, a loaded seed, Reset scene, retry); every message acts on the
+ * world as it is. Messages go into a queue that ONE driver (drive) works
+ * through, interleaved with the steps of the current instruction's run:
  *  - an instruction stops the current run (at a step boundary) and
  *    starts a fresh loop on the same world: its own grounding, step
  *    budget, trackers, policy reset;
  *  - a question is answered from the frame at the next step boundary,
  *    then the run carries on;
- *  - a nudge (not a message) restarts the current instruction as a new
- *    run from what-now, as before;
  *  - a link's messages are replayed in order, each waiting for the
  *    previous instruction's run to end; typing takes over from a replay.
+ * Dragging an object (useSceneDrag) holds everything at the next step
+ * boundary while it is held. After a drop that changed the world the
+ * driver settles it (still steps under the real physics until at rest)
+ * and, if an instruction was running when the object was picked up,
+ * restarts that instruction from what-now (same grounding, fresh loop
+ * and budget). A drop after a run has ended restarts nothing.
  *
  * Concurrency rule: onnxruntime-web wasm sessions must not run
  * concurrently, so ONE chain (chainRef) runs everything that touches a
  * runner: the scene build, then the driver; every runner call is awaited
- * before the next starts, so a question at a step boundary is safe. A
- * rebuild bumps genRef, and work of an older generation stops touching
- * state at its next check.
+ * before the next starts, so a question at a step boundary is safe. Only
+ * the driver steps the world. A rebuild bumps genRef, and work of an
+ * older generation stops touching state at its next check.
  */
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { NUDGE_MAX, NUDGE_MIN, World } from "../../lib/episode";
+import { Settle } from "../../lib/drag";
+import { World } from "../../lib/episode";
 import {
   LangManifest, PEDESTAL, Pair, System2Runner, routeOf,
 } from "../../lib/lang";
@@ -50,15 +54,15 @@ import {
   Entry, Queued, RunStatus, canSend, conversationSays, enqueueTyped,
   messageKind, replayQueue, runStatusOf, startingRun, stoppedRun,
 } from "../chat";
-import { EXAMPLE, LANG, SITE, TASK, UI, pairText } from "../content";
+import { EXAMPLE, SITE, TASK, UI, LANG, pairText } from "../content";
 import {
-  Cfg, MadeScene, cfgFromQuery, chipsNow, makeScene, meantNow,
-  queryFromCfg, wordsOf,
+  Cfg, cfgFromQuery, chipsNow, makeScene, meantNow, queryFromCfg, wordsOf,
 } from "../tasks";
 import Chat from "./Chat";
 import Legend from "./Legend";
 import Readout from "./Readout";
 import ScenePanel, { PanelState, Phase, emptyPanel } from "./ScenePanel";
+import { Held, objectName, outlineHeld, useSceneDrag } from "./useSceneDrag";
 import styles from "./viewer.module.css";
 
 const STEP_MS = 100;
@@ -66,7 +70,7 @@ const STEP_MS = 100;
 interface Progress { frac: number; done: number; total: number }
 
 /** The current instruction's run: its loop, the entry that shows it
- * (the instruction, or the nudge that restarted it) and what its words
+ * (the instruction, or the move that restarted it) and what its words
  * meant on the frame it started on. */
 interface Run { loop: SystemLoop; entryId: number; meant: Pair[] | null }
 
@@ -85,21 +89,42 @@ function slotOf(s: Scene4Spec, oc: string): number {
 }
 
 const withRun = (e: Entry, r: RunStatus): Entry =>
-  e.kind === "instruction" || e.kind === "nudge" ? { ...e, run: r } : e;
+  e.kind === "instruction" || e.kind === "moved" ? { ...e, run: r } : e;
+
+const stopRun = (e: Entry, why: "replaced" | "moved"): Entry =>
+  (e.kind === "instruction" || e.kind === "moved") && e.run
+    ? withRun(e, stoppedRun(e.run, why)) : e;
 
 export default function Viewer() {
   const policyRef = useRef<PolicyRunner | null>(null);
   const s2Ref = useRef<System2Runner | null>(null);
   const worldRef = useRef<World | null>(null);
-  const madeRef = useRef<MadeScene | null>(null);
+  const sceneRef = useRef<Scene4Spec | null>(null);
   const runRef = useRef<Run | null>(null);
+  /** the observation one step before the world's current state (null: at
+   * rest: a fresh scene, or after a drop has settled) */
+  const prevObsRef = useRef<Uint8Array | null>(null);
   const queueRef = useRef<Queued[]>([]);
   const entriesRef = useRef<Entry[]>([]);
   const nextIdRef = useRef(0);
   const genRef = useRef(0);
   const chainRef = useRef<Promise<void>>(Promise.resolve());
   const pausedRef = useRef(false);
-  const pendingNudgeRef = useRef<number | null>(null);
+  const heldRef = useRef<Held | null>(null);
+  /** a drop is settling */
+  const settleRef = useRef<Settle | null>(null);
+  /** the run that was in progress when an object was picked up; it
+   * restarts once the drop has settled */
+  const restartRef = useRef<Run | null>(null);
+  /** a run in its still period (it said done) when an object was picked
+   * up; a move ends it without its lab rule check */
+  const stillRunRef = useRef<Run | null>(null);
+  /** the latest "moved" entry (a restarted run is shown under it) */
+  const movedIdRef = useRef<number | null>(null);
+  /** the badge before a pick-up, for a drop that changed nothing */
+  const phaseBeforeHoldRef = useRef<Phase>("waiting");
+  /** the drag hook's after-step fix (set once the hook has run) */
+  const fixHeldRef = useRef<() => void>(() => {});
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   /** what the scene was built from (its `says` are the replayed link) */
@@ -111,12 +136,10 @@ export default function Viewer() {
   const [panel, setPanel] = useState<PanelState>(emptyPanel());
   const [paused, setPaused] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
-  const [made, setMade] = useState<MadeScene | null>(null);
   const [chips, setChips] = useState<Chip[]>([]);
   const [s2ms, setS2ms] = useState(0);
   const [entries, setEntriesState] = useState<Entry[]>([]);
   const [queued, setQueued] = useState<string[]>([]);
-  const [nudgeable, setNudgeable] = useState(false);
 
   const getPolicy = useCallback(() => {
     if (!policyRef.current) policyRef.current = new PolicyRunner();
@@ -146,10 +169,12 @@ export default function Viewer() {
     setQueued(q.map((m) => m.text));
   }, []);
 
-  const paint = useCallback((w: World) => {
+  /** Draw the world (and a ring around a held object). */
+  const paint = useCallback(() => {
+    const w = worldRef.current;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
+    if (!w || !canvas || !ctx) return;
     const rgb = w.renderHi();
     const img = ctx.createImageData(HI, HI);
     for (let k = 0; k < HI * HI; k++) {
@@ -159,20 +184,27 @@ export default function Viewer() {
       img.data[k * 4 + 3] = 255;
     }
     ctx.putImageData(img, 0, 0);
+    const h = heldRef.current;
+    if (h) outlineHeld(ctx, w, h.slot);
+    // the drawn state, for scripted checks of the page (read-only)
+    const e = w.engine;
+    canvas.dataset.state = JSON.stringify({
+      bodies: e.bodies.map((b) => [b.x, b.z, b.half, b.shape]),
+      ped: e.pedX, eff: [e.effX, e.effZ], latched: e.latchedIdx });
   }, []);
 
   const refreshChips = useCallback(() => {
-    const m = madeRef.current, w = worldRef.current;
-    if (m && w) setChips(chipsNow(m.scene, w.engine));
+    const s = sceneRef.current, w = worldRef.current;
+    if (s && w) setChips(chipsNow(s, w.engine));
   }, []);
 
   /** distance of the pair's object to its destination, u */
   const distOf = useCallback((p: Pair | null): number | null => {
-    const m = madeRef.current, w = worldRef.current;
-    if (!p || !m || !w) return null;
-    const i = slotOf(m.scene, p[0]);
+    const s = sceneRef.current, w = worldRef.current;
+    if (!p || !s || !w) return null;
+    const i = slotOf(s, p[0]);
     if (i < 0) return null;
-    return Math.abs(w.engine.bodies[i].x - destX(m.scene, p[1]));
+    return Math.abs(w.engine.bodies[i].x - destX(s, p[1]));
   }, []);
 
   // ---- models ----------------------------------------------------------
@@ -221,12 +253,12 @@ export default function Viewer() {
 
   /** A loop on the current world. `meant` (what the words meant when the
    * instruction started) sets the budget and the trackers; `prev` is the
-   * observation one step before now (null: at rest or just nudged). */
+   * observation one step before now (null: at rest). */
   const newLoop = useCallback((words: string[] | null,
                                grounded: Pair[] | null,
                                meant: Pair[] | null,
                                prev: Uint8Array | null) => {
-    const scene = (madeRef.current as MadeScene).scene;
+    const scene = sceneRef.current as Scene4Spec;
     const runner = s2Ref.current as System2Runner;
     const lm = runner.manifest as LangManifest;
     const s2 = new RunnerSystem2(runner);
@@ -251,16 +283,15 @@ export default function Viewer() {
   /** Show a run's state in its entry and the scene panel. */
   const showRun = useCallback((gen: number, run: Run, thinking: boolean,
                                ms: number) => {
-    if (gen !== genRef.current) return;
+    if (gen !== genRef.current || run !== runRef.current) return;
     const st = run.loop.state;
-    const scene = (madeRef.current as MadeScene).scene;
+    const scene = sceneRef.current as Scene4Spec;
     const status = runStatusOf(st, scene, run.meant, thinking);
     const g = st.calls.find((c) => c.kind === "grounding");
     patch(gen, run.entryId, (e) => e.kind === "instruction"
       ? { ...e, run: status, grounded: st.grounded,
           trace: g ? g.trace : e.trace }
       : withRun(e, status));
-    setNudgeable(st.grounded !== null && st.termination !== "refused");
     const phase: Phase = thinking ? "thinking"
       : st.phase !== "ended" ? "running"
       : st.termination === "done" ? "declared"
@@ -276,25 +307,20 @@ export default function Viewer() {
                                               words: string[]) => {
     const prevRun = runRef.current;
     if (prevRun && !prevRun.loop.ended) {
-      patch(gen, prevRun.entryId,
-            (e) => e.kind === "instruction" || e.kind === "nudge"
-              ? withRun(e, stoppedRun(e.run, "replaced")) : e);
+      patch(gen, prevRun.entryId, (e) => stopRun(e, "replaced"));
     }
-    const prev = prevRun ? prevRun.loop.prevObs : null;
     runRef.current = null;
-    pendingNudgeRef.current = null;
     pausedRef.current = false;
     setPaused(false);
-    setNudgeable(false);
-    const m = madeRef.current as MadeScene;
-    const meant = meantNow(m.scene, (worldRef.current as World).engine, words);
+    const scene = sceneRef.current as Scene4Spec;
+    const meant = meantNow(scene, (worldRef.current as World).engine, words);
     const id = nextIdRef.current++;
     addEntry(gen, { kind: "instruction", id, text, words, trace: null,
                     grounded: null, meant, run: startingRun() });
     await loadModels(gen, true);
     if (gen !== genRef.current) return;
-    const run = { loop: newLoop(words, null, meant, prev), entryId: id,
-                  meant };
+    const run = { loop: newLoop(words, null, meant, prevObsRef.current),
+                  entryId: id, meant };
     runRef.current = run;
     showRun(gen, run, true, 0);
   }, [addEntry, loadModels, newLoop, patch, showRun]);
@@ -333,42 +359,49 @@ export default function Viewer() {
     else await startInstruction(gen, text, words);
   }, [addEntry, answer, getS2, startInstruction]);
 
-  /** Apply a nudge to the current run's object and restart the run from
-   * what-now (same instruction, fresh budget), shown under a nudge line. */
-  const applyNudge = useCallback((gen: number, dx: number) => {
-    const run = runRef.current;
-    const st = run?.loop.state;
-    if (!run || !st || !st.grounded) return;
-    const scene = (madeRef.current as MadeScene).scene;
-    const w = worldRef.current as World;
-    const target = st.pair ?? st.grounded[0];
-    const slot = slotOf(scene, target[0]);
-    if (slot < 0) return;
-    const gx = destX(scene, target[1]);
-    w.nudgeObject(slot, gx, dx);
-    patch(gen, run.entryId,
-          (e) => e.kind === "instruction" || e.kind === "nudge"
-            ? withRun(e, stoppedRun(e.run, "nudged")) : e);
-    const id = nextIdRef.current++;
-    addEntry(gen, { kind: "nudge", id, obj: target[0], dest: target[1],
-                    dist: Math.abs(w.engine.bodies[slot].x - gx),
-                    run: startingRun() });
-    const next = { loop: newLoop(null, st.grounded, run.meant, null),
-                   entryId: id, meant: run.meant };
+  /** A drop has settled: refresh the chips, and restart the instruction
+   * that was running when the object was picked up (from what-now, as a
+   * new run shown under the latest "moved" line). */
+  const settled = useCallback((gen: number) => {
+    settleRef.current = null;
+    prevObsRef.current = null;
+    refreshChips();
+    const run = restartRef.current;
+    restartRef.current = null;
+    const movedId = movedIdRef.current;
+    const grounded = run?.loop.state.grounded ?? null;
+    if (!run || run !== runRef.current || !grounded || movedId === null) {
+      setPanel((p) => ({ ...p, phase: "waiting", dist: null }));
+      return;
+    }
+    patch(gen, run.entryId, (e) => stopRun(e, "moved"));
+    const next = { loop: newLoop(null, grounded, run.meant, null),
+                   entryId: movedId, meant: run.meant };
     runRef.current = next;
-    pausedRef.current = false;
-    setPaused(false);
-    paint(w);
     showRun(gen, next, true, 0);
-  }, [addEntry, newLoop, paint, patch, showRun]);
+  }, [newLoop, patch, refreshChips, showRun]);
 
-  /** The driver: sends queued messages and applies nudges between steps
-   * of the current run, paced to STEP_MS; returns when nothing is left. */
+  /** The driver: holds while an object is held, settles a drop, sends
+   * queued messages between steps of the current run, paced to STEP_MS;
+   * returns when nothing is left. */
   const drive = useCallback(async (gen: number) => {
     const stale = () => gen !== genRef.current;
     try {
       for (;;) {
         if (stale()) return;
+        if (heldRef.current) { await sleep(50); continue; }
+        const w = worldRef.current as World;
+        const settle = settleRef.current;
+        if (settle) {
+          // still steps: the gripper stays put, its grip unchanged
+          const t0 = performance.now();
+          w.step([0, 0, w.gripPrev ? 1 : 0]);
+          fixHeldRef.current();
+          paint();
+          if (settle.stepped(w.engine)) settled(gen);
+          await sleep(Math.max(0, STEP_MS - (performance.now() - t0)));
+          continue;
+        }
         const run = runRef.current;
         const running = run !== null && !run.loop.ended;
         // a new run makes its t = 0 calls (grounding) before anything
@@ -380,12 +413,6 @@ export default function Viewer() {
           await send(gen, m.text);
           continue;
         }
-        const dx = pendingNudgeRef.current;
-        if (dx !== null) {
-          pendingNudgeRef.current = null;
-          applyNudge(gen, dx);
-          continue;
-        }
         if (!running) return;
         if (pausedRef.current) { await sleep(100); continue; }
         const loop = run.loop;
@@ -393,7 +420,9 @@ export default function Viewer() {
         const t0 = performance.now();
         await loop.step();
         if (stale()) return;
-        paint(loop.world);
+        prevObsRef.current = loop.prevObs;
+        fixHeldRef.current();
+        paint();
         showRun(gen, run, false, performance.now() - t0);
         if (loop.ended) refreshChips();
         else await sleep(Math.max(0, STEP_MS - (performance.now() - t0)));
@@ -404,7 +433,7 @@ export default function Viewer() {
       setProgress(null);
       setPanel((p) => ({ ...p, phase: "error", error: msg }));
     }
-  }, [applyNudge, paint, refreshChips, send, setQueue, showRun]);
+  }, [paint, refreshChips, send, setQueue, settled, showRun]);
 
   /** Queue the driver on the chain (a no-op if the running one picks
    * the work up first). */
@@ -417,36 +446,90 @@ export default function Viewer() {
     })();
   }, [drive]);
 
+  // ---- dragging ------------------------------------------------------------
+
+  const onPick = useCallback(() => {
+    const run = runRef.current;
+    if (run && run.loop.state.phase === "still") stillRunRef.current = run;
+    else if (!restartRef.current && run && !run.loop.ended) {
+      restartRef.current = run;
+    }
+    setPanel((p) => {
+      if (p.phase !== "held" && p.phase !== "settling") {
+        phaseBeforeHoldRef.current = p.phase;
+      }
+      return p.phase === "loading" || p.phase === "error" ? p
+        : { ...p, phase: "held" };
+    });
+  }, []);
+
+  const onDrop = useCallback((slot: number, moved: boolean) => {
+    const gen = genRef.current;
+    const w = worldRef.current;
+    const still = stillRunRef.current;
+    stillRunRef.current = null;
+    if (moved && still && still === runRef.current) {
+      // it had said done: the move ends the run here, its lab rule check
+      // not made (it would measure the user's move, not the robot's)
+      runRef.current = null;
+      patch(gen, still.entryId,
+            (e) => (e.kind === "instruction" || e.kind === "moved") && e.run
+              ? { ...e, run: { ...e.run, cut: true } } : e);
+    }
+    if (moved && w) {
+      const [oc, shape] = objectName(w, slot);
+      const id = nextIdRef.current++;
+      movedIdRef.current = id;
+      addEntry(gen, { kind: "moved", id, obj: oc, shape, run: null });
+      settleRef.current = new Settle();
+      setPanel((p) => p.phase === "loading" || p.phase === "error" ? p
+        : { ...p, phase: "settling" });
+    } else if (!settleRef.current) {
+      // nothing changed: a run that was held carries on unrestarted
+      restartRef.current = null;
+      setPanel((p) => p.phase === "held"
+        ? { ...p, phase: phaseBeforeHoldRef.current } : p);
+    }
+    kick();
+  }, [addEntry, kick, patch]);
+
+  const { canvasProps, announce, fixAfterStep, reset: resetDrag } =
+    useSceneDrag({ heldRef, worldRef, canvasRef, repaint: paint, onPick,
+                   onDrop });
+  useEffect(() => { fixHeldRef.current = fixAfterStep; }, [fixAfterStep]);
+
   /** Build the scene from scratch and replay the config's messages. */
   const rebuild = useCallback((c: Cfg) => {
     genRef.current += 1;
     const gen = genRef.current;
     const stale = () => gen !== genRef.current;
     runRef.current = null;
-    pendingNudgeRef.current = null;
+    prevObsRef.current = null;
     pausedRef.current = false;
+    settleRef.current = null;
+    restartRef.current = null;
+    stillRunRef.current = null;
+    movedIdRef.current = null;
+    resetDrag();
     setEntries(() => []);
     setQueue(replayQueue(c.says));
     setCfg(c);
     setSeedInput(c.seed);
     setPaused(false);
     setProgress(null);
-    setNudgeable(false);
     setChips([]);
     const prev = chainRef.current;
     chainRef.current = (async () => {
       await prev;
       if (stale()) return;
       try {
-        const ms = await makeScene(c);
+        const scene = await makeScene(c.seed);
         if (stale()) return;
-        madeRef.current = ms;
-        setMade(ms);
-        const w = new World(ms.scene);
-        worldRef.current = w;
+        sceneRef.current = scene;
+        worldRef.current = new World(scene);
         setPanel({ ...emptyPanel(), phase: "waiting" });
         await sleep(0); // let React mount the canvas
-        paint(w);
+        paint();
         refreshChips();
         const s2 = getS2();
         if (!s2.manifest) {
@@ -462,7 +545,7 @@ export default function Viewer() {
       }
       await drive(gen);
     })();
-  }, [drive, getS2, paint, refreshChips, setEntries, setQueue]);
+  }, [drive, getS2, paint, refreshChips, resetDrag, setEntries, setQueue]);
 
   // first load: the query string
   useEffect(() => {
@@ -475,7 +558,7 @@ export default function Viewer() {
   const says = useMemo(() => conversationSays(entries, queued),
                        [entries, queued]);
   const query = useMemo(() => cfg === null ? null
-    : queryFromCfg({ ...cfg, says }), [cfg, says]);
+    : queryFromCfg({ seed: cfg.seed, says }), [cfg, says]);
   useEffect(() => {
     if (query === null) return;
     try {
@@ -486,46 +569,29 @@ export default function Viewer() {
   // ---- controls ------------------------------------------------------------
 
   const seed = cfg?.seed ?? EXAMPLE.seed;
-  const nearMiss = cfg?.nearMiss ?? false;
-  const chatEmpty = entries.length === 0 && queued.length === 0;
 
   const sendText = (t: string) => {
     const s = t.trim();
     if (wordsOf(s).length === 0) return;
     setText("");
-    // a near-miss start is built for the first message: on an untouched
-    // scene the first message sets the scene up
-    if (nearMiss && entriesRef.current.length === 0
-        && queueRef.current.length === 0) {
-      rebuild({ seed, says: [s], nearMiss });
-      return;
-    }
     setQueue(enqueueTyped(queueRef.current, s));
     kick();
   };
-  const fresh = (s: string) => rebuild({ seed: s, says: [], nearMiss });
+  const fresh = (s: string) => rebuild({ seed: s, says: [] });
   const loadSeed = (s: string) => { if (s.trim()) fresh(s.trim()); };
   const newScene = () => fresh(String(Math.floor(Math.random() * 1e9)));
   const resetScene = () => fresh(seed);
-  const resend = (nm: boolean) => rebuild({ seed, says, nearMiss: nm });
-  const nudge = () => {
-    if (!nudgeable) return;
-    pendingNudgeRef.current = (Math.random() < 0.5 ? -1 : 1)
-      * (NUDGE_MIN + (NUDGE_MAX - NUDGE_MIN) * Math.random());
-    kick();
-  };
   const togglePause = () => {
     pausedRef.current = !pausedRef.current;
     setPaused(pausedRef.current);
   };
 
   const live = [...entries].reverse().find(
-    (e) => e.kind === "instruction" || e.kind === "nudge");
-  const current = live && (live.kind === "instruction" || live.kind === "nudge")
-    && live.run.end === null ? live.run.current : null;
+    (e) => e.kind === "instruction" || (e.kind === "moved" && e.run));
+  const current = live && (live.kind === "instruction" || live.kind === "moved")
+    && live.run && live.run.end === null ? live.run.current : null;
   const label = current ? LANG.working(pairText(current[0], current[1]))
     : TASK.name;
-  const canNudge = nudgeable && panel.phase !== "loading";
 
   return (
     <main className={styles.page}>
@@ -534,7 +600,7 @@ export default function Viewer() {
         <p className={styles.modelLink}>
           <Link href="/model">{SITE.modelLink}</Link>
         </p>
-        {seed === EXAMPLE.seed && !nearMiss && (
+        {seed === EXAMPLE.seed && (
           <p className={styles.exampleNote}>{EXAMPLE.note}</p>)}
       </header>
 
@@ -544,32 +610,18 @@ export default function Viewer() {
         <button type="button" className={styles.btn} onClick={resetScene}>
           {UI.resetScene}</button>
         <button type="button" className={styles.btn} onClick={togglePause}
-          disabled={panel.phase !== "running" && panel.phase !== "thinking"}>
+          disabled={panel.phase !== "running" && panel.phase !== "thinking"
+                    && !paused}>
           {paused ? UI.resume : UI.pause}</button>
-        <button type="button" className={styles.btn} onClick={nudge}
-          disabled={!canNudge}>
-          {UI.nudge}</button>
-      </div>
-
-      <div className={styles.field}>
-        <label className={styles.check}>
-          <input type="checkbox" checked={nearMiss}
-            onChange={(e) => resend(e.target.checked)} />
-          {LANG.nearMiss}
-        </label>
-        {nearMiss && (chatEmpty || made?.nearMissUnavailable) && (
-          <span className={styles.small}>
-            {chatEmpty ? LANG.nearMissFirst : LANG.nearMissNone}</span>)}
       </div>
 
       <div className={styles.stage}>
         <ScenePanel label={label} panel={panel} paused={paused}
-          canvasRef={canvasRef} progress={progress}
-          onRetry={() => resend(nearMiss)} />
+          canvasRef={canvasRef} canvasProps={canvasProps} announce={announce}
+          progress={progress} onRetry={() => rebuild({ seed, says })} />
         <Chat entries={entries} queued={queued} chips={chips} text={text}
           onText={setText} onSend={sendText} />
       </div>
-
       <Legend />
 
       <details className={styles.disclosure}>

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { Episode, NUDGE_MAX, NUDGE_MIN } from "../lib/episode";
+import { Episode } from "../lib/episode";
 import { C, restZ } from "../lib/scenes";
 import {
   DEST_PED, bindInstruction, generateScene4,
@@ -133,97 +133,5 @@ describe("F4 success scoring (truth.py make_tracker contract)", () => {
     const base = await generateScene4("webfix4/0");
     const ep = new Episode(bindInstruction(base, 1, "ped"));
     expect(ep.instr).toEqual([base.objects[1].colorIdx, DEST_PED]);
-  });
-});
-
-describe("Episode.nudge invariants (interactive, no Python twin)", () => {
-  const wallLo = C.wallXLo, wallHi = C.wallXHi;
-
-  async function f4(seed: string, o: number, g: "tile_a" | "tile_b" | "ped") {
-    return new Episode(bindInstruction(await generateScene4(seed), o, g));
-  }
-
-  it("puts the target `offset` from its goal, zeroes velocity, resets the "
-     + "clock and hold",
-     async () => {
-    const ep = await f4("webfix4/0", 0, "tile_a");
-    const b = ep.engine.bodies[0];
-    b.vx = 3; b.vz = -2;
-    ep.engine.latchedIdx = 0;
-    const x0 = b.x;
-    const applied = ep.nudge(NUDGE_MIN);
-    expect(applied).toBeCloseTo(b.x - x0, 12);
-    // out of tolerance whichever side it started on
-    expect(Math.abs(ep.status.dist)).toBeGreaterThan(C.tolSuccess);
-    expect(b.vx).toBe(0);
-    expect(b.vz).toBe(0);
-    expect(ep.engine.latchedIdx).toBeNull();
-    expect(ep.status.t).toBe(0);
-    expect(ep.status.done).toBe(false);
-    expect(b.z).toBe(restZ(b.shape));
-    // hold restarted: needs a full holdSteps again
-    expect(ep.tracker.update(ep.engine)).toBe(false);
-  });
-
-  it("stays inside the walls and clear of the other object", async () => {
-    for (const seed of ["webfix4/0", "webfix4/1", "webfix4/2", "webfix4/3"]) {
-      for (const dx of [-NUDGE_MAX, -NUDGE_MIN, NUDGE_MIN, NUDGE_MAX]) {
-        const ep = await f4(seed, 0, "tile_a");
-        const [t, o] = ep.engine.bodies;
-        ep.nudge(dx);
-        expect(t.x).toBeGreaterThanOrEqual(wallLo + t.half);
-        expect(t.x).toBeLessThanOrEqual(wallHi - t.half);
-        expect(Math.abs(t.x - o.x)).toBeGreaterThanOrEqual(t.half + o.half);
-      }
-    }
-  });
-
-  it("clamps at a wall", async () => {
-    const ep = await f4("webfix4/0", 0, "tile_a");
-    const b = ep.engine.bodies[0];
-    ep.nudge(60);                           // far past the right wall
-    expect(b.x).toBeLessThanOrEqual(wallHi - b.half);
-    expect(b.x).toBeGreaterThan(wallHi - b.half - 1.5);
-  });
-
-  it("an object on the pedestal stays on top while over it, else drops "
-     + "to ground rest height", async () => {
-    const s = bindInstruction(await generateScene4("webfix4/0"), 0, "ped");
-    const onTop = (ep: Episode, x: number) => {
-      const b = ep.engine.bodies[0];
-      b.x = x;
-      b.z = restZ(b.shape) + C.pedHeight;    // as if the policy placed it
-      return b;
-    };
-    const small = new Episode(s);
-    const b = onTop(small, s.pedX);
-    const topZ = b.z;
-    small.nudge(1);                          // centred: a 1 u nudge stays on
-    expect(b.z).toBe(topZ);
-    expect(Math.abs(b.x - s.pedX)).toBeLessThan(C.pedHalfW + b.half);
-    const big = new Episode(s);
-    const away = s.pedX < 32 ? 1 : -1;       // toward the open side
-    const bb = onTop(big, s.pedX + away * 4);
-    big.nudge(away * (C.pedHalfW + bb.half + NUDGE_MIN));  // off the footprint
-    expect(bb.z).toBe(restZ(bb.shape));
-    expect(Math.abs(bb.x - s.pedX)).toBeGreaterThanOrEqual(C.pedHalfW + bb.half);
-  });
-
-  it("never drops a ground object into the pedestal body", async () => {
-    const base = await generateScene4("webfix4/0");
-    const s = bindInstruction(base, 0, "tile_a");
-    // approach the pedestal from its open side, nudging toward it
-    const open = s.pedX < 32 ? 1 : -1;
-    for (const mag of [NUDGE_MIN, NUDGE_MAX]) {
-      const ep = new Episode(s);
-      const b = ep.engine.bodies[0];
-      ep.nudge(-open * mag);                 // from the tile toward the pedestal
-      expect(Math.abs(b.x - s.pedX)).toBeGreaterThanOrEqual(C.pedHalfW + b.half);
-    }
-    // nudging away from the pedestal leaves it clear of the body too
-    const sq = new Episode(s);
-    const sb = sq.engine.bodies[0];
-    sq.nudge(open * NUDGE_MAX);
-    expect(Math.abs(sb.x - s.pedX)).toBeGreaterThanOrEqual(C.pedHalfW + sb.half);
   });
 });

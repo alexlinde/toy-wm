@@ -1,6 +1,6 @@
 "use client";
 
-import { RefObject } from "react";
+import { CanvasHTMLAttributes, RefObject } from "react";
 import { HI } from "../../lib/raster";
 import { UI } from "../content";
 import styles from "./viewer.module.css";
@@ -8,10 +8,11 @@ import styles from "./viewer.module.css";
 /** waiting: no text yet (or text that was not run); thinking: a
  * language-model call is in progress; declared: the language layer said
  * done (the lab rule verdict is shown separately); refused: it did not
- * start (or stopped) because it found nothing to act on. */
+ * start (or stopped) because it found nothing to act on; held / settling:
+ * the user is dragging an object / it is falling into place. */
 export type Phase =
   | "loading" | "waiting" | "thinking" | "running" | "declared"
-  | "refused" | "timeout" | "answered" | "error";
+  | "refused" | "timeout" | "answered" | "held" | "settling" | "error";
 
 export interface PanelState {
   phase: Phase;
@@ -31,24 +32,30 @@ export function badgeText(p: PanelState, paused: boolean): string {
   switch (p.phase) {
     case "loading": return UI.loadingModel;
     case "waiting": return UI.waiting;
-    case "thinking": return UI.thinking;
+    case "thinking": return paused ? UI.paused : UI.thinking;
     case "running": return paused ? UI.paused : UI.running;
     case "declared": return UI.declared(p.t);
     case "refused": return UI.refused;
     case "timeout": return UI.timedOut;
     case "answered": return UI.answered;
+    case "held": return UI.held;
+    case "settling": return UI.settling;
     case "error": return UI.failed;
   }
 }
 
 export default function ScenePanel({
-  label, panel, paused, canvasRef, progress, onRetry,
+  label, panel, paused, canvasRef, canvasProps, announce, progress, onRetry,
 }: {
   /** accessible name of the scene (task + instruction) */
   label: string;
   panel: PanelState;
   paused: boolean;
   canvasRef: RefObject<HTMLCanvasElement | null>;
+  /** the drag and keyboard handlers of the scene */
+  canvasProps: CanvasHTMLAttributes<HTMLCanvasElement>;
+  /** the latest pick-up / put-down, for screen readers */
+  announce: string;
   /** model-loading progress 0..1 with file counts (null when idle) */
   progress: { frac: number; done: number; total: number } | null;
   onRetry: () => void;
@@ -62,7 +69,11 @@ export default function ScenePanel({
   return (
     <figure className={styles.panel}>
       <canvas ref={canvasRef} width={HI} height={HI} className={styles.canvas}
-        role="img" aria-label={`${label}: ${badge}`} />
+        role="application" aria-roledescription={UI.sceneRole}
+        aria-label={`${label}: ${badge}`} aria-describedby="scene-help"
+        tabIndex={0} {...canvasProps} />
+      <p id="scene-help" className={styles.srOnly}>{UI.sceneHelp}</p>
+      <p className={styles.srOnly} aria-live="polite">{announce}</p>
       <div className={styles.status}>
         <span className={`${styles.badge} ${tone}`} role="status"
           aria-live="polite">{badge}</span>

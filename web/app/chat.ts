@@ -9,10 +9,10 @@ import { LANG } from "./content";
 
 /** How a run ended: the loop's own ends (done; refused because it found
  * nothing to act on, or could not make sense of it; out of time), or the
- * page stopped it (a newer instruction replaced it; a nudge restarted it
- * as a new run). */
+ * page stopped it (a newer instruction replaced it; the user moved an
+ * object and it restarted as a new run). */
 export type RunEnd =
-  | "done" | "none" | "malformed" | "timeout" | "replaced" | "nudged";
+  | "done" | "none" | "malformed" | "timeout" | "replaced" | "moved";
 
 /** The lab rule verdict (null fields: not decided / nothing to check). */
 export interface Truth {
@@ -25,7 +25,7 @@ export interface Truth {
 }
 
 /** The live status of one run of the loop: an instruction, or its
- * resumption after a nudge. */
+ * restart after the user moved an object. */
 export interface RunStatus {
   /** a language-model call for this run is in progress */
   thinking: boolean;
@@ -35,6 +35,9 @@ export interface RunStatus {
   checks: { yes: boolean; counted: boolean }[];
   end: RunEnd | null;
   truth: Truth | null;
+  /** the user moved an object after it said done, before the lab rule
+   * could be checked (the check is not made) */
+  cut: boolean;
 }
 
 interface Said { id: number; text: string; words: string[] }
@@ -52,13 +55,14 @@ export type Entry =
               answer: string[] | null })
   /** text that was not run (unknown words, no instruction/question form) */
   | (Said & { kind: "notice"; notice: string })
-  /** a nudge, and the run it restarted */
-  | { kind: "nudge"; id: number; obj: string; dest: string; dist: number;
-      run: RunStatus };
+  /** the user moved an object (dragged it), and the run that restarted
+   * because of it (null: nothing was running) */
+  | { kind: "moved"; id: number; obj: string; shape: string;
+      run: RunStatus | null };
 
 export function startingRun(): RunStatus {
   return { thinking: true, current: null, checks: [], end: null,
-           truth: null };
+           truth: null, cut: false };
 }
 
 /** A run's status from its loop state. `meant` is what the words mean on
@@ -89,12 +93,12 @@ export function runStatusOf(st: LoopState, scene: Scene4Spec,
               against: checkable ? against : null,
               fromWords: meant !== null, heldDuringRun: held };
   }
-  return { thinking, current: st.pair, checks, end, truth };
+  return { thinking, current: st.pair, checks, end, truth, cut: false };
 }
 
 /** A run the page stops before it ends keeps what it showed, marked as
  * stopped; a run that already ended keeps its end. */
-export function stoppedRun(r: RunStatus, why: "replaced" | "nudged"):
+export function stoppedRun(r: RunStatus, why: "replaced" | "moved"):
     RunStatus {
   return r.end !== null ? r : { ...r, thinking: false, end: why };
 }
@@ -123,10 +127,10 @@ export function canSend(q: Queued[], running: boolean): boolean {
 }
 
 /** The conversation's messages in order, sent then waiting (the URL's
- * `say` list). Nudges are not messages. */
+ * `say` list). Moved objects are not messages. */
 export function conversationSays(entries: Entry[], queued: string[]):
     string[] {
-  const sent = entries.flatMap((e) => e.kind === "nudge" ? [] : [e.text]);
+  const sent = entries.flatMap((e) => e.kind === "moved" ? [] : [e.text]);
   return [...sent, ...queued];
 }
 

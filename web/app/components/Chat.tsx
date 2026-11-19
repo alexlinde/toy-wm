@@ -28,7 +28,7 @@ function heldoutIn(ps: Pair[] | null): boolean {
 const END_TEXT: Record<RunEnd, string> = {
   done: LANG.endDone, none: LANG.endNone, malformed: LANG.endMalformed,
   timeout: LANG.endTimeout, replaced: LANG.endReplaced,
-  nudged: LANG.endNudged,
+  moved: LANG.endMoved,
 };
 
 function Request({ words }: { words: string[] }) {
@@ -73,6 +73,7 @@ function Run({ r, understood }: {
           </ol>
         </div>)}
       {r.end && <p className={styles.langEnd}>{END_TEXT[r.end]}</p>}
+      {r.cut && <p className={styles.small}>{LANG.truthCut}</p>}
       {t && (
         <div className={styles.truth}>
           <span className={styles.langKey}>{LANG.truthTitle}</span>
@@ -94,14 +95,16 @@ function Run({ r, understood }: {
 }
 
 function EntryView({ e }: { e: Entry }) {
-  if (e.kind === "nudge") {
+  if (e.kind === "moved") {
     return (
       <li className={styles.turn} data-kind={e.kind}
-        data-end={e.run.end ?? ""}>
-        <p className={styles.event}>{LANG.nudged(e.obj, e.dest, e.dist)}</p>
-        <div className={styles.msgModel}>
-          <Run r={e.run} understood={null} />
-        </div>
+        data-end={e.run ? e.run.end ?? "" : undefined}>
+        <p className={styles.event}>{LANG.moved(e.obj, e.shape)}
+          {e.run && <> {LANG.movedRestart}</>}</p>
+        {e.run && (
+          <div className={styles.msgModel}>
+            <Run r={e.run} understood={null} />
+          </div>)}
       </li>);
   }
   return (

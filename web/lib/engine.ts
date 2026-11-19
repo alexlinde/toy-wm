@@ -332,3 +332,70 @@ export class Engine {
     }
   }
 }
+
+// ---- web-only edits (OUTSIDE the lab contract) ------------------------------
+// The page lets a user drag an object. These methods are not part of
+// toy_wm/world/engine.py and are never called by a normal step: they only
+// read or set state between steps. controlStep and everything it calls
+// above stay the bit-exact twin.
+
+/** The arena's ceiling, u (the rendered view is ARENA_U = 64 u tall). */
+export const ARENA_TOP = 64.0;
+
+/** Would body `i` placed at (x, z) overlap anything solid: the walls, the
+ * ground, the ceiling of the view, the pedestal, the other bodies or the
+ * gripper? Same geometry as the step's collisions (the pedestal and walls
+ * as boxes, ball/ball and ball/block pairs as circles, block/block as
+ * boxes, the gripper as a circle against the body's real shape). Touching
+ * is not overlapping. */
+export function overlapsAt(eng: Engine, i: number, x: number, z: number):
+    boolean {
+  const b = eng.bodies[i];
+  const h = b.half;
+  if (x - h < E.wallXLo || x + h > E.wallXHi) return true;
+  if (z - h < E.groundZ || z + h > ARENA_TOP) return true;
+  if (eng.pedX !== null) {
+    const dx = Math.abs(x - eng.pedX);
+    if (dx < E.pedHalfW + h && z < E.groundZ + E.pedHeight + h) return true;
+  }
+  for (let j = 0; j < eng.bodies.length; j++) {
+    if (j === i) continue;
+    const o = eng.bodies[j];
+    if (b.shape === "block" && o.shape === "block") {
+      if (Math.abs(o.x - x) < h + o.half && Math.abs(o.z - z) < h + o.half) {
+        return true;
+      }
+    } else if (Math.hypot(o.x - x, o.z - z) < h + o.half) return true;
+  }
+  return gripperSeparationAt(eng, i, x, z) < 0.0;
+}
+
+/** Engine.separation for body `i` if it were at (x, z). */
+export function gripperSeparationAt(eng: Engine, i: number, x: number,
+                                    z: number): number {
+  const b = eng.bodies[i];
+  if (b.shape === "ball") {
+    return Math.hypot(eng.effX - x, eng.effZ - z) - (E.effectorRadius + b.half);
+  }
+  const ax = Math.abs(eng.effX - x) - b.half;
+  const az = Math.abs(eng.effZ - z) - b.half;
+  const outside = Math.hypot(Math.max(ax, 0.0), Math.max(az, 0.0));
+  const inside = Math.min(Math.max(ax, az), 0.0);
+  return (outside > 0.0 ? outside : inside) - E.effectorRadius;
+}
+
+/** Put body `i` at (x, z) at rest (velocity zero). */
+export function placeBody(eng: Engine, i: number, x: number, z: number): void {
+  const b = eng.bodies[i];
+  b.x = x;
+  b.z = z;
+  b.vx = 0.0;
+  b.vz = 0.0;
+}
+
+/** Take body `i` out of the gripper if it is carried. The grip command is
+ * left as it is; the next step's latch rule may take it again if it is
+ * left touching a closed gripper. */
+export function releaseLatch(eng: Engine, i: number): void {
+  if (eng.latchedIdx === i) eng.latchedIdx = null;
+}

@@ -97,11 +97,6 @@ export class PairsTracker {
   }
 }
 
-/** Nudge magnitude range, u: always beyond the finish tolerance, so a
- * nudge knocks the object out of its goal whichever side it rested on. */
-export const NUDGE_MIN = C.tolSuccess + 1.0;
-export const NUDGE_MAX = C.tolSuccess + 4.0;
-
 /** A scene's physics and rendering (world.py World): every body at
  * ground rest height, the effector at its start, the grip command of the
  * previous step. No instruction. */
@@ -153,58 +148,6 @@ export class World {
                             clip(action[1]) * C.maxStep, grip);
     this.gripPrev = grip;
   }
-
-  /**
-   * Interactive "nudge" (no Python counterpart): put object `slot`
-   * `offset` world units (signed) from `goalX` (callers use |offset| in
-   * [NUDGE_MIN, NUDGE_MAX], beyond the success tolerance). Clamped inside
-   * the walls, never overlapping the other object or the pedestal body.
-   * An object resting on the pedestal that is still over its footprint
-   * stays on top; otherwise it is placed at ground rest height. Velocity
-   * is zeroed and any latch released. Returns the displacement applied.
-   */
-  nudgeObject(slot: number, goalX: number, offset: number): number {
-    const ti = slot;
-    const tgx = goalX;
-    const eng = this.engine;
-    const b = eng.bodies[ti];
-    const pedX = eng.pedX;
-    const x0 = b.x;
-    const dx = tgx + offset - x0;
-    const s = dx >= 0 ? 1 : -1;
-    const wasOnPed = pedX !== null && Math.abs(x0 - pedX) < C.pedHalfW + b.half
-      && b.z >= C.groundZ + C.pedHeight + b.half - 0.5;
-    const lo = C.wallXLo + b.half + 1.0;
-    const hi = C.wallXHi - b.half - 1.0;
-    let x = Math.max(lo, Math.min(hi, x0 + dx));
-    for (let i = 0; i < eng.bodies.length; i++) {
-      if (i === ti) continue;
-      const o = eng.bodies[i];
-      const gap = b.half + o.half + 1.0;
-      if (Math.abs(x - o.x) < gap) x = o.x - s * gap;
-    }
-    if (pedX !== null && !wasOnPed
-        && Math.abs(x - pedX) < C.pedHalfW + b.half) {
-      x = pedX - s * (C.pedHalfW + b.half + 0.25);
-    }
-    x = Math.max(lo, Math.min(hi, x));
-    // squeezed out by walls / neighbours / the pedestal: stay where it was
-    const stillOnPed = wasOnPed && pedX !== null
-      && Math.abs(x - pedX) < C.pedHalfW + b.half;
-    const clash = eng.bodies.some((o, i) => i !== ti
-      && Math.abs(x - o.x) < b.half + o.half + 0.5)
-      || (pedX !== null && !stillOnPed
-          && Math.abs(x - pedX) < C.pedHalfW + b.half);
-    if (clash) x = x0;
-    const finalOnPed = wasOnPed && pedX !== null
-      && Math.abs(x - pedX) < C.pedHalfW + b.half;
-    b.x = x;
-    b.z = finalOnPed ? C.groundZ + C.pedHeight + b.half : restZ(b.shape);
-    b.vx = 0.0;
-    b.vz = 0.0;
-    eng.latchedIdx = null;
-    return x - x0;
-  }
 }
 
 /** One bound instruction on a World, run by the policy alone with the
@@ -242,17 +185,6 @@ export class Episode {
 
   renderHi(): Uint8Array {
     return this.world.renderHi();
-  }
-
-  /** World.nudgeObject on the target, from its GOAL centre; the episode
-   * clock and success hold restart so the policy gets a fresh budget. */
-  nudge(offset: number): number {
-    const d = this.world.nudgeObject(this.scene.objSlot, this.scene.goalX,
-                                     offset);
-    this.t = 0;
-    this.tracker = new CommandTracker(this.scene);
-    this.status = this.freshStatus();
-    return d;
   }
 
   async tick(policy: PolicyRunner): Promise<EpisodeStatus> {

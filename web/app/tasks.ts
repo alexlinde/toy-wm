@@ -1,53 +1,44 @@
 /** Task wiring (scene, the conversation, URL state). Copy lives in
  * content.ts.
  *
- * URL: ?seed=<seed>[&say=<text>]...[&nm=1]
+ * URL: ?seed=<seed>[&say=<text>]...
  * e.g. ?seed=35&say=put%20the%20pink%20ball%20on%20the%20cyan%20tile
  *        &say=where%20is%20the%20pink%20ball
  * Each `say` is one message the user sent, in order: an instruction for
  * the language layer to ground and carry out, or a question about the
  * scene. Opening a link builds the seed's scene and replays the
  * messages in order on it. No `say` shows the scene and waits for text.
- * No seed opens the example. */
+ * No seed opens the example. Objects the user drags are not in the link. */
 
 import { Engine } from "../lib/engine";
 import { Pair, preprocessText } from "../lib/lang";
 import { trackerForPairs } from "../lib/loop";
-import {
-  Chip, exampleChips, factsOf, slotsOf, truthPairs,
-} from "../lib/phrases";
-import {
-  RecoveryInfeasible, Scene4Spec, generateScene4, recoveryScene4,
-} from "../lib/scenes4";
+import { Chip, exampleChips, factsOf, truthPairs } from "../lib/phrases";
+import { Scene4Spec, generateScene4 } from "../lib/scenes4";
 import { EXAMPLE } from "./content";
 
 export interface Cfg {
   seed: string;
   /** the messages sent, in order (empty: nothing asked yet) */
   says: string[];
-  /** near-miss start (for the first message's instruction) */
-  nearMiss: boolean;
 }
 
-export const DEFAULT_CFG: Cfg = {
-  seed: EXAMPLE.seed, says: [EXAMPLE.say], nearMiss: false,
-};
+export const DEFAULT_CFG: Cfg = { seed: EXAMPLE.seed, says: [EXAMPLE.say] };
 
-/** ?seed=..&say=..&say=..[&nm=1]; empty messages are dropped; anything
- * else in the query (e.g. the retired obj / dest) is ignored. No seed
- * opens the example scene. */
+/** ?seed=..&say=..&say=..; empty messages are dropped; anything else in
+ * the query (e.g. the retired obj / dest / nm) is ignored. No seed opens
+ * the example scene. */
 export function cfgFromQuery(q: URLSearchParams): Cfg {
   const seed = (q.get("seed") ?? "").trim();
   if (!seed) return DEFAULT_CFG;
   const says = q.getAll("say").map((s) => s.trim()).filter((s) => s !== "");
-  return { seed, says, nearMiss: q.get("nm") === "1" };
+  return { seed, says };
 }
 
 export function queryFromCfg(c: Cfg): string {
   const q = new URLSearchParams();
   q.set("seed", c.seed);
   for (const s of c.says) q.append("say", s);
-  if (c.nearMiss) q.set("nm", "1");
   return q.toString();
 }
 
@@ -65,34 +56,10 @@ export function wordsOf(text: string): string[] {
   return w;
 }
 
-export interface MadeScene {
-  scene: Scene4Spec;
-  /** near-miss requested but not possible here (no first message the
-   * grammar resolves to an instruction, or no legal start for it) */
-  nearMissUnavailable: boolean;
-}
-
-/**
- * The scene for a Cfg. A near-miss start needs an instruction: the first
- * message's first pair, resolved on the base scene, gets the lab's
- * recovery start (recovery_scene4). Later messages never change the
- * scene; they act on the world as it is.
- */
-export async function makeScene(c: Cfg): Promise<MadeScene> {
-  const sp = seedPathFor(c.seed);
-  const plain = await generateScene4(sp);
-  if (!c.nearMiss) return { scene: plain, nearMissUnavailable: false };
-  const words = c.says.length ? wordsOf(c.says[0]) : [];
-  const first = truthPairs(factsOf(plain, null), words)?.[0] ?? null;
-  const sl = first ? slotsOf(plain, first) : null;
-  if (sl === null) return { scene: plain, nearMissUnavailable: true };
-  try {
-    return { scene: await recoveryScene4(sp, sl.objSlot, sl.goalSlot),
-             nearMissUnavailable: false };
-  } catch (e) {
-    if (!(e instanceof RecoveryInfeasible)) throw e;
-    return { scene: plain, nearMissUnavailable: true };
-  }
+/** The scene of a seed. Messages never change it; they act on the world
+ * as it is. */
+export async function makeScene(seed: string): Promise<Scene4Spec> {
+  return generateScene4(seedPathFor(seed));
 }
 
 /** The objects' x in the world as it is now. */

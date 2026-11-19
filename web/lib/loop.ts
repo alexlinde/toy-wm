@@ -21,9 +21,9 @@
  * The loop only maps System 2's closed-vocabulary answers to pairs by
  * table lookup; it never reads the user's words. Truth (the trackers) is
  * bookkeeping supplied by the caller and never reaches a model input.
- * `resume` (a page feature with no Python counterpart, used after a
- * nudge) starts a new run from what_now on an already grounded
- * instruction: parse once, as amendment #12 requires.
+ * `resume` (a page feature with no Python counterpart, used after the
+ * user drags an object mid-run) starts a new run from what_now on an
+ * already grounded instruction: parse once, as amendment #12 requires.
  *
  * A loop need not start at world time 0: the page runs each instruction
  * on the world as the previous one left it. Everything here is relative

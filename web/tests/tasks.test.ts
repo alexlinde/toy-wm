@@ -19,38 +19,40 @@ const tok = new Tokenizer(
 
 describe("viewer task state", () => {
   it("no seed (or a retired link without one) opens the example", () => {
-    for (const q of ["", "task=commanded2&obj=1&goal=ped", "say=hello"]) {
+    for (const q of ["", "task=commanded2&obj=1&goal=ped", "say=hello",
+                     "nm=1&say=hello"]) {
       expect(cfg(q)).toEqual(DEFAULT_CFG);
     }
   });
 
   it("deep links carry the conversation in order and round-trip", () => {
     for (const c of [
-      { seed: "7", says: ["put the red one on the cyan tile"], nearMiss: true },
-      { seed: "9", says: ["where is the green ball"], nearMiss: false },
-      { seed: "9", says: [], nearMiss: false },
+      { seed: "7", says: ["put the red one on the cyan tile"] },
+      { seed: "9", says: ["where is the green ball"] },
+      { seed: "9", says: [] },
       { seed: "3", says: ["put the red one on the cyan tile",
                           "where is the red ball",
                           "place the green ball on the pedestal",
-                          "where is the red ball"], nearMiss: false }]) {
+                          "where is the red ball"] }]) {
       const q = queryFromCfg(c);
       expect(cfg(q)).toEqual(c);
       expect(queryFromCfg(cfg(q))).toBe(q);
     }
-    expect(queryFromCfg({ seed: "3", says: ["a b", "c?"], nearMiss: false }))
+    expect(queryFromCfg({ seed: "3", says: ["a b", "c?"] }))
       .toBe("seed=3&say=a+b&say=c%3F");
   });
 
   it("a single say still works; blank ones are dropped", () => {
     expect(cfg("seed=7&say=%20Put%20the%20RED%20one%20")).toEqual(
-      { seed: "7", says: ["Put the RED one"], nearMiss: false });
+      { seed: "7", says: ["Put the RED one"] });
     expect(cfg("seed=7&say=one&say=%20&say=&say=two")).toEqual(
-      { seed: "7", says: ["one", "two"], nearMiss: false });
+      { seed: "7", says: ["one", "two"] });
   });
 
-  it("the retired obj/dest parameters are ignored", () => {
-    expect(cfg("seed=7&obj=red&dest=cyan")).toEqual(
-      { seed: "7", says: [], nearMiss: false });
+  it("the retired obj/dest/nm parameters are ignored", () => {
+    expect(cfg("seed=7&obj=red&dest=cyan")).toEqual({ seed: "7", says: [] });
+    expect(cfg("seed=7&say=hi&nm=1")).toEqual({ seed: "7", says: ["hi"] });
+    expect(queryFromCfg(cfg("seed=7&say=hi&nm=1"))).toBe("seed=7&say=hi");
   });
 
   it("typed text -> words: preprocess_text, a final '.' dropped", () => {
@@ -63,10 +65,9 @@ describe("viewer task state", () => {
 
   it("the example: its words mean pink -> cyan in its scene", async () => {
     expect(DEFAULT_CFG.says).toEqual([EXAMPLE.say]);
-    const made = await makeScene(DEFAULT_CFG);
-    expect(meantNow(made.scene, new World(made.scene).engine,
+    const scene = await makeScene(DEFAULT_CFG.seed);
+    expect(meantNow(scene, new World(scene).engine,
                     wordsOf(EXAMPLE.say))).toEqual([["pink", "cyan"]]);
-    expect(made.nearMissUnavailable).toBe(false);
   });
 
   it("words are read on the world as it is now, not the start", async () => {
@@ -81,28 +82,6 @@ describe("viewer task state", () => {
     w.engine.bodies[0].x = xs[1];
     w.engine.bodies[1].x = xs[0];
     expect(meantNow(s, w.engine, words)?.[0][0]).toBe(name(1 - left));
-  });
-
-  it("near-miss: honoured for an instruction the page can read, else "
-     + "reported", async () => {
-    let honoured = 0;
-    for (let i = 0; i < 12; i++) {
-      const seed = String(i);
-      const s = await generateScene4(seedPathFor(seed));
-      const chip = exampleChips(s, null).find((c) => c.kind === "instruction");
-      const made = await makeScene({ seed, says: chip ? [chip.text] : [],
-                                     nearMiss: true });
-      if (!made.nearMissUnavailable) {
-        honoured++;
-        expect(made.scene.sceneId).toContain("_rec");
-      }
-      const q = await makeScene({ seed, says: ["what is the robot holding",
-                                               chip?.text ?? ""],
-                                  nearMiss: true });
-      expect(q.nearMissUnavailable).toBe(true);
-      expect(q.scene.sceneId).not.toContain("_rec");
-    }
-    expect(honoured).toBeGreaterThan(0);
   });
 });
 

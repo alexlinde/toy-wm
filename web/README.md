@@ -6,9 +6,10 @@ simulated world, the policy and the language layer. There is no inference
 server. Design: `../research/2026-08-20_web_viewer_design.md`.
 
 - `/` — the viewer: a conversation about one scene. Each instruction or
-  question acts on the world as the previous one left it
-  (`?seed=&say=<text>[&say=<text>...][&nm=1]` links rebuild the scene and
-  replay the messages in order).
+  question acts on the world as the previous one left it, and objects can
+  be dragged to new places (`?seed=&say=<text>[&say=<text>...]` links
+  rebuild the scene and replay the messages in order; drags are not in
+  the link).
 - `/model` — the write-up: architecture, training regime, full results.
 
 ## Layout
