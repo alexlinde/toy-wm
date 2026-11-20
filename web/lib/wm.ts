@@ -276,7 +276,7 @@ export function scoreOf(pos: [number, number, number, number],
 
 /** How far the forecast leaves the instructed object from its
  * destination, world units: the x-distance to the goal's x, the same
- * measure as the scene's own distance status (so forecast and outcome
+ * measure as the distance in the read-out (so forecast and outcome
  * can be compared), not rounded. scoreOf ranks plans by the rounded
  * distance to the resting point, which also counts height. */
 export function goalDistance(pos: [number, number, number, number],

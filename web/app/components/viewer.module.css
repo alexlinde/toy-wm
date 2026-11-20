@@ -79,13 +79,6 @@
   image-rendering: pixelated; border: 1px solid var(--border);
   border-radius: 6px; background: #121218; display: block;
 }
-.status { display: flex; justify-content: space-between; gap: 8px;
-          align-items: center; flex-wrap: wrap; min-height: 28px; }
-.badge { font-weight: 600; font-size: 0.85rem; padding: 3px 10px;
-         border-radius: 999px; border: 1px solid currentColor; }
-.toneInfo { background: var(--info-bg); color: var(--info-fg); }
-.toneWarn { background: var(--warn-bg); color: var(--warn-fg); }
-.toneErr { background: var(--err-bg); color: var(--err-fg); }
 .bar { height: 8px; background: var(--track); border-radius: 4px;
        overflow: hidden; flex: 1; }
 .barFill { height: 100%; background: var(--accent); transition: width 0.1s; }

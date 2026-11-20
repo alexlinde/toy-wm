@@ -66,20 +66,6 @@ export const LAB = {
   // ---- the forecast (R9 #29: world model `slots` seed 0, from pixels) ---
   /** the predictor the page runs (its manifest id) */
   wmId: "slots_s0",
-  /** moved objects forecast within 2 u at 8 steps, policy's ordinary
-   * episodes (E-pol, 95.2%) */
-  wmMovedOrdinary: "95%",
-  /** the same, policy's episodes from stacked or wall starts (E-arr, 54.9%) */
-  wmMovedArranged: "55%",
-  // ---- look-ahead: the chooser on the forecast ---------------------------
-  // R9 #30 / #32, the page's predictor (slots seed 0) vs the plain draw,
-  // pooled over policy seeds 0-2
-  /** points of success gained on disturbed scenes (146 gained, 105 lost
-   * of 3,240; with the page's policy alone 45 / 49) */
-  chooserGainDisturbed: "1.3",
-  /** points of success gained from stacked starts (311 / 162; with the
-   * page's policy alone 97 / 64) */
-  chooserGainStacked: "4.6",
 };
 
 export const SITE = {
@@ -234,7 +220,6 @@ export const UI = {
   load: "Load",
   seedHint: "The same seed always gives the same scene: layout, object "
     + "and tile colours.",
-  distance: "Distance",
   sceneRole: "scene",
   sceneHelp: "Drag an object to move it. With the keyboard: Space picks "
     + "up an object (press it again for the other one), the arrow keys "
@@ -366,11 +351,8 @@ export const DETAILS = {
   langProvenance: "Language model",
   liveReadout: "Live readout",
   worldModelProvenance: "World model",
-  forecastAccuracy: "moved objects within 2 u after 8 steps: "
-    + `${LAB.wmMovedOrdinary} on ordinary scenes, ${LAB.wmMovedArranged} `
-    + "from stacked or wall starts",
-  lookAheadPlans: "8 plans per re-plan, picked by the forecast",
-  lookAheadGain: "lab, three policy seeds: "
-    + `+${LAB.chooserGainDisturbed} points on disturbed scenes, `
-    + `+${LAB.chooserGainStacked} from stacked starts`,
+  /** the world model's configuration, from its manifest */
+  worldModelConfig: (k: number, horizon: number) =>
+    `${k} plans per re-plan, scored ${horizon} steps ahead`,
+  worldModelNotLoaded: "not loaded (switch off)",
 };

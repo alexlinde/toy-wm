@@ -20,7 +20,8 @@ export interface PanelState {
   phase: Phase;
   t: number;
   tMax: number;
-  /** the current object's distance to its destination, u (null: none) */
+  /** the current object's distance to its destination, u (null: none);
+   * shown in the read-out at the bottom of the page */
   dist: number | null;
   ms: number;
   error?: string;
@@ -72,10 +73,6 @@ export default function ScenePanel({
 }) {
   const badge = badgeText(panel, paused);
   const tfrac = panel.tMax > 0 ? Math.min(1, panel.t / panel.tMax) : 0;
-  const tone = panel.phase === "timeout" || panel.phase === "refused"
-    ? styles.toneWarn
-    : panel.phase === "error" ? styles.toneErr : styles.toneInfo;
-  const d = panel.dist;
   return (
     <figure className={styles.panel}>
       <canvas ref={canvasRef} width={HI} height={HI} className={styles.canvas}
@@ -84,13 +81,9 @@ export default function ScenePanel({
         tabIndex={0} {...canvasProps} />
       <p id="scene-help" className={styles.srOnly}>{help}</p>
       <p className={styles.srOnly} aria-live="polite">{announce}</p>
-      <div className={styles.status}>
-        <span className={`${styles.badge} ${tone}`} role="status"
-          aria-live="polite">{badge}</span>
-        <span className={styles.mono}>
-          {d !== null && (<>{UI.distance}: {d.toFixed(1)} u</>)}
-        </span>
-      </div>
+      {/* the run's status is spoken, not shown: the conversation and the
+          step bar carry it on screen */}
+      <p className={styles.srOnly} role="status" aria-live="polite">{badge}</p>
       {wmLine && <p className={`${styles.small} ${styles.mono}`}>{wmLine}</p>}
       {panel.phase === "loading" && progress && (
         <div className={styles.loadWrap}>
