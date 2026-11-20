@@ -50,10 +50,27 @@
   max-width: 70ch; }
 .controls { display: flex; flex-wrap: wrap; gap: 10px 12px;
             align-items: flex-end; }
-.switch { display: inline-flex; align-items: center; gap: 8px;
-          min-height: 40px; font-size: 0.95rem; cursor: pointer; }
-.switch input { width: 18px; height: 18px; margin: 0; cursor: pointer;
-                accent-color: var(--accent); }
+/* a toggle in a box the size of a button, so the control row lines up */
+.switch { display: inline-flex; align-items: center; gap: 10px;
+          min-height: 40px; padding: 8px 16px; border-radius: 8px;
+          border: 1px solid var(--border); background: var(--card);
+          font-size: 0.95rem; cursor: pointer; }
+.switch:hover { border-color: var(--accent); }
+.switch input { appearance: none; -webkit-appearance: none; flex: none;
+                position: relative; width: 36px; height: 20px; margin: 0;
+                border-radius: 999px; background: var(--track);
+                border: 1px solid var(--border); cursor: pointer;
+                transition: background 0.15s; }
+.switch input::before { content: ""; position: absolute; top: 2px; left: 2px;
+                        width: 14px; height: 14px; border-radius: 50%;
+                        background: var(--fg); transition: transform 0.15s; }
+.switch input:checked { background: var(--accent);
+                        border-color: var(--accent); }
+.switch input:checked::before { transform: translateX(16px);
+                                background: var(--accent-fg); }
+@media (prefers-reduced-motion: reduce) {
+  .switch input, .switch input::before { transition: none; }
+}
 
 /* panels */
 .panel { display: flex; flex-direction: column; gap: 8px; min-width: 0; }

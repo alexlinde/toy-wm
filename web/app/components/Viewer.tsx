@@ -1091,7 +1091,6 @@ export default function Viewer() {
             {UI.worldModel}
           </label>
         </div>
-        {worldModel && <p className={styles.small}>{UI.worldModelExplain}</p>}
         <div role="status">
           {wmFailed && <p className={styles.notice}>{UI.forecastUnavailable}</p>}
         </div>

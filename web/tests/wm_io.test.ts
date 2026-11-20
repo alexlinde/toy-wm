@@ -12,7 +12,7 @@ import {
   readingOf, roundHalfEven, scoreOf,
 } from "../lib/wm";
 import { DEST_PED } from "../lib/scenes4";
-import { DETAILS, LAB, UI } from "../app/content";
+import { DETAILS, UI } from "../app/content";
 
 // The exported world model (scripts/export_wm_web.py) against the lab:
 // web/fixtures/wm_io.json is written by the lab code on recorded episodes
@@ -280,9 +280,7 @@ describe("chooser vs the lab", () => {
   });
 
   it("the page's plan count and live line follow the manifest", () => {
-    expect(LAB.chooserPlans).toBe(wmManifest.chooser.k);
     expect(DETAILS.lookAheadPlans).toContain(`${wmManifest.chooser.k} plans`);
-    expect(UI.worldModelExplain).toContain(`drafts ${wmManifest.chooser.k} plans`);
     expect(UI.worldModelLive(8, 2, 2.14, 2)).toBe(
       "8 plans · chose plan 3 · predicted 2.1 units from the cyan tile");
     expect(UI.worldModelLive(8, 0, 0.04, DEST_PED)).toBe(
