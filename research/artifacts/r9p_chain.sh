@@ -3,6 +3,7 @@
 # censuses of nine policies, run under nohup ON THE BOX. No world-model or chooser stages.
 # usage (every key required, KEY=VALUE, any order):
 #   r9p_chain.sh ROOT=<repo root> PY=<python> OUT=<out root, runs/r9p>
+#     SEEDS=<seeds this box holds: 0,1,2 = the whole session; k = a per-seed box>
 #     GPUS=<physical cards, any >= 1> LANES=<training lanes per card> DEVICE_KIND=<cuda|cpu>
 #     POL_STEPS=40000 CENSUS_LIMIT=all DRY_SUBSET=0
 #     CARD_SLOTS=<census jobs per free lane> MAX_ANY=<census jobs at once>
@@ -16,7 +17,7 @@
 # under OUT are removed and re-run. A restart with a different config is refused.
 # Stop: kill the QUEUE by PID, alone: kill "$(cat $OUT/state/queue.pid)" (it terminates its jobs).
 set -euEo pipefail
-KEYS="ROOT PY OUT GPUS LANES DEVICE_KIND POL_STEPS CENSUS_LIMIT DRY_SUBSET CARD_SLOTS MAX_ANY
+KEYS="ROOT PY OUT SEEDS GPUS LANES DEVICE_KIND POL_STEPS CENSUS_LIMIT DRY_SUBSET CARD_SLOTS MAX_ANY
 HOST_SLOTS MAX_PROCS MIN_FREE_GB POLL_S"
 for kv in "$@"; do
   k=${kv%%=*}
@@ -55,13 +56,13 @@ if [ "$DEVICE_KIND" = cuda ]; then
 else
   echo "cpu devices: nvidia-smi skipped" > "$ST/logs/a_nvidia_smi.txt"
 fi
-if ! "$PY" research/artifacts/r9p_jobs.py check --gpus "$GPUS" --lanes "$LANES" \
+if ! "$PY" research/artifacts/r9p_jobs.py check --seeds "$SEEDS" --gpus "$GPUS" --lanes "$LANES" \
     --device-kind "$DEVICE_KIND" --max-procs "$MAX_PROCS" --min-free-gb "$MIN_FREE_GB" \
     > "$ST/logs/a_check.log" 2>&1; then
   say "R9P_FAILED checks (see $ST/logs/a_check.log)"; exit 1
 fi
 "$PY" research/artifacts/r9p_jobs.py plan --py "$PY" --out "$OUT" --state "$ST" \
-  --gpus "$GPUS" --lanes "$LANES" --device-kind "$DEVICE_KIND" --pol-steps "$POL_STEPS" \
+  --seeds "$SEEDS" --gpus "$GPUS" --lanes "$LANES" --device-kind "$DEVICE_KIND" --pol-steps "$POL_STEPS" \
   --census-limit "$CENSUS_LIMIT" --dry-subset "$DRY_SUBSET" --plan-out "$ST/plan.json" \
   > "$ST/logs/a_plan.log" 2>&1 || { say "R9P_FAILED plan (see $ST/logs/a_plan.log)"; exit 1; }
 if ! "$PY" research/artifacts/r9p_jobs.py preflight --plan "$ST/plan.json" > "$ST/logs/a_preflight.log" 2>&1; then

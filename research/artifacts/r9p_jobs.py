@@ -31,7 +31,15 @@ trainings share a physical card (R8: three of this recipe fill a 40 GB A100, 31.
 64); a lane beyond the sixth shares its card with a training and takes censuses.
 
 Censuses: ten per policy, the controls' first (they need no training), each policy's longest
-first."""
+first.
+
+Seeds. --seeds (required) lists the seeds this box holds: 0,1,2 for the whole session on one box
+(96 jobs), or one seed k for a per-seed box (#36's box change: three single-A100 boxes): then the
+plan holds ft_ped_s<k>, ft_pt_s<k> and p4_take_s<k> with their ten censuses each (2 trainings +
+30 censuses), and check needs only that seed's inputs. Job names and paths under --out do not
+depend on --seeds, so per-seed boxes write disjoint trees apart from <out>/state. Per-seed box on
+one 40 GB card: --gpus 1 --lanes 3 puts the two trainings on lanes 0-1 and the control's
+censuses on lane 2 from the start; the arms' censuses go on all three lanes after."""
 import argparse
 import json
 import os
@@ -48,8 +56,9 @@ P4, R9 = "runs/r8p4", "runs/r9"
 SET_ONPED = "runs/r9o/set_onped"
 TOP_CALM = f"{R9}/arr/top_calm"
 ADDED = {"ped": [SET_ONPED], "pt": [SET_ONPED, TOP_CALM]}          # #36's two arms
-TRAIN_ARMS = tuple((f"ft_{arm}_s{k}", arm, k) for k in (0, 1, 2) for arm in ("ped", "pt"))
-CONTROLS = tuple(f"p4_take_s{k}" for k in (0, 1, 2))
+ALL_SEEDS = (0, 1, 2)
+TRAIN_ARMS = tuple((f"ft_{arm}_s{k}", arm, k) for k in ALL_SEEDS for arm in ("ped", "pt"))
+CONTROLS = tuple(f"p4_take_s{k}" for k in ALL_SEEDS)
 KINDS = ("onped", "ontile", "parked", "top", "under", "occupied", "wall")
 # longest first (r9m's recorded minutes; onped / ontile / parked by their scene counts)
 CENSUSES = ("arr_under", "arr_top", "disturbed", "arr_occupied", "heldout", "arr_onped",
@@ -57,14 +66,34 @@ CENSUSES = ("arr_under", "arr_top", "disturbed", "arr_occupied", "heldout", "arr
 HELDOUT, RECOVERY, DEV_SMALL = M.HELDOUT, M.RECOVERY, M.DEV_SMALL
 SUITE_SCENES = {HELDOUT: 1080, RECOVERY: 218}
 EXPECTED = {f"{P4}/corpus_f5": 3000, f"{P4}/corpus_f5rec": 600,
-            **{f"{P4}/{p}_s{k}": 600 for p in ("tko", "rtk") for k in (0, 1, 2)},
+            **{f"{P4}/{p}_s{k}": 600 for p in ("tko", "rtk") for k in ALL_SEEDS},
             SET_ONPED: 400, TOP_CALM: 200}
 # what #36 says the added sets are (checked against their recorded argv)
 ADDED_ARGV = {SET_ONPED: ["teacher:auto4_v3", "--arrange", "onped", "r9o_onped", "trained"],
               TOP_CALM: ["--arrange", "top", "trained"]}
 FILES = [HELDOUT, RECOVERY, DEV_SMALL,
-         *[f"{P4}/wide/base_s{k}/ckpt_274000.pt" for k in (0, 1, 2)],
-         *[f"{P4}/wide/take_s{k}/train/ckpt_040000.pt" for k in (0, 1, 2)]]
+         *[f"{P4}/wide/base_s{k}/ckpt_274000.pt" for k in ALL_SEEDS],
+         *[f"{P4}/wide/take_s{k}/train/ckpt_040000.pt" for k in ALL_SEEDS]]
+
+
+def parse_seeds(s: str) -> tuple:
+    try:
+        seeds = tuple(int(x) for x in s.split(","))
+    except ValueError:
+        raise SystemExit(f"--seeds {s!r}: a comma list of seeds from {ALL_SEEDS}")
+    if not seeds or len(set(seeds)) != len(seeds) or not set(seeds) <= set(ALL_SEEDS):
+        raise SystemExit(f"--seeds {s!r}: distinct seeds from {ALL_SEEDS}")
+    return tuple(sorted(seeds))
+
+
+def seed_of(path: str) -> int:
+    """the seed a per-seed input belongs to (tko_s1, base_s2/..., take_s0/...), else -1"""
+    m = re.search(r"/(?:tko|rtk|base|take)_s(\d)(?:/|$)", path)
+    return int(m.group(1)) if m else -1
+
+
+def needed(paths, seeds: tuple) -> list:
+    return [p for p in paths if seed_of(p) in (-1, *seeds)]
 
 
 def lanes_of(gpus: int, lanes: int, kind: str) -> list:
@@ -78,7 +107,10 @@ def lanes_of(gpus: int, lanes: int, kind: str) -> list:
 # ---------------------------------------------------------------- check
 def cmd_check(a) -> int:
     bad = []
-    for d, n in EXPECTED.items():
+    seeds = parse_seeds(a.seeds)
+    print(f"seeds {seeds}")
+    for d in needed(EXPECTED, seeds):
+        n = EXPECTED[d]
         if not os.path.isfile(os.path.join(d, "index.json")):
             bad.append(f"missing {d}/index.json")
             continue
@@ -101,7 +133,7 @@ def cmd_check(a) -> int:
                 bad.append(f"{d}: {idx['counts']['successes']} successes, expected {EXPECTED[d]}")
             else:
                 print(f"ok {d} argv has {toks}, {EXPECTED[d]} successes")
-    for f in FILES:
+    for f in needed(FILES, seeds):
         if not os.path.isfile(f):
             bad.append(f"missing {f}")
     for s, n in SUITE_SCENES.items():
@@ -147,6 +179,9 @@ def ckpt_name(steps) -> str:
 def build_jobs(a) -> tuple:
     py, out, state = a.py, a.out, a.state
     devs = lanes_of(a.gpus, a.lanes, a.device_kind)
+    seeds = parse_seeds(a.seeds)
+    train_arms = [t for t in TRAIN_ARMS if t[2] in seeds]
+    controls = [c for c in CONTROLS if int(c[-1]) in seeds]
     jobs = []
 
     def job(name, stage, cmd, done, outp, res, after=()):
@@ -172,7 +207,7 @@ def build_jobs(a) -> tuple:
     f5, f5_after = dry(f"{P4}/corpus_f5")
     n_lanes = len(devs)
     lane_of = {}
-    for i, (name, arm, seed) in enumerate(TRAIN_ARMS):
+    for i, (name, arm, seed) in enumerate(train_arms):
         o = f"{out}/pol/{name}/train"
         extra, after = [], list(f5_after)
         for d in [f"{P4}/corpus_f5rec", f"{P4}/tko_s{seed}", f"{P4}/rtk_s{seed}", *ADDED[arm]]:
@@ -194,9 +229,9 @@ def build_jobs(a) -> tuple:
     cflags = {"heldout": [heldout, []], "nearmiss": [recovery, []],
               "disturbed": [heldout, M.DISTURB],
               **{f"arr_{k}": [heldout, ["--arrange", k]] for k in KINDS}}
-    pols = [(c, f"{P4}/wide/take_s{c[-1]}/train/ckpt_040000.pt", []) for c in CONTROLS] + \
+    pols = [(c, f"{P4}/wide/take_s{c[-1]}/train/ckpt_040000.pt", []) for c in controls] + \
         [(name, f"{out}/pol/{name}/train/{ckpt_name(a.pol_steps)}", [f"train_pol_{name}"])
-         for name, _, _ in TRAIN_ARMS]
+         for name, _, _ in train_arms]
     for pol, ck, after in pols:
         for c in CENSUSES:
             o = f"{out}/census/{pol}/{c}"
@@ -240,7 +275,8 @@ def cmd_plan(a) -> int:
     for j in jobs:
         by[j["stage"]] = by.get(j["stage"], 0) + 1
     print(f"plan: {len(jobs)} jobs {dict(sorted(by.items()))} -> {a.plan_out}")
-    print(f"cards: {a.gpus} x {a.lanes} lanes = {len(devs)} logical cards")
+    print(f"seeds: {','.join(map(str, parse_seeds(a.seeds)))}; "
+          f"cards: {a.gpus} x {a.lanes} lanes = {len(devs)} logical cards")
     for ln in layout_lines(devs, a.gpus, lane_of):
         print(ln)
     return 0
@@ -309,6 +345,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check")
+    c.add_argument("--seeds", required=True, help="comma list of the seeds this box holds")
     c.add_argument("--gpus", type=int, required=True)
     c.add_argument("--lanes", type=int, required=True)
     c.add_argument("--device-kind", required=True, choices=("cuda", "cpu"))
@@ -317,6 +354,7 @@ def main() -> int:
     pl = sub.add_parser("plan")
     for f in ("--py", "--out", "--state", "--pol-steps", "--census-limit", "--plan-out"):
         pl.add_argument(f, required=True)
+    pl.add_argument("--seeds", required=True, help="comma list of the seeds this box holds (0,1,2 = all)")
     pl.add_argument("--gpus", type=int, required=True, help="physical cards (any >= 1)")
     pl.add_argument("--lanes", type=int, required=True, help="training lanes per card")
     pl.add_argument("--device-kind", required=True, choices=("cuda", "cpu"))
