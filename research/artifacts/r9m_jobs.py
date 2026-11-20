@@ -60,6 +60,7 @@ POL_ARMS = (("ft_calm_s0", 0, False, 3), ("ft_calm_s1", 1, False, 4), ("ft_calm_
 CONTROLS = ("p4_take_s0", "p4_take_s1", "p4_take_s2")
 CENSUSES = ("heldout", "nearmiss", "disturbed", "arr_wall", "arr_top", "arr_under", "arr_occupied")
 CENSUS_CARD = 7
+QUEUE_TAG = "R9M_QUEUE"   # sentinel prefix of the queue's last line; r9p_jobs.py sets its own
 
 # input dirs and their episode counts (verified on the VM 2026-11-19)
 EXPECTED = {f"{P4}/corpus_f5": 3000, f"{P4}/corpus_f5rec": 600,
@@ -518,7 +519,7 @@ def cmd_run(a) -> int:
                         proc.kill()
                     fh.close()
                     state[n] = "failed"
-                say(f"R9M_QUEUE_FAILED killed by signal {killed['sig']}")
+                say(f"{QUEUE_TAG}_FAILED killed by signal {killed['sig']}")
                 return 1
             # finished jobs
             for n in list(running):
@@ -594,20 +595,20 @@ def cmd_run(a) -> int:
             if not running and not pend:
                 break
             if not running and pend:
-                say(f"R9M_QUEUE_FAILED stuck: nothing runs and {len(pend)} jobs cannot start "
+                say(f"{QUEUE_TAG}_FAILED stuck: nothing runs and {len(pend)} jobs cannot start "
                     f"(e.g. {pend[0]})")
                 return 1
             time.sleep(a.poll_s)
     except BaseException as e:
-        say(f"R9M_QUEUE_FAILED runner aborted ({type(e).__name__}: {e})")
+        say(f"{QUEUE_TAG}_FAILED runner aborted ({type(e).__name__}: {e})")
         for proc, fh, _, _ in running.values():
             proc.terminate()
         raise
     bad = [n for n, s in state.items() if s in ("failed", "blocked")]
     if bad:
-        say(f"R9M_QUEUE_FAILED {len(bad)} jobs: {','.join(bad)}")
+        say(f"{QUEUE_TAG}_FAILED {len(bad)} jobs: {','.join(bad)}")
         return 1
-    say("R9M_QUEUE_DONE")
+    say(f"{QUEUE_TAG}_DONE")
     return 0
 
 
