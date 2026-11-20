@@ -49,8 +49,11 @@ def test_draw_deterministic_and_integer():
     sides = {R.draw_arrangement(R.ArrangeSpec("wall"), f"x/{i}")["left_first"]
              for i in range(20)}
     assert sides == {True, False}
-    for k in ("top", "under", "occupied"):
+    for k in ("top", "under", "occupied", "onped", "ontile"):
         assert R.draw_arrangement(R.ArrangeSpec(k), "x/1") == {}
+    picks = {R.draw_arrangement(R.ArrangeSpec("parked"), f"x/{i}")["pick"]
+             for i in range(20)}
+    assert picks == {0, 1}
     with pytest.raises(ValueError):
         R.ArrangeSpec("sideways").validate()
 
@@ -99,6 +102,38 @@ def test_occupied_placement():
         if s.goal_kind == "ped":
             assert O.z > K.ground_z + K.ped_height
     assert n > 0
+
+
+def test_followup_placements():
+    # R9 amendment #34: onped / ontile / parked
+    seen = {"onped": 0, "ontile": 0, "parked_tile": 0, "parked_ped": 0}
+    for i in range(60):
+        s, w, meta = _arranged("onped", i)
+        if s.goal_kind == "ped":
+            assert meta is None
+        else:
+            T = w.engine.bodies[s.target_idx]
+            assert abs(T.x - s.ped_x) < K.ped_half_w
+            assert T.z > K.ground_z + K.ped_height
+            seen["onped"] += 1
+        s, w, meta = _arranged("ontile", i)
+        if meta is not None:
+            T = w.engine.bodies[s.target_idx]
+            tiles = [x for x in (s.tile_xa, s.tile_xb)
+                     if s.goal_kind == "ped" or x != s.goal_x]
+            assert min(abs(T.x - x) for x in tiles) <= K.tol_success
+            assert abs(T.x - s.goal_x) > K.tol_success
+            seen["ontile"] += 1
+        s, w, meta = _arranged("parked", i)
+        if meta is not None:
+            O = w.engine.bodies[1 - s.target_idx]
+            assert meta["drawn"]["pick"] in (0, 1)
+            assert abs(O.x - s.goal_x) > K.tol_success
+            on_ped = O.z > K.ground_z + K.ped_height
+            assert on_ped == (s.goal_kind == "tile"
+                              and meta["drawn"]["pick"] == 1)
+            seen["parked_ped" if on_ped else "parked_tile"] += 1
+    assert all(v >= 5 for v in seen.values()), seen
 
 
 def test_infeasible_and_lost_raise():

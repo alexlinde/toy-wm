@@ -120,7 +120,8 @@ def _apply_shake(world: World, shake: list, t: int) -> None:
 
 # --------------------------------------------------------- start arrangements
 
-ARRANGE_KINDS = ("wall", "top", "under", "occupied")
+ARRANGE_KINDS = ("wall", "top", "under", "occupied",
+                 "onped", "ontile", "parked")
 ARRANGE_STILL_STEPS = 20       # unrecorded zero-action steps after placing
 ARRANGE_CLEARANCE = 0.25       # u of clearance required for a wall placement
 ARRANGE_WALL_TOUCH = 0.5       # u: wall object must still touch the wall
@@ -144,7 +145,13 @@ class ArrangeSpec:
     wall: instructed object on the ground touching a wall; top: instructed
     object resting on the other; under: the other resting on the
     instructed one; occupied: the other resting on the destination (tile
-    at goal_x, or the pedestal top)."""
+    at goal_x, or the pedestal top). Follow-up starts (R9 amendment #34):
+    onped: instructed object resting on the pedestal top (tile
+    destinations only); ontile: instructed object on the ground at the
+    centre of the tile that is not the destination; parked: the other
+    resting on a place that is not the destination (a tile destination:
+    the other tile or the pedestal top; a pedestal destination: either
+    tile)."""
     kind: str
 
     def validate(self) -> None:
@@ -159,12 +166,16 @@ class ArrangeSpec:
 def draw_arrangement(spec: ArrangeSpec, noise_seed_path: str) -> dict:
     """rng_for('arrange/'+path). Draw order: kind wall draws ONE integer,
     randbelow(2) (0 = try the left wall first, 1 = the right wall first);
-    the other kinds draw nothing (their placement is a function of the
-    scene alone)."""
+    kind parked draws ONE integer, randbelow(2) (tile destination: 0 = the
+    other tile, 1 = the pedestal top; pedestal destination: 0 = tile a,
+    1 = tile b); the other kinds draw nothing (their placement is a
+    function of the scene alone)."""
     spec.validate()
     rng = rng_for("arrange/" + noise_seed_path)
     if spec.kind == "wall":
         return {"left_first": bool(rng.randbelow(2) == 0)}
+    if spec.kind == "parked":
+        return {"pick": int(rng.randbelow(2))}
     return {}
 
 
@@ -184,6 +195,21 @@ def _dest(scene, c: PhysicsConstants) -> tuple:
     return scene.goal_x, c.ground_z
 
 
+def _other_tile_x(scene) -> float:
+    """Centre of the tile that is not the destination (a tile
+    destination only)."""
+    return scene.tile_xb if scene.goal_slot == "tile_a" else scene.tile_xa
+
+
+def _parked_place(scene, c: PhysicsConstants, pick: int) -> tuple:
+    """(x, surface z) of the parked kind's place for the drawn integer."""
+    if scene.goal_kind == "ped":
+        return (scene.tile_xa, scene.tile_xb)[pick], c.ground_z
+    if pick == 0:
+        return _other_tile_x(scene), c.ground_z
+    return scene.ped_x, c.ground_z + c.ped_height
+
+
 def _arrangement_holds(world: World, scene, c: PhysicsConstants, kind: str,
                        placed_x: object) -> bool:
     ti = scene.target_idx
@@ -197,6 +223,12 @@ def _arrangement_holds(world: World, scene, c: PhysicsConstants, kind: str,
     if kind == "under":
         return (abs(T.x - O.x) < ARRANGE_STACK_DX
                 and O.z - T.z > ARRANGE_STACK_DZ)
+    if kind == "onped":
+        return (abs(T.x - scene.ped_x) < c.ped_half_w
+                and T.z > c.ground_z + c.ped_height)
+    if kind in ("ontile", "parked"):
+        B = T if kind == "ontile" else O
+        return abs(B.x - placed_x) <= c.tol_success
     dx, _top = _dest(scene, c)
     return abs(O.x - dx) <= c.tol_success
 
@@ -237,6 +269,33 @@ def apply_arrangement(world: World, scene, c: PhysicsConstants,
     elif spec.kind == "under":
         O.x = T.x
         O.z = T.z + wt + wo
+    elif spec.kind == "onped":
+        if scene.goal_kind == "ped":
+            raise ArrangementInfeasible(
+                "infeasible", "onped: the destination is the pedestal")
+        T.x = scene.ped_x
+        T.z = c.ground_z + c.ped_height + wt
+    elif spec.kind == "ontile":
+        if scene.goal_kind == "tile":
+            placed_x = _other_tile_x(scene)
+        else:
+            # pedestal destination: neither tile is the destination; the
+            # tile nearer the instructed object's generated start (ties:
+            # tile a), so the placement stays a function of the scene
+            xa, xb = scene.tile_xa, scene.tile_xb
+            placed_x = xa if abs(xa - T.x) <= abs(xb - T.x) else xb
+        if abs(placed_x - O.x) < wt + wo + ARRANGE_CLEARANCE:
+            raise ArrangementInfeasible(
+                "infeasible", "ontile: would overlap the other object")
+        T.x = placed_x
+    elif spec.kind == "parked":
+        placed_x, surf = _parked_place(scene, c, drawn["pick"])
+        if surf == c.ground_z and abs(placed_x - T.x) < wt + wo + \
+                ARRANGE_CLEARANCE:
+            raise ArrangementInfeasible(
+                "infeasible", "parked: would overlap the instructed object")
+        O.x = placed_x
+        O.z = surf + wo
     else:
         dx, top = _dest(scene, c)
         if scene.goal_kind != "ped" and abs(dx - T.x) < wt + wo + \

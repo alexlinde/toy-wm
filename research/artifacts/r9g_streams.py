@@ -14,7 +14,7 @@ import tempfile
 import time
 
 SUITE = "suites/suite_f5_heldout_v1.json"
-ARRANGE = ("none", "wall", "top", "under", "occupied")
+ARRANGE = ("none", "wall", "top", "under", "occupied", "onped", "ontile", "parked")
 # the disturbance of runs/r8p4/wide/take_s0/pert_f5_both (its recorded argv), verbatim
 DISTURB = ["--shake-count", "3", "--shake-speed", "16", "--shake-window", "60",
            "--perturb-bursts", "2", "--perturb-len", "4", "--perturb-motion", "0.8",
