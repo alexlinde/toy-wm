@@ -39,14 +39,20 @@
  * saves it (DemoStore); Discard drops it. Either way the conversation
  * then carries on from the world as it is. A rebuild drops it too.
  *
- * Show forecast (R9 #31; lib/wm.ts) is off by default and nothing of the
- * world model loads until it is first turned on; the driver then loads
- * it at its next step boundary (same loading and error treatment as the
- * other models). While it is on, a plan hook on the policy forecasts
- * each re-plan from what the policy sees and the scene draws where each
- * object is expected after the 8 steps about to run, until the next
- * re-plan. With it off the policy runs with no hook, exactly as before.
- * The chooser (WM_CHOOSER) is built and off, with no control here.
+ * Show forecast and Look ahead (R9 #31; lib/wm.ts) are off by default
+ * and nothing of the world model loads until either is first turned on;
+ * the driver then loads it at its next step boundary (with the same
+ * progress display as the other models). While either is on, a plan hook
+ * on the policy forecasts each re-plan from what the policy sees. Show
+ * forecast draws where each object is expected after the 8 steps about
+ * to run; Look ahead has the policy draw the manifest's chooser.k
+ * candidate plans, the hook picks the one whose forecast brings the
+ * instructed object nearest its destination, and the scene draws that
+ * object's forecast under every candidate. Drawings last until the next
+ * re-plan. A switch takes effect at the next re-plan. With both off the
+ * policy runs with no hook, exactly as before. If the world model fails
+ * to load, both switches turn off with a notice and the page carries on
+ * (a failure of the policy or language model stops it, as before).
  *
  * Concurrency rule: onnxruntime-web wasm sessions must not run
  * concurrently, so ONE chain (chainRef) runs everything that touches a
@@ -78,7 +84,7 @@ import {
 import { HI } from "../../lib/raster";
 import { OBJ_COLOR_NAMES, Scene4Spec, TILE_COLOR_NAMES } from "../../lib/scenes4";
 import {
-  ForecastHook, ForecastView, WMManifest, WM_CHOOSER, WorldModelRunner,
+  ForecastHook, ForecastView, WMManifest, WorldModelRunner,
 } from "../../lib/wm";
 import {
   Entry, Pending, Queued, RunStatus, canSend, conversationSays, demoVerdict,
@@ -207,6 +213,8 @@ export default function Viewer() {
   const hookRef = useRef<ForecastHook | null>(null);
   /** "Show forecast" (mirrors the switch's state for the driver) */
   const showForecastRef = useRef(false);
+  /** "Look ahead" (mirrors the switch's state for the driver) */
+  const lookAheadRef = useRef(false);
   /** the latest re-plan's forecast, drawn until the next one */
   const forecastRef = useRef<ForecastView | null>(null);
 
@@ -229,6 +237,9 @@ export default function Viewer() {
   /** the scene's polite announcement */
   const [sceneSay, setSceneSay] = useState("");
   const [showForecast, setShowForecast] = useState(false);
+  const [lookAhead, setLookAhead] = useState(false);
+  /** the world model failed to load (cleared when a switch is turned on) */
+  const [wmFailed, setWmFailed] = useState(false);
   const [wmManifest, setWmManifest] = useState<WMManifest | null>(null);
   /** the panel's phase as last rendered (restored after a forecast load) */
   const phaseRef = useRef<Phase>("loading");
@@ -279,7 +290,10 @@ export default function Viewer() {
     ctx.putImageData(img, 0, 0);
     const fv = forecastRef.current;
     const sc = sceneRef.current;
-    if (fv && sc && showForecastRef.current) drawForecast(ctx, w, sc, fv);
+    if (fv && sc && (showForecastRef.current || lookAheadRef.current)) {
+      drawForecast(ctx, w, sc, fv, { all: showForecastRef.current,
+                                     candidates: lookAheadRef.current });
+    }
     const h = heldRef.current;
     if (h) outlineHeld(ctx, w, h.slot);
     // the drawn state, for scripted checks of the page (read-only)
@@ -345,9 +359,8 @@ export default function Viewer() {
     setProgress(null);
   }, [getPolicy, getS2]);
 
-  /** The world model is wanted: the switch is on (or the held-back
-   * chooser is enabled in code). */
-  const wmWanted = () => showForecastRef.current || WM_CHOOSER.enabled;
+  /** The world model is wanted: either switch is on. */
+  const wmWanted = () => showForecastRef.current || lookAheadRef.current;
 
   /** Attach the forecast hook to the policy while it is wanted and
    * loaded; otherwise the policy has no hook (the plain draw). */
@@ -359,7 +372,7 @@ export default function Viewer() {
       pr.planHook = null;
       return;
     }
-    const k = WM_CHOOSER.enabled ? m.chooser.k : 1;
+    const k = lookAheadRef.current ? m.chooser.k : 1;
     if (!hookRef.current || hookRef.current.k !== k) {
       hookRef.current = new ForecastHook(wm, () => sceneRef.current, k,
         (v) => { forecastRef.current = v; });
@@ -368,40 +381,57 @@ export default function Viewer() {
   }, [getPolicy]);
 
   /** Load the world model's graphs (once), with byte progress; called by
-   * the driver at a step boundary. */
+   * the driver at a step boundary. A failure does not stop the page: both
+   * switches turn off (no hook, no outlines) with a notice, and the next
+   * switch-on retries. */
   const loadWm = useCallback(async (gen: number) => {
     const stale = () => gen !== genRef.current;
     if (!wmRef.current) wmRef.current = new WorldModelRunner();
     const wm = wmRef.current;
-    let m = wm.loadedManifest;
-    if (m === null) {
-      m = await wm.loadManifest("/model/wm");
-      setWmManifest(m);
-    }
-    if (!wm.isLoaded()) {
-      const files = [m.encode_file, m.roll_file];
-      const seen: Record<string, { loaded: number; total: number }> = {};
-      wm.createSession = progressSessionFactory((file, loaded, total) => {
-        seen[file] = { loaded, total };
-        if (stale()) return;
-        let done = 0, frac = 0;
-        for (const f of files) {
-          const r = seen[f];
-          if (!r) continue;
-          if (r.total > 0) frac += Math.min(1, r.loaded / r.total);
-          if (r.total > 0 && r.loaded >= r.total) done += 1;
-        }
-        setProgress({ frac: frac / files.length, done, total: files.length });
-      });
-      const before = phaseRef.current;
-      setPanel((p) => ({ ...p, phase: "loading" }));
-      setProgress({ frac: 0, done: 0, total: files.length });
-      await wm.load();
-      setProgress(null);
-      if (!stale()) setPanel((p) => ({ ...p, phase: before }));
+    const before = phaseRef.current;
+    try {
+      let m = wm.loadedManifest;
+      if (m === null) {
+        m = await wm.loadManifest("/model/wm");
+        setWmManifest(m);
+      }
+      if (!wm.isLoaded()) {
+        const files = [m.encode_file, m.roll_file];
+        const seen: Record<string, { loaded: number; total: number }> = {};
+        wm.createSession = progressSessionFactory((file, loaded, total) => {
+          seen[file] = { loaded, total };
+          if (stale()) return;
+          let done = 0, frac = 0;
+          for (const f of files) {
+            const r = seen[f];
+            if (!r) continue;
+            if (r.total > 0) frac += Math.min(1, r.loaded / r.total);
+            if (r.total > 0 && r.loaded >= r.total) done += 1;
+          }
+          setProgress({ frac: frac / files.length, done, total: files.length });
+        });
+        setPanel((p) => ({ ...p, phase: "loading" }));
+        setProgress({ frac: 0, done: 0, total: files.length });
+        await wm.load();
+        setProgress(null);
+        if (!stale()) setPanel((p) => ({ ...p, phase: before }));
+      }
+    } catch (e) {
+      console.warn("world model did not load:", e);
+      showForecastRef.current = false;
+      lookAheadRef.current = false;
+      setShowForecast(false);
+      setLookAhead(false);
+      setWmFailed(true);
+      forecastRef.current = null;
+      if (!stale()) {
+        setProgress(null);
+        setPanel((p) => p.phase === "loading" ? { ...p, phase: before } : p);
+      }
     }
     syncHook();
-  }, [syncHook]);
+    paint();
+  }, [paint, syncHook]);
 
   // ---- runs --------------------------------------------------------------
 
@@ -926,14 +956,20 @@ export default function Viewer() {
     setPaused(pausedRef.current);
   };
 
-  /** The switch: on loads the world model at the driver's next step
-   * boundary (first time only) and attaches the forecast; off detaches it
-   * and clears the outlines. */
-  const toggleForecast = () => {
-    const on = !showForecastRef.current;
-    showForecastRef.current = on;
-    setShowForecast(on);
-    if (!on) forecastRef.current = null;
+  /** Either switch: on loads the world model at the driver's next step
+   * boundary (until it has loaded; this is also the retry after a failed
+   * load) and attaches the hook; with both off the hook is detached and
+   * the outlines cleared. A change of k takes effect at the next re-plan. */
+  const setSwitch = (which: "forecast" | "lookAhead", on: boolean) => {
+    if (which === "forecast") {
+      showForecastRef.current = on;
+      setShowForecast(on);
+    } else {
+      lookAheadRef.current = on;
+      setLookAhead(on);
+    }
+    if (on) setWmFailed(false);
+    if (!wmWanted()) forecastRef.current = null;
     syncHook();
     paint();
     if (on && !wmRef.current?.isLoaded()) kick();
@@ -1023,41 +1059,51 @@ export default function Viewer() {
         </p>
       </header>
 
-      <div className={styles.controls}>
-        <button type="button" className={styles.btn} onClick={newScene}>
-          {UI.newScene}</button>
-        <button type="button" className={styles.btn} onClick={resetScene}>
-          {UI.resetScene}</button>
-        {demoUi === null ? (
-          <>
-            <button type="button" className={styles.btn} onClick={togglePause}
-              disabled={panel.phase !== "running"
-                        && panel.phase !== "thinking" && !paused}>
-              {paused ? UI.resume : UI.pause}</button>
-            <button type="button" className={styles.btn} onClick={takeOver}
-              disabled={!takeable}>{UI.takeOver}</button>
-          </>
-        ) : (
-          <div className={styles.controlGroup} role="group"
-            aria-label={UI.demoGroup}>
-            <button type="button" className={styles.btn} onClick={toggleGrip}
-              aria-pressed={demoUi.grip}
-              disabled={!demoUi.active || demoUi.finishing}>
-              {demoUi.grip ? UI.gripOpen : UI.gripClose}</button>
-            <button type="button" className={`${styles.btn} ${styles.btnPrimary}`}
-              onClick={finishDemo}
-              disabled={!demoUi.active || demoUi.finishing
-                        || demoUi.steps === 0}>
-              {UI.finish}</button>
-            <button type="button" className={styles.btn} onClick={discardDemo}
-              disabled={demoUi.finishing}>{UI.discard}</button>
-          </div>
-        )}
-        <label className={styles.switch}>
-          <input type="checkbox" role="switch" checked={showForecast}
-            onChange={toggleForecast} />
-          {UI.showForecast}
-        </label>
+      <div>
+        <div className={styles.controls}>
+          <button type="button" className={styles.btn} onClick={newScene}>
+            {UI.newScene}</button>
+          <button type="button" className={styles.btn} onClick={resetScene}>
+            {UI.resetScene}</button>
+          {demoUi === null ? (
+            <>
+              <button type="button" className={styles.btn} onClick={togglePause}
+                disabled={panel.phase !== "running"
+                          && panel.phase !== "thinking" && !paused}>
+                {paused ? UI.resume : UI.pause}</button>
+              <button type="button" className={styles.btn} onClick={takeOver}
+                disabled={!takeable}>{UI.takeOver}</button>
+            </>
+          ) : (
+            <div className={styles.controlGroup} role="group"
+              aria-label={UI.demoGroup}>
+              <button type="button" className={styles.btn} onClick={toggleGrip}
+                aria-pressed={demoUi.grip}
+                disabled={!demoUi.active || demoUi.finishing}>
+                {demoUi.grip ? UI.gripOpen : UI.gripClose}</button>
+              <button type="button" className={`${styles.btn} ${styles.btnPrimary}`}
+                onClick={finishDemo}
+                disabled={!demoUi.active || demoUi.finishing
+                          || demoUi.steps === 0}>
+                {UI.finish}</button>
+              <button type="button" className={styles.btn} onClick={discardDemo}
+                disabled={demoUi.finishing}>{UI.discard}</button>
+            </div>
+          )}
+          <label className={styles.switch}>
+            <input type="checkbox" role="switch" checked={showForecast}
+              onChange={(e) => setSwitch("forecast", e.target.checked)} />
+            {UI.showForecast}
+          </label>
+          <label className={styles.switch}>
+            <input type="checkbox" role="switch" checked={lookAhead}
+              onChange={(e) => setSwitch("lookAhead", e.target.checked)} />
+            {UI.lookAhead}
+          </label>
+        </div>
+        <div role="status">
+          {wmFailed && <p className={styles.notice}>{UI.forecastUnavailable}</p>}
+        </div>
       </div>
 
       <div className={styles.stage}>

@@ -8,7 +8,7 @@ export default function DataTable({ t }: { t: TableData }) {
   return (
     <div className={styles.tableWrap} tabIndex={0} role="region"
       aria-label={t.caption}>
-      <table className={styles.table}>
+      <table className={t.fit ? `${styles.table} ${styles.fit}` : styles.table}>
         <caption>{t.caption}</caption>
         <thead>
           <tr>{t.head.map((h, c) => (

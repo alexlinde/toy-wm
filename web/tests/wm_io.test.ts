@@ -7,7 +7,7 @@ import {
 import { SceneRandom } from "../lib/rng";
 import { Shape } from "../lib/scenes";
 import {
-  CAND_SIZE, ForecastHook, ForecastView, GoalScene, WMManifest, WM_CHOOSER,
+  CAND_SIZE, ForecastHook, ForecastView, GoalScene, WMManifest,
   WorldModelRunner, binarisedSteps, chooseBest, chooserPositions, goalOf,
   readingOf, roundHalfEven, scoreOf,
 } from "../lib/wm";
@@ -92,10 +92,6 @@ describe("world-model manifest and fixture", () => {
     // ordinary and every arranged start are covered
     expect(new Set(rows.map((r) => r.arrange))).toEqual(
       new Set([null, "wall", "top", "under", "occupied"]));
-  });
-
-  it("the chooser setting is off", () => {
-    expect(WM_CHOOSER.enabled).toBe(false);
   });
 });
 
@@ -197,6 +193,79 @@ describe("chooser vs the lab", () => {
     expect(rows.some((r) => r.chosen !== 0)).toBe(true);
   });
 
+  it("k = 8: the view carries the instructed object under every plan "
+     + "(Look ahead's drawing)", async () => {
+    const w = wmRunner();
+    await w.load();
+    let moved = 0;
+    for (const r of rows) {
+      const views: ForecastView[] = [];
+      const hook = new ForecastHook(w, () => goalScene(r), r.k,
+                                    (v) => views.push(v));
+      const ctx = { frame: frameOf(r.frame), prev: frameOf(r.prev),
+                    proprio: Float32Array.from(r.proprio), instr: r.instr,
+                    chunks: chunksOf(r) };
+      const chosen = await hook.plan(ctx);
+      expect(views.length).toBe(1);
+      const v = views[0];
+      const f = await w.forecast(ctx.frame, ctx.prev, ctx.proprio, ctx.chunks);
+      const pos = chooserPositions(f, r.instr[0]);
+      const goal = goalOf(goalScene(r), r.instr) as [number, number];
+      expect(chosen).toBe(chooseBest(pos.map((p) => scoreOf(p, goal))));
+      expect(v.chosen).toBe(chosen);
+      expect(v.instructed).toBe(r.instr[0]);
+      expect(v.instructed).toBe(r.target_color);
+      const cands = v.candidates as [number, number][];
+      expect(cands).toHaveLength(r.k);
+      for (let j = 0; j < r.k; j++) {
+        expect(cands[j]).toHaveLength(2);
+        expect(maxAbs(cands[j], pos[j].slice(0, 2))).toBeLessThan(1e-6);
+      }
+      // the chosen candidate is the outline "Show forecast" draws for it
+      expect(cands[chosen]).toEqual(v.after.slots[r.instr[0]]);
+      if (cands.some(([x, z]) => x !== cands[0][0] || z !== cands[0][1])) moved++;
+    }
+    // the candidates are not all drawn on top of each other
+    expect(moved).toBeGreaterThan(0);
+  });
+
+  it("k = 1: no candidates to draw, candidate 0 executed", async () => {
+    const w = wmRunner();
+    await w.load();
+    for (const r of rows.slice(0, 4)) {
+      const views: ForecastView[] = [];
+      const hook = new ForecastHook(w, () => goalScene(r), 1,
+                                    (v) => views.push(v));
+      const chosen = await hook.plan({
+        frame: frameOf(r.frame), prev: frameOf(r.prev),
+        proprio: Float32Array.from(r.proprio), instr: r.instr,
+        chunks: chunksOf(r).slice(0, 1) });
+      expect(chosen).toBe(0);
+      const v = views[0];
+      expect(v.chosen).toBe(0);
+      expect(v.k).toBe(1);
+      expect(v.scores).toBeNull();
+      expect(v.instructed).toBeNull();
+      expect(v.candidates).toBeNull();
+    }
+  });
+
+  it("k = 8 without a goal: candidate 0, nothing to draw", async () => {
+    const w = wmRunner();
+    await w.load();
+    const r = rows[0];
+    const views: ForecastView[] = [];
+    const hook = new ForecastHook(w, () => null, r.k, (v) => views.push(v));
+    const chosen = await hook.plan({
+      frame: frameOf(r.frame), prev: frameOf(r.prev),
+      proprio: Float32Array.from(r.proprio), instr: r.instr,
+      chunks: chunksOf(r) });
+    expect(chosen).toBe(0);
+    expect(views[0].k).toBe(r.k);
+    expect(views[0].instructed).toBeNull();
+    expect(views[0].candidates).toBeNull();
+  });
+
   it("round half to even, binarised grip, ties to the lower index", () => {
     expect([0.5, 1.5, 2.5, -0.5, 2.4999, 2.5001].map(roundHalfEven))
       .toEqual([0, 2, 2, 0, 2, 3]);
@@ -206,6 +275,43 @@ describe("chooser vs the lab", () => {
     expect(chooseBest([[1, 2], [1, 2]])).toBe(0);
     const at = readingOf(new Float32Array(11).fill(0), 0);
     expect(at.eff).toEqual([32, 32]);
+  });
+});
+
+describe("a failed load can be retried", () => {
+  it("a graph that fails to load leaves the runner unloaded; a retry loads",
+     async () => {
+    const w = wmRunner();
+    const real = w.createSession;
+    let calls = 0;
+    w.createSession = (url) => {
+      calls++;
+      return calls === 2 ? Promise.reject(new Error("Failed to fetch"))
+        : real(url);
+    };
+    await expect(w.load()).rejects.toThrow("Failed to fetch");
+    expect(w.isLoaded()).toBe(false);
+    await expect(w.encode(frameOf(rows[0].frame), frameOf(rows[0].prev),
+                          Float32Array.from(rows[0].proprio))).resolves.toBeDefined();
+    await expect(w.rollFrom(new Float32Array(391), new Float32Array(24), 1))
+      .rejects.toThrow("not loaded");
+    await w.load();
+    expect(w.isLoaded()).toBe(true);
+    expect(calls).toBe(3);
+  });
+
+  it("a manifest that fails to fetch leaves no manifest behind", async () => {
+    const w = new WorldModelRunner();
+    const orig = globalThis.fetch;
+    globalThis.fetch = (() => Promise.reject(new TypeError("Failed to fetch"))) as never;
+    try {
+      await expect(w.loadManifest("/model/wm")).rejects.toThrow("Failed to fetch");
+    } finally {
+      globalThis.fetch = orig;
+    }
+    expect(w.loadedManifest).toBeNull();
+    expect(w.isLoaded()).toBe(false);
+    await expect(w.load()).rejects.toThrow("manifest not loaded");
   });
 });
 

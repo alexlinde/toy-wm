@@ -71,6 +71,12 @@ export const LAB = {
   wmMovedOrdinary: "95%",
   /** the same, policy's episodes from stacked or wall starts (E-arr, 54.9%) */
   wmMovedArranged: "55%",
+  // ---- look-ahead: the chooser on the forecast ---------------------------
+  // R9 #30, wm vs the plain draw, pooled over policy seeds 0-2
+  /** points of success gained on disturbed scenes */
+  chooserGainDisturbed: "1.5",
+  /** points of success gained from stacked starts */
+  chooserGainStacked: "4.8",
 };
 
 export const SITE = {
@@ -238,6 +244,8 @@ export const UI = {
   putDown: (oc: string, shape: string) => `Put down the ${oc} ${shape}.`,
   loadError: "Could not load or run the model",
   showForecast: "Show forecast",
+  lookAhead: "Look ahead",
+  forecastUnavailable: "The forecast model could not be loaded.",
 };
 
 export const LEGEND = {
@@ -354,4 +362,9 @@ export const DETAILS = {
   forecastAccuracy: "moved objects within 2 u after 8 steps: "
     + `${LAB.wmMovedOrdinary} on ordinary scenes, ${LAB.wmMovedArranged} `
     + "from stacked or wall starts",
+  lookAheadProvenance: "Look-ahead",
+  lookAheadPlans: "8 plans per re-plan, picked by the forecast",
+  lookAheadGain: "lab, three policy seeds: "
+    + `+${LAB.chooserGainDisturbed} points on disturbed scenes, `
+    + `+${LAB.chooserGainStacked} from stacked starts`,
 };

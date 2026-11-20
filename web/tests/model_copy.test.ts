@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { LAB, fmtFrac } from "../app/content";
 import {
-  LIMITS, PARAM_TABLE, RECIPE, SECTIONS, policyParamsSum, resultsTable,
+  FORECAST, LIMITS, PARAM_TABLE, RECIPE, SECTIONS, policyParamsSum,
+  resultsTable,
 } from "../app/model/content";
 
 describe("the /model write-up copy", () => {
@@ -37,8 +38,27 @@ describe("the /model write-up copy", () => {
     expect(LIMITS[1]).toContain(fmtFrac(LAB.systemTwo));
   });
 
-  it("has the eight sections with unique ids", () => {
-    expect(SECTIONS).toHaveLength(8);
-    expect(new Set(SECTIONS.map((s) => s.id)).size).toBe(8);
+  it("has the nine sections with unique ids", () => {
+    expect(SECTIONS).toHaveLength(9);
+    expect(new Set(SECTIONS.map((s) => s.id)).size).toBe(9);
+    const ids = SECTIONS.map((s) => s.id);
+    expect(ids.indexOf("forecast")).toBe(ids.indexOf("language") + 1);
+    expect(ids.indexOf("measured")).toBe(ids.indexOf("forecast") + 1);
+  });
+
+  it("the look-ahead figures agree with their gained and lost counts", () => {
+    const t = RECIPE.forecast.test;
+    expect(t.runsPerRow).toBe(t.policies * t.scenes);
+    const net = (g: { gained: number; lost: number }) =>
+      (100 * (g.gained - g.lost)) / t.runsPerRow;
+    for (const kind of [t.disturbed, t.stacked]) {
+      for (const g of [kind.learned, kind.sim]) {
+        expect(net(g).toFixed(1)).toBe(g.points.toFixed(1));
+      }
+      expect(Math.round((100 * net(kind.learned)) / net(kind.sim)))
+        .toBe(kind.sharePct);
+    }
+    expect(FORECAST.table.rows[0][1]).toBe("+1.5 points (154 gained, 105 lost)");
+    expect(FORECAST.table.rows[1][2]).toBe("+10.5 points (398 gained, 58 lost)");
   });
 });

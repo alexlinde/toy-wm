@@ -16,8 +16,8 @@
  *    the gripper nearest the object, then the lowest index.
  *  - ForecastHook: a PlanHook (lib/policy.ts) that forecasts each re-plan
  *    for the page and, with k > 1, chooses. The page attaches it only
- *    while "Show forecast" is on; the chooser setting (WM_CHOOSER) is off
- *    and has no control on the page (R9 #31: shown only after #30 reads).
+ *    while "Show forecast" or "Look ahead" is on; "Look ahead" sets k to
+ *    the manifest's chooser.k, otherwise k = 1 (look only).
  */
 
 import * as ort from "onnxruntime-web";
@@ -25,10 +25,6 @@ import type { PlanContext, PlanHook } from "./policy";
 import { OBS_PX } from "./raster";
 import { C, Shape, WORLD_VERSION, objectHalfWidth } from "./scenes";
 import { DEST_PED, N_OBJ_COLORS } from "./scenes4";
-
-/** R9 #31: the chooser is built and held back until #30's word is in.
- * No control on the page changes this. */
-export const WM_CHOOSER = { enabled: false };
 
 export const WM_LATENT = 391;
 export const WM_STATE_DIM = 11;
@@ -308,6 +304,11 @@ export interface ForecastView {
   k: number;
   /** chooser scores (k > 1 with a goal), else null */
   scores: [number, number][] | null;
+  /** the instructed object's colour id (k > 1 with a goal), else null */
+  instructed: number | null;
+  /** its forecast (x, z) after the 8 steps of each plan, index-aligned
+   * with the plans (k > 1 with a goal), else null */
+  candidates: [number, number][] | null;
   /** wall-clock ms of the forecast (and choice) */
   ms: number;
 }
@@ -335,16 +336,22 @@ export class ForecastHook implements PlanHook {
                                      ctx.chunks);
     let chosen = 0;
     let scores: [number, number][] | null = null;
+    let instructed: number | null = null;
+    let candidates: [number, number][] | null = null;
     const s = this.scene();
     const goal = s ? goalOf(s, ctx.instr) : null;
     if (ctx.chunks.length > 1 && goal !== null) {
-      scores = chooserPositions(f, ctx.instr[0]).map((p) => scoreOf(p, goal));
+      const pos = chooserPositions(f, ctx.instr[0]);
+      scores = pos.map((p) => scoreOf(p, goal));
       chosen = chooseBest(scores);
+      instructed = ctx.instr[0];
+      candidates = pos.map((p) => [p[0], p[1]]);
     }
     const t1 = typeof performance !== "undefined" ? performance.now()
       : Date.now();
     this.onForecast({ presence: f.presence, after: f.after[chosen], chosen,
-                      k: ctx.chunks.length, scores, ms: t1 - t0 });
+                      k: ctx.chunks.length, scores, instructed, candidates,
+                      ms: t1 - t0 });
     return chosen;
   }
 }

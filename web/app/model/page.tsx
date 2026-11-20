@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
-  BROWSER, LANGUAGE, LIMITS, MEASURED, MEASURED_DETAIL, PAGE, PARAM_TABLE,
-  POLICY, SECTIONS, SYSTEM, TRAINING, WORLD, resultsTable,
+  BROWSER, FORECAST, LANGUAGE, LIMITS, MEASURED, MEASURED_DETAIL, PAGE,
+  PARAM_TABLE, POLICY, SECTIONS, SYSTEM, TRAINING, WORLD, resultsTable,
 } from "./content";
 import styles from "./model.module.css";
 import PolicyDiagram from "./PolicyDiagram";
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   description: PAGE.description,
 };
 
-const [S1, S2, S3, S4, S5, S6, S7, S8] = SECTIONS;
+const [S1, S2, S3, S4, S5, S6, S7, S8, S9] = SECTIONS;
 
 function Paragraphs({ items }: { items: string[] }) {
   return <>{items.map((p) => <p key={p}>{p}</p>)}</>;
@@ -82,6 +82,16 @@ export default function ModelPage() {
 
       <section className={styles.section} aria-labelledby={S6.id}>
         <Heading s={S6} />
+        <p>{FORECAST.intro}</p>
+        {FORECAST.detail.map((d) => (
+          <p key={d.lead}><b>{d.lead}</b> {d.text}</p>))}
+        <DataTable t={FORECAST.table} />
+        <p>{FORECAST.after}</p>
+        <p><b>{FORECAST.browser.lead}</b> {FORECAST.browser.text}</p>
+      </section>
+
+      <section className={styles.section} aria-labelledby={S7.id}>
+        <Heading s={S7} />
         <p>{MEASURED.intro}</p>
         <DataTable t={resultsTable()} />
         <h3 className={styles.h3}>{PAGE.inDetail}</h3>
@@ -89,15 +99,15 @@ export default function ModelPage() {
           <p key={d.lead}><b>{d.lead}</b> {d.text}</p>))}
       </section>
 
-      <section className={styles.section} aria-labelledby={S7.id}>
-        <Heading s={S7} />
+      <section className={styles.section} aria-labelledby={S8.id}>
+        <Heading s={S8} />
         <p>{BROWSER.intro}</p>
         {BROWSER.paragraphs.map((d) => (
           <p key={d.text}>{d.lead && <b>{d.lead} </b>}{d.text}</p>))}
       </section>
 
-      <section className={styles.section} aria-labelledby={S8.id}>
-        <Heading s={S8} />
+      <section className={styles.section} aria-labelledby={S9.id}>
+        <Heading s={S9} />
         <ul>{LIMITS.map((l) => <li key={l}>{l}</li>)}</ul>
       </section>
     </main>

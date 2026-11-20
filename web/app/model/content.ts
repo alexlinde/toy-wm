@@ -57,11 +57,33 @@ export const RECIPE = {
     frames: "half a million",
     share: { grounding: 35, done: 30, questions: 15, whatNow: 20 },
   },
+  /* the predictor and the look-ahead (R9 #29, #30) */
+  forecast: {
+    params: 965_034, entities: 6, colours: 4, rounds: 2,
+    episodes: 7_900, frames: 648_765, steps: 120_000,
+    within: 2, ordinaryPct: 95, arrangedPct: 55,
+    plans: 8, filesMB: 3.8,
+    test: {
+      policies: 3, scenes: 1_080, kinds: 2, runsPerRow: 3_240,
+      disturbed: {
+        learned: { points: 1.5, gained: 154, lost: 105 },
+        sim: { points: 4.1, gained: 171, lost: 37 },
+        sharePct: 37,
+        closest: { gained: 53, lost: 47 },
+      },
+      stacked: {
+        learned: { points: 4.8, gained: 327, lost: 173 },
+        sim: { points: 10.5, gained: 398, lost: 58 },
+        sharePct: 45,
+      },
+    },
+  },
 };
 
 const R = RECIPE;
 const T = R.train;
 const L = R.lang;
+const F = R.forecast;
 export const policyParamsSum = Object.values(R.policyParams)
   .reduce((a, b) => a + b, 0);
 
@@ -75,8 +97,10 @@ export const PAGE = {
     "Two small neural networks, trained from scratch on demonstrations "
     + "from a scripted teacher, run the robot on the main page. A language "
     + "model reads your words and one camera frame. A controller turns "
-    + "pixels into motion. This page describes what each one is, how it "
-    + "was trained, and how well it works.",
+    + "pixels into motion. A third, optional network forecasts where the "
+    + "objects will be and can help the controller choose between plans. "
+    + "This page describes what each one is, how it was trained, and how "
+    + "well it works.",
   back: "← Back to the live demo",
   toc: "On this page",
   inDetail: "In detail",
@@ -89,6 +113,7 @@ export const SECTIONS: Section[] = [
   { id: "policy", title: "The policy" },
   { id: "training", title: "How the policy is trained" },
   { id: "language", title: "The language layer" },
+  { id: "forecast", title: "The forecast and the look-ahead" },
   { id: "measured", title: "How it is measured" },
   { id: "browser", title: "Running in your browser" },
   { id: "limits", title: "Limits" },
@@ -230,6 +255,8 @@ export interface Table {
   numeric: number[];
   /** the last row is a total */
   total?: boolean;
+  /** few, short columns: let the table shrink to the page on phones */
+  fit?: boolean;
 }
 
 export const PARAM_TABLE: Table = {
@@ -370,14 +397,98 @@ export const LANGUAGE = {
   ],
 };
 
-/* ---- 6. measured ------------------------------------------------------ */
+/* ---- 6. the forecast and the look-ahead ------------------------------ */
+const WORD = ["zero", "one", "two", "three", "four", "five", "six",
+              "seven", "eight", "nine"];
+const FT = F.test;
+const gain = (g: { points: number; gained: number; lost: number }) =>
+  `+${g.points.toFixed(1)} points (${num(g.gained)} gained, ${num(g.lost)} lost)`;
+
+export const FORECAST = {
+  intro:
+    `A third small network, the predictor, has about ${(F.params / 1e6).toFixed(1)} million `
+    + "parameters. It sees what the policy sees, the last two camera frames "
+    + "and the gripper state, and is never given the simulator’s internal "
+    + `state. From those it forms ${WORD[F.entities]} entity tokens: the gripper, one for each `
+    + `of the ${WORD[F.colours]} object colours, and the pedestal. Each entity’s position is `
+    + "read off its token, along with whether each colour is present in "
+    + "the scene. It then steps the entities forward one control step at a "
+    + `time given the action, with ${WORD[F.rounds]} rounds of message passing between `
+    + `entities per step, and is rolled ${R.denoiser.executed} steps: exactly the `
+    + `${R.denoiser.executed} actions the policy is about to execute. It was trained for `
+    + `${num(F.steps)} steps on ${num(F.episodes)} recorded episodes (${num(F.frames)} frames): `
+    + "the teacher’s demonstrations, random play including shaken scenes, "
+    + "and scenes that start stacked or against a wall. Its training "
+    + "targets are the positions of the gripper and the objects, which a "
+    + "camera frame shows.",
+  detail: [
+    { lead: "How well it forecasts.", text:
+      `Measured ${R.denoiser.executed} steps ahead on the policy’s own episodes, which it `
+      + "was not trained on. In ordinary scenes an object that moved is "
+      + `forecast within ${F.within} units ${F.ordinaryPct}% of the time (the world is `
+      + `${R.world.units} units wide). In scenes that start stacked or against a wall, `
+      + `${F.arrangedPct}%. Its usual mistake there: with two objects stacked or `
+      + "touching, it has the wrong one of the pair move with the gripper. "
+      + "“Show forecast” draws, at each re-plan, a hollow outline where it "
+      + `expects each object after the ${R.denoiser.executed} steps about to run. The outline `
+      + "stays until the next re-plan, so forecast and outcome can be "
+      + "compared." },
+    { lead: "The look-ahead.", text:
+      `With “Look ahead” on, at each re-plan the policy samples ${F.plans} plans `
+      + "instead of one: the same diffusion sampler, started from "
+      + `${F.plans} different noise draws. The predictor forecasts the outcome of `
+      + "each, and the plan whose forecast leaves the instructed object "
+      + "nearest its resting place at the destination is executed; ties go "
+      + "to the plan that ends with the gripper nearest the object. The page "
+      + `draws the instructed object’s forecast under each of the ${F.plans} plans, `
+      + "faint for the ones not chosen." },
+    { lead: "What it gains.", text:
+      "The look-ahead was measured by a test whose pass rule was written "
+      + `down before it was run: ${WORD[FT.policies]} independently trained `
+      + `policies, ${num(FT.scenes)} scenes each, on ${WORD[FT.kinds]} kinds of scene, with the `
+      + "look-ahead on and off on the same scenes. The table gives the change "
+      + "in the share of scenes solved, in percentage points (“points”), "
+      + "and how many scene runs the look-ahead gained and lost against the "
+      + "plain policy." },
+  ],
+  table: {
+    caption: `Look-ahead against the plain policy, ${num(FT.runsPerRow)} scene runs per row`,
+    head: ["Scenes", "Learned forecast", "The simulator as forecaster"],
+    rows: [
+      ["Disturbed mid-episode", gain(FT.disturbed.learned),
+       gain(FT.disturbed.sim)],
+      ["Instructed object starts on top of the other",
+       gain(FT.stacked.learned), gain(FT.stacked.sim)],
+    ],
+    numeric: [],
+    fit: true,
+  } as Table,
+  after:
+    "The second column is the same look-ahead with the real simulator "
+    + "doing the forecasting, which the browser page does not offer; it is "
+    + "the ceiling for a perfect forecast. The learned predictor gets a "
+    + `little over a third of that gain on disturbed scenes (${FT.disturbed.sharePct}%) and `
+    + `under half on stacked starts (${FT.stacked.sharePct}%). The look-ahead also loses `
+    + "scenes the plain policy solves (the “lost” counts), and on "
+    + `disturbed scenes one of the ${WORD[FT.policies]} policies was close to a tie `
+    + `(${num(FT.disturbed.closest.gained)} gained, ${num(FT.disturbed.closest.lost)} lost). The predictor used in `
+    + "this test was a second copy, trained from a different random seed "
+    + "than the one the page ships.",
+  browser: { lead: "In the browser.", text:
+    `The predictor is two files, ${F.filesMB} MB together, fetched only when `
+    + "either switch is first turned on. With look-ahead on, each re-plan "
+    + `runs the policy’s sampler on ${F.plans} plans and then the predictor, so `
+    + `re-plan steps (every ${R.denoiser.executed}th step) take noticeably longer.` },
+};
+
+/* ---- 7. measured ------------------------------------------------------ */
 export const MEASURED = {
   intro:
     "Every number comes from a census: a fixed list of scenes the model "
     + "has never seen, each run once, with the simulator deciding "
     + "success. The same scenes are used for every model, so two models "
-    + "are compared scene by scene. Three seeds of every model are "
-    + "trained and tested.",
+    + "are compared scene by scene. Three seeds of the policy and of "
+    + "the language model are trained and tested.",
   tableHead: ["Test", "This model", "Three seeds pooled"],
   caption: "The model on this page",
 };
@@ -426,7 +537,7 @@ export const MEASURED_DETAIL: { lead: string; text: string }[] = [
   { lead: DETAILS.seedTitle, text: `${DETAILS.seed} ${DETAILS.langModel}` },
 ];
 
-/* ---- 7. browser ------------------------------------------------------- */
+/* ---- 8. browser ------------------------------------------------------- */
 export const BROWSER = {
   intro:
     "Both models are exported to ONNX and run on your device. The world, "
@@ -443,7 +554,7 @@ export const BROWSER = {
   ],
 };
 
-/* ---- 8. limits -------------------------------------------------------- */
+/* ---- 9. limits -------------------------------------------------------- */
 export const LIMITS: string[] = [
   "The world is tiny: two objects, five kinds of destination, one "
   + "camera, no clutter. Nothing here shows the recipe scales.",
@@ -463,4 +574,7 @@ export const LIMITS: string[] = [
   "The four never-demonstrated tasks are never shown as actions, but the "
   + "policy is asked to locate their objects and destinations during "
   + "training, so they are not unseen in every sense.",
+  "The forecast is unreliable when objects are stacked or touching, and "
+  + "the look-ahead built on it recovers less than half of what a perfect "
+  + "forecast would.",
 ];
