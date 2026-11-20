@@ -3,6 +3,36 @@
 Headline numbers per rung, newest first. The VLA phase (R0–R8, closed
 2026-11-17, tag `vla-v1`) is in `archive/vla/RESULTS.md`.
 
+## R9 phase 2 — the chooser with the pixel forecast, replicated — **READ 2026-11-20: LEARNED CHOOSER HELPS (DISTURBED +1.5 POINTS, STACKED STARTS +4.8, THREE POLICY SEEDS; THE SIMULATOR GIVES +4.1 AND +10.5); THE PAGE GETS A LOOK-AHEAD SWITCH**
+
+**Records:** design amendments #30 (pre-registration), #32 (read);
+`research/artifacts/r9n_chain.sh`, `r9n_read.py`, `r9n_eyes.py`; runs
+and read under `runs/r9n` (`read.json`); sheets `runs/r9n/eyes`. VM CPU,
+no spend.
+
+**Test** (K = 8 plans per re-plan, 8-step score; `slots` seed 1, which
+had not been used as a chooser; policy seeds 0, 1, 2; 1,080 scenes
+each; against no chooser on the same scenes).
+
+| scenes | pixel forecast, gained / lost of 3,240 | points | simulator, gained / lost | points |
+|---|---|---|---|---|
+| disturbed | 154 / 105 (p = 0.003) | +1.5 | 171 / 37 | +4.1 |
+| `top` starts | 327 / 173 (p = 5e-12) | +4.8 | 398 / 58 | +10.5 |
+
+- **HOLDS on both sets** (p < 0.01 pooled and higher on each policy
+  seed): **LEARNED CHOOSER HELPS**.
+- The pixel forecast gets 37% (disturbed) and 45% (`top`) of the
+  simulator's gain, and loses scenes the plain policy solves.
+- On disturbed scenes the result rests on the pooled count: per seed
+  53 / 47, 34 / 21, 67 / 37.
+- Sheets (10 gained and 10 lost per set, policy seed 0): the chooser's
+  failures are the plain policy's kinds; nothing new to it was seen.
+
+**Page.** A "Look ahead" switch (off by default) runs the chooser in
+the browser with `slots` seed 0 and draws the instructed object's
+forecast under each of the 8 plans; `/model` has a section on the
+predictor and the look-ahead.
+
 ## R9 phase 1 — the structured predictor from pixels, and the policy on arranged starts — **READ 2026-11-19: PREDICTOR PARTIAL (58% / 57% OF HELD-OUT EVENTS, FLAT 52%, TARGET 70%); FORECAST GOOD ON ORDINARY EPISODES, POOR ON STACKS; FINE-TUNE NOT ADOPTED (GAINS ON `top`, COLLAPSES ON `occupied`); CHOOSER WITH THE PIXEL FORECAST MEASURED AT ABOUT HALF THE SIMULATOR'S GAIN (replication registered, #30)**
 
 **Records:** design amendments #28 (pre-registration), #29 (read), #30
