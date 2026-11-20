@@ -98,3 +98,20 @@ def test_observable_state_allowlist():
     assert ofields == OBS_OBJECT_FIELDS
     banned = {"vx", "vz", "velocity", "force", "contact", "priv"}
     assert not (set(fields) | set(ofields)) & banned
+
+
+# auto4_v2 action/phase/stage digest over the 24 _auto4_episodes, pinned
+# when auto4_v3 was added (R9 amendment #34): v2 and the data made with it
+# must not change.
+AUTO4_V2_DIGEST = \
+    "57250641823b59ff3b6b3a0953a72da1d4c3faa600e13a362a9afd41058f9d9a"
+
+
+def test_auto4_v2_outputs_unchanged():
+    import hashlib
+    h = hashlib.sha256()
+    for r in _auto4_episodes("teacher:auto4_v2"):
+        h.update(np.ascontiguousarray(r.actions).tobytes())
+        h.update(r.phase.tobytes())
+        h.update(r.stage.tobytes())
+    assert h.hexdigest() == AUTO4_V2_DIGEST

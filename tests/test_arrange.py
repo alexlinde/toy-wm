@@ -419,3 +419,136 @@ def test_gate_script_accepts_set_without_arrange_meta(tmp_path):
               "untouched_success_ids", "below_ground_ids"):
         assert k in r
     assert r["other_lifted_count"] == 0
+
+
+# ------------------------------------------------ auto4_v3 (amendment #34)
+
+def _v3(scene):
+    return _policy(scene, "teacher:auto4_v3")
+
+
+def _v3_arranged(kind, blocked, n_want, ns="test/arr_v3"):
+    """(scene, start obs) pairs of `kind` with a tile destination whose
+    corridor from the arranged start is blocked / clear."""
+    from toy_wm.teachers.seq4x2 import auto4_corridor_blocked
+    out = []
+    for i in range(200):
+        s = _scene(i, ns)
+        if s.goal_kind != "tile":
+            continue
+        w = World(s, K)
+        try:
+            R.apply_arrangement(w, s, K, R.ArrangeSpec(kind), s.seed_path)
+        except R.ArrangementInfeasible:
+            continue
+        T = w.engine.bodies[s.target_idx]
+        O = w.engine.bodies[1 - s.target_idx]
+        if auto4_corridor_blocked(T.x, s.goal_x, (O.x,)) == blocked:
+            out.append(s)
+            if len(out) == n_want:
+                return out
+    raise AssertionError(f"only {len(out)} {kind} scenes (blocked={blocked})")
+
+
+def test_v3_pure():
+    from toy_wm.teachers.auto4 import Auto4V3Teacher
+    for kind in ("onped", "parked", "ontile"):
+        s = _v3_arranged(kind, False, 1)[0]
+        w = World(s, K)
+        R.apply_arrangement(w, s, K, R.ArrangeSpec(kind), s.seed_path)
+        pol = _v3(s)
+        obs = w.observable_state()
+        a1 = pol.act(obs)
+        # unrelated calls in between: no state carried across calls
+        other = _scene(6)
+        _v3(other).act(World(other, K).observable_state())
+        pol.act(dataclasses.replace(obs, effector_x=obs.effector_x + 5.0))
+        a2 = pol.act(obs)
+        # a fresh instance gives the same answer
+        a3 = _v3(s).act(obs)
+        assert np.array_equal(a1[0], a2[0]) and a1[1:] == a2[1:]
+        assert np.array_equal(a1[0], a3[0]) and a1[1:] == a3[1:]
+    assert Auto4V3Teacher.version == "auto4_v3"
+
+
+def test_v3_onped_clear_pushes_without_grip():
+    """Clear corridor from the pedestal top: pushed off on the tiles'
+    side, the grip never closes, solved."""
+    for s in _v3_arranged("onped", False, 4):
+        res = R.rollout(s, _v3(s), K, 0.0, s.seed_path, False, None, None,
+                        R.ArrangeSpec("onped"))
+        assert res.success
+        assert float(res.actions[:, 2].max()) < 0.5
+        ti = s.target_idx
+        tx = res.priv_state[:, 2 + 5 * ti]
+        tz = res.priv_state[:, 3 + 5 * ti]
+        k = int(np.argmax(tz < tz[0] - 2.0))
+        assert k > 0 and (tx[k] - s.ped_x) * (s.goal_x - s.ped_x) > 0
+
+
+def test_v3_onped_blocked_carries():
+    for s in _v3_arranged("onped", True, 3):
+        res = R.rollout(s, _v3(s), K, 0.0, s.seed_path, False, None, None,
+                        R.ArrangeSpec("onped"))
+        assert res.success
+        tz = res.priv_state[:, 3 + 5 * s.target_idx]
+        assert float(res.actions[:, 2].max()) > 0.5
+        assert float(tz.max()) > tz[0] + 1.5     # lifted
+
+
+def test_v3_method_per_state():
+    from toy_wm.teachers.auto4 import Auto4V3Teacher
+    s = _v3_arranged("onped", False, 1)[0]
+    w = World(s, K)
+    R.apply_arrangement(w, s, K, R.ArrangeSpec("onped"), s.seed_path)
+    obs = w.observable_state()
+    t = Auto4V3Teacher(K, K.ground_z)
+    assert t.method(obs) == "ped_push"
+    # the other object moved into the corridor: carry
+    oi = 1 - s.target_idx
+    objs = tuple(dataclasses.replace(o, x=(s.ped_x + s.goal_x) / 2.0)
+                 if o.index == oi else o for o in obs.objects)
+    assert t.method(dataclasses.replace(obs, objects=objs)) == "carry"
+    # the instructed object on the ground beside the pedestal: ground push
+    ti = s.target_idx
+    side = 1.0 if s.goal_x > s.ped_x else -1.0
+    objs = tuple(dataclasses.replace(o, x=s.ped_x + side * 11.0,
+                                     z=K.ground_z + o.size)
+                 if o.index == ti else o for o in obs.objects)
+    assert t.method(dataclasses.replace(obs, objects=objs)) == "push"
+    # pedestal destination: always the carry teacher
+    assert Auto4V3Teacher(K, K.ground_z + K.ped_height).method(obs) == "carry"
+
+
+@pytest.mark.parametrize("kind", ["onped", "ontile", "parked"])
+def test_v3_success_smoke(kind):
+    n = ok = 0
+    for i in range(60):
+        s = _scene(i, "test/arr_v3_smoke")
+        try:
+            res = R.rollout(s, _v3(s), K, 0.0, s.seed_path, False, None,
+                            None, R.ArrangeSpec(kind))
+        except R.ArrangementInfeasible:
+            continue
+        n += 1
+        ok += res.success
+        if n == 15:
+            break
+    assert n == 15 and ok >= 14
+
+
+def test_v3_pedestal_destination_is_the_carry():
+    """Rule 1: a pedestal destination emits exactly PickPlaceTeacher's
+    actions for the whole episode."""
+    n = 0
+    for i in range(12):
+        s = _scene(i, "test/arr_v3_ped")
+        if s.goal_kind != "ped":
+            continue
+        a = R.rollout(s, _v3(s), K, 0.0, s.seed_path, False, None, None,
+                      None)
+        b = R.rollout(s, _policy(s, "teacher:auto4_v2"), K, 0.0,
+                      s.seed_path, False, None, None, None)
+        assert np.array_equal(a.actions, b.actions)
+        n += 1
+    assert n >= 3

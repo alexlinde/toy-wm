@@ -173,6 +173,17 @@ def make_policy(name: str, seed_path: str, device: str):
         return _auto4_policy(STOP_FRAC_V1)
     if name == "teacher:auto4_v2":
         return _auto4_policy(STOP_FRAC_V2)
+    if name == "teacher:auto4_v3":
+        # R9 amendment #34: push-or-carry re-derived every step from what
+        # is observed, plus the push from the pedestal top
+        # (toy_wm/teachers/auto4.py)
+        from toy_wm.teachers.auto4 import Auto4V3Teacher
+        scene = _POLICY_SCENE.get("scene")
+        if scene is None or not hasattr(scene, "goal_kind"):
+            raise ValueError("teacher:auto4_v3 requires a bound F4 scene")
+        return Auto4V3Teacher(CONSTANTS, CONSTANTS.ground_z
+                              + (CONSTANTS.ped_height
+                                 if scene.goal_kind == "ped" else 0.0))
     if name == "teacher:auto4x2_v2":
         return _auto4x2_policy()
     if name == "teacher:carry4_v2":
