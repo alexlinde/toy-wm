@@ -64,4 +64,11 @@ describe("the /model write-up copy", () => {
     expect(FORECAST.table.rows[0][1]).toBe("+1.5 points (154 gained, 105 lost)");
     expect(FORECAST.table.rows[1][2]).toBe("+10.5 points (398 gained, 58 lost)");
   });
+
+  it("the write-up names the one World model switch, not two", () => {
+    const text = JSON.stringify([FORECAST.detail, FORECAST.browser, FORECAST.after]);
+    expect(text).toContain("World model");
+    expect(text).not.toMatch(/Show forecast|Look ahead|either switch/);
+    expect(FORECAST.after).toContain("gained 45 and lost 49");
+  });
 });

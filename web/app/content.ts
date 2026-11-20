@@ -72,6 +72,8 @@ export const LAB = {
   /** the same, policy's episodes from stacked or wall starts (E-arr, 54.9%) */
   wmMovedArranged: "55%",
   // ---- look-ahead: the chooser on the forecast ---------------------------
+  /** plans drafted per re-plan (the manifest's chooser.k; a test pins it) */
+  chooserPlans: 8,
   // R9 #30 / #32, the page's predictor (slots seed 0) vs the plain draw,
   // pooled over policy seeds 0-2
   /** points of success gained on disturbed scenes (146 gained, 105 lost
@@ -246,9 +248,19 @@ export const UI = {
   pickedUp: (oc: string, shape: string) => `Picked up the ${oc} ${shape}.`,
   putDown: (oc: string, shape: string) => `Put down the ${oc} ${shape}.`,
   loadError: "Could not load or run the model",
-  showForecast: "Show forecast",
-  lookAhead: "Look ahead",
-  forecastUnavailable: "The forecast model could not be loaded.",
+  worldModel: "World model",
+  forecastUnavailable: "The world model could not be loaded.",
+  /** shown under the controls while the switch is on */
+  worldModelExplain: `Before each move the controller drafts ${LAB.chooserPlans} plans. `
+    + "A learned model predicts where the object will be under each one, "
+    + "and the plan predicted to end closest to the goal is used. Bold "
+    + "outlines show the prediction for the chosen plan; faint outlines "
+    + "show the plans not chosen.",
+  /** the live line at each re-plan; dest is a tile colour id or DEST_PED */
+  worldModelLive: (k: number, chosen: number, dist: number, dest: number) =>
+    `${k} plans · chose plan ${chosen + 1} · predicted ${dist.toFixed(1)} `
+    + `units from ${dest < TILE_COLOR_NAMES.length
+      ? `the ${TILE_COLOR_NAMES[dest]} tile` : "the pedestal"}`,
 };
 
 export const LEGEND = {
@@ -361,11 +373,10 @@ export const DETAILS = {
   provenance: "Checkpoint",
   langProvenance: "Language model",
   liveReadout: "Live readout",
-  forecastProvenance: "Forecast",
+  worldModelProvenance: "World model",
   forecastAccuracy: "moved objects within 2 u after 8 steps: "
     + `${LAB.wmMovedOrdinary} on ordinary scenes, ${LAB.wmMovedArranged} `
     + "from stacked or wall starts",
-  lookAheadProvenance: "Look-ahead",
   lookAheadPlans: "8 plans per re-plan, picked by the forecast",
   lookAheadGain: "lab, three policy seeds: "
     + `+${LAB.chooserGainDisturbed} points on disturbed scenes, `

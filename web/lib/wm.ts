@@ -16,8 +16,8 @@
  *    the gripper nearest the object, then the lowest index.
  *  - ForecastHook: a PlanHook (lib/policy.ts) that forecasts each re-plan
  *    for the page and, with k > 1, chooses. The page attaches it only
- *    while "Show forecast" or "Look ahead" is on; "Look ahead" sets k to
- *    the manifest's chooser.k, otherwise k = 1 (look only).
+ *    while its "World model" switch is on, with k = the manifest's
+ *    chooser.k.
  */
 
 import * as ort from "onnxruntime-web";
@@ -274,6 +274,16 @@ export function scoreOf(pos: [number, number, number, number],
   return [roundHalfEven(d / CAND_SIZE) * CAND_SIZE, g];
 }
 
+/** How far the forecast leaves the instructed object from its
+ * destination, world units: the x-distance to the goal's x, the same
+ * measure as the scene's own distance status (so forecast and outcome
+ * can be compared), not rounded. scoreOf ranks plans by the rounded
+ * distance to the resting point, which also counts height. */
+export function goalDistance(pos: [number, number, number, number],
+                             goal: [number, number]): number {
+  return Math.abs(pos[0] - goal[0]);
+}
+
 /** min over (rounded object distance, gripper distance, index). */
 export function chooseBest(scores: [number, number][]): number {
   let best = 0;
@@ -300,6 +310,7 @@ export interface ForecastView {
   presence: number[];
   /** where it expects each colour after the 8 steps about to run */
   after: WMReading;
+  /** the plan executed, 0-based (the page numbers plans from 1) */
   chosen: number;
   k: number;
   /** chooser scores (k > 1 with a goal), else null */
@@ -309,6 +320,12 @@ export interface ForecastView {
   /** its forecast (x, z) after the 8 steps of each plan, index-aligned
    * with the plans (k > 1 with a goal), else null */
   candidates: [number, number][] | null;
+  /** the chosen plan's predicted x-distance of the instructed object to
+   * its destination (k > 1 with a goal), else null */
+  distance: number | null;
+  /** the instruction's destination id (tile colour id, or DEST_PED), same
+   * condition as `distance`, else null */
+  dest: number | null;
   /** wall-clock ms of the forecast (and choice) */
   ms: number;
 }
@@ -319,7 +336,7 @@ export class ForecastHook implements PlanHook {
   private readonly scene: () => GoalScene | null;
   private readonly onForecast: (v: ForecastView) => void;
 
-  /** k: 1 (look only) or the chooser's K. */
+  /** k: the chooser's K (tests also use 1). */
   constructor(wm: WorldModelRunner, scene: () => GoalScene | null, k: number,
               onForecast: (v: ForecastView) => void) {
     if (!Number.isInteger(k) || k < 1) throw new Error(`bad k ${k}`);
@@ -338,6 +355,8 @@ export class ForecastHook implements PlanHook {
     let scores: [number, number][] | null = null;
     let instructed: number | null = null;
     let candidates: [number, number][] | null = null;
+    let distance: number | null = null;
+    let dest: number | null = null;
     const s = this.scene();
     const goal = s ? goalOf(s, ctx.instr) : null;
     if (ctx.chunks.length > 1 && goal !== null) {
@@ -346,12 +365,14 @@ export class ForecastHook implements PlanHook {
       chosen = chooseBest(scores);
       instructed = ctx.instr[0];
       candidates = pos.map((p) => [p[0], p[1]]);
+      distance = goalDistance(pos[chosen], goal);
+      dest = ctx.instr[1];
     }
     const t1 = typeof performance !== "undefined" ? performance.now()
       : Date.now();
     this.onForecast({ presence: f.presence, after: f.after[chosen], chosen,
                       k: ctx.chunks.length, scores, instructed, candidates,
-                      ms: t1 - t0 });
+                      distance, dest, ms: t1 - t0 });
     return chosen;
   }
 }

@@ -11,6 +11,8 @@ import {
   WorldModelRunner, binarisedSteps, chooseBest, chooserPositions, goalOf,
   readingOf, roundHalfEven, scoreOf,
 } from "../lib/wm";
+import { DEST_PED } from "../lib/scenes4";
+import { DETAILS, LAB, UI } from "../app/content";
 
 // The exported world model (scripts/export_wm_web.py) against the lab:
 // web/fixtures/wm_io.json is written by the lab code on recorded episodes
@@ -194,7 +196,7 @@ describe("chooser vs the lab", () => {
   });
 
   it("k = 8: the view carries the instructed object under every plan "
-     + "(Look ahead's drawing)", async () => {
+     + "(the page's faint outlines)", async () => {
     const w = wmRunner();
     await w.load();
     let moved = 0;
@@ -215,13 +217,20 @@ describe("chooser vs the lab", () => {
       expect(v.chosen).toBe(chosen);
       expect(v.instructed).toBe(r.instr[0]);
       expect(v.instructed).toBe(r.target_color);
+      // the live line's fields: the chosen plan's predicted x-distance to
+      // the destination, and the destination id
+      expect(v.chosen).toBeGreaterThanOrEqual(0);
+      expect(v.chosen).toBeLessThan(r.k);
+      expect(v.dest).toBe(r.instr[1]);
+      expect(v.distance).toBeCloseTo(Math.abs(pos[chosen][0] - goal[0]), 9);
+      expect(v.distance as number).toBeGreaterThanOrEqual(0);
       const cands = v.candidates as [number, number][];
       expect(cands).toHaveLength(r.k);
       for (let j = 0; j < r.k; j++) {
         expect(cands[j]).toHaveLength(2);
         expect(maxAbs(cands[j], pos[j].slice(0, 2))).toBeLessThan(1e-6);
       }
-      // the chosen candidate is the outline "Show forecast" draws for it
+      // the chosen candidate is the bold outline the page draws for it
       expect(cands[chosen]).toEqual(v.after.slots[r.instr[0]]);
       if (cands.some(([x, z]) => x !== cands[0][0] || z !== cands[0][1])) moved++;
     }
@@ -247,6 +256,8 @@ describe("chooser vs the lab", () => {
       expect(v.scores).toBeNull();
       expect(v.instructed).toBeNull();
       expect(v.candidates).toBeNull();
+      expect(v.distance).toBeNull();
+      expect(v.dest).toBeNull();
     }
   });
 
@@ -264,6 +275,18 @@ describe("chooser vs the lab", () => {
     expect(views[0].k).toBe(r.k);
     expect(views[0].instructed).toBeNull();
     expect(views[0].candidates).toBeNull();
+    expect(views[0].distance).toBeNull();
+    expect(views[0].dest).toBeNull();
+  });
+
+  it("the page's plan count and live line follow the manifest", () => {
+    expect(LAB.chooserPlans).toBe(wmManifest.chooser.k);
+    expect(DETAILS.lookAheadPlans).toContain(`${wmManifest.chooser.k} plans`);
+    expect(UI.worldModelExplain).toContain(`drafts ${wmManifest.chooser.k} plans`);
+    expect(UI.worldModelLive(8, 2, 2.14, 2)).toBe(
+      "8 plans · chose plan 3 · predicted 2.1 units from the cyan tile");
+    expect(UI.worldModelLive(8, 0, 0.04, DEST_PED)).toBe(
+      "8 plans · chose plan 1 · predicted 0.0 units from the pedestal");
   });
 
   it("round half to even, binarised grip, ties to the lower index", () => {
@@ -341,7 +364,7 @@ describe("the policy with a plan hook", () => {
     return out;
   }
 
-  it("a k = 1 hook (the forecast display) leaves the actions unchanged", async () => {
+  it("a k = 1 hook (the plain draw) leaves the actions unchanged", async () => {
     const r = rows[1];
     const plain = polRunner();
     await plain.load();

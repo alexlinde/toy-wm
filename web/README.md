@@ -48,13 +48,14 @@ older models; git history is the archive.
    `scripts/export_web.py`, then `scripts/export_lang_web.py`. The
    forecast's world model (`public/model/wm/`, fixture `wm_io.json`;
    its chooser fixture is drawn with the policy, so re-export it after a
-   new policy) is `scripts/export_wm_web.py`. It loads only when one of
-   its two switches is first turned on: "Show forecast" draws where it
-   expects each object after the next 8 steps; "Look ahead" has the
-   policy draw the manifest's `chooser.k` candidate plans per re-plan and
-   executes the one whose forecast brings the instructed object nearest
-   its destination. If it fails to load, both switches turn off with a
-   notice and the policy runs on without it.
+   new policy) is `scripts/export_wm_web.py`. It loads only when
+   the "World model" switch is first turned on. With it on, the
+   policy draws the manifest's `chooser.k` candidate plans per re-plan
+   and executes the one whose forecast brings the instructed object
+   nearest its destination; the page draws each object's forecast under
+   the chosen plan, the instructed object's under the other plans, and
+   a live line naming the chosen plan. If it fails to load, the switch
+   turns off with a notice and the policy runs on without it.
    The fixtures `lang_io.json` and `lang_loop.json` are
    checkpoint-specific; the `false_done` and `timeout` loop transcripts
    must still end that way with the new checkpoint, or be re-picked.

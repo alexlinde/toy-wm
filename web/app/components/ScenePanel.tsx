@@ -48,7 +48,7 @@ export function badgeText(p: PanelState, paused: boolean): string {
 }
 
 export default function ScenePanel({
-  label, help, panel, paused, canvasRef, canvasProps, announce, progress,
+  label, help, panel, paused, wmLine, canvasRef, canvasProps, announce, progress,
   onRetry,
 }: {
   /** accessible name of the scene (task + instruction) */
@@ -57,6 +57,8 @@ export default function ScenePanel({
   help: string;
   panel: PanelState;
   paused: boolean;
+  /** the world model's choice at the latest re-plan (null: nothing to say) */
+  wmLine: string | null;
   canvasRef: RefObject<HTMLCanvasElement | null>;
   /** the scene's pointer and keyboard handlers (dragging, or driving the
    * gripper) */
@@ -89,6 +91,7 @@ export default function ScenePanel({
           {d !== null && (<>{UI.distance}: {d.toFixed(1)} u</>)}
         </span>
       </div>
+      {wmLine && <p className={`${styles.small} ${styles.mono}`}>{wmLine}</p>}
       {panel.phase === "loading" && progress && (
         <div className={styles.loadWrap}>
           <div className={styles.bar} role="progressbar"

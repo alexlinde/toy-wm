@@ -437,19 +437,21 @@ export const FORECAST = {
       + `${R.world.units} units wide). In scenes that start stacked or against a wall, `
       + `${F.arrangedPct}%. Its usual mistake there: with two objects stacked or `
       + "touching, it has the wrong one of the pair move with the gripper. "
-      + "“Show forecast” draws, at each re-plan, a hollow outline where it "
-      + `expects each object after the ${R.denoiser.executed} steps about to run. The outline `
-      + "stays until the next re-plan, so forecast and outcome can be "
-      + "compared." },
+      + "With the “World model” switch on, the page draws, at each re-plan, "
+      + "a hollow outline where the predictor expects each object after the "
+      + `${R.denoiser.executed} steps about to run. The outline stays until the next re-plan, `
+      + "so forecast and outcome can be compared." },
     { lead: "The look-ahead.", text:
-      `With “Look ahead” on, at each re-plan the policy samples ${F.plans} plans `
+      `With the “World model” switch on, at each re-plan the policy samples ${F.plans} plans `
       + "instead of one: the same diffusion sampler, started from "
       + `${F.plans} different noise draws. The predictor forecasts the outcome of `
       + "each, and the plan whose forecast leaves the instructed object "
       + "nearest its resting place at the destination is executed; ties go "
       + "to the plan that ends with the gripper nearest the object. The page "
       + `draws the instructed object’s forecast under each of the ${F.plans} plans, `
-      + "faint for the ones not chosen." },
+      + "faint for the ones not chosen, and a line under the scene says "
+      + "which plan was chosen and how far from the destination the "
+      + "predictor expects it to end." },
     { lead: "What it gains.", text:
       "The look-ahead was measured by a test whose pass rule was written "
       + `down before it was run: ${WORD[FT.policies]} independently trained `
@@ -493,7 +495,7 @@ export const FORECAST = {
     + "from stacked starts.",
   browser: { lead: "In the browser.", text:
     `The predictor is two files, ${F.filesMB} MB together, fetched only when `
-    + "either switch is first turned on. With look-ahead on, each re-plan "
+    + "the switch is first turned on. With it on, each re-plan "
     + `runs the policy’s sampler on ${F.plans} plans and then the predictor, so `
     + `re-plan steps (every ${R.denoiser.executed}th step) take noticeably longer.` },
 };

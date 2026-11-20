@@ -39,20 +39,20 @@
  * saves it (DemoStore); Discard drops it. Either way the conversation
  * then carries on from the world as it is. A rebuild drops it too.
  *
- * Show forecast and Look ahead (R9 #31; lib/wm.ts) are off by default
- * and nothing of the world model loads until either is first turned on;
- * the driver then loads it at its next step boundary (with the same
- * progress display as the other models). While either is on, a plan hook
- * on the policy forecasts each re-plan from what the policy sees. Show
- * forecast draws where each object is expected after the 8 steps about
- * to run; Look ahead has the policy draw the manifest's chooser.k
- * candidate plans, the hook picks the one whose forecast brings the
- * instructed object nearest its destination, and the scene draws that
- * object's forecast under every candidate. Drawings last until the next
- * re-plan. A switch takes effect at the next re-plan. With both off the
- * policy runs with no hook, exactly as before. If the world model fails
- * to load, both switches turn off with a notice and the page carries on
- * (a failure of the policy or language model stops it, as before).
+ * The World model switch (R9 #31; lib/wm.ts) is off by default and
+ * nothing of the world model loads until it is first turned on; the
+ * driver then loads it at its next step boundary (with the same progress
+ * display as the other models). While it is on, a plan hook on the
+ * policy forecasts each re-plan from what the policy sees: the policy
+ * draws the manifest's chooser.k candidate plans, the hook picks the one
+ * whose forecast brings the instructed object nearest its destination,
+ * and the scene draws each object's forecast under the chosen plan and
+ * the instructed object's under the others. A live line names the choice.
+ * Drawings last until the next re-plan. The switch takes effect at the
+ * next re-plan. Off, the policy runs with no hook, exactly as before. If
+ * the world model fails to load, the switch turns off with a notice and
+ * the page carries on (a failure of the policy or language model stops
+ * it, as before).
  *
  * Concurrency rule: onnxruntime-web wasm sessions must not run
  * concurrently, so ONE chain (chainRef) runs everything that touches a
@@ -211,12 +211,16 @@ export default function Viewer() {
   const storeRef = useRef<DemoStore | null>(null);
   const wmRef = useRef<WorldModelRunner | null>(null);
   const hookRef = useRef<ForecastHook | null>(null);
-  /** "Show forecast" (mirrors the switch's state for the driver) */
-  const showForecastRef = useRef(false);
-  /** "Look ahead" (mirrors the switch's state for the driver) */
-  const lookAheadRef = useRef(false);
+  /** "World model" (mirrors the switch's state for the driver) */
+  const worldModelRef = useRef(false);
   /** the latest re-plan's forecast, drawn until the next one */
   const forecastRef = useRef<ForecastView | null>(null);
+
+  /** Forget the latest forecast: no outlines, no live line. */
+  const clearForecast = useCallback(() => {
+    forecastRef.current = null;
+    setWmLine(null);
+  }, []);
 
   /** what the scene was built from (its `says` are the replayed link) */
   const [cfg, setCfg] = useState<Cfg | null>(null);
@@ -236,9 +240,10 @@ export default function Viewer() {
   const [demoCount, setDemoCount] = useState(0);
   /** the scene's polite announcement */
   const [sceneSay, setSceneSay] = useState("");
-  const [showForecast, setShowForecast] = useState(false);
-  const [lookAhead, setLookAhead] = useState(false);
-  /** the world model failed to load (cleared when a switch is turned on) */
+  const [worldModel, setWorldModel] = useState(false);
+  /** the live line of the latest re-plan's choice (null: nothing to say) */
+  const [wmLine, setWmLine] = useState<string | null>(null);
+  /** the world model failed to load (cleared when the switch is turned on) */
   const [wmFailed, setWmFailed] = useState(false);
   const [wmManifest, setWmManifest] = useState<WMManifest | null>(null);
   /** the panel's phase as last rendered (restored after a forecast load) */
@@ -290,10 +295,7 @@ export default function Viewer() {
     ctx.putImageData(img, 0, 0);
     const fv = forecastRef.current;
     const sc = sceneRef.current;
-    if (fv && sc && (showForecastRef.current || lookAheadRef.current)) {
-      drawForecast(ctx, w, sc, fv, { all: showForecastRef.current,
-                                     candidates: lookAheadRef.current });
-    }
+    if (fv && sc && worldModelRef.current) drawForecast(ctx, w, sc, fv);
     const h = heldRef.current;
     if (h) outlineHeld(ctx, w, h.slot);
     // the drawn state, for scripted checks of the page (read-only)
@@ -359,30 +361,30 @@ export default function Viewer() {
     setProgress(null);
   }, [getPolicy, getS2]);
 
-  /** The world model is wanted: either switch is on. */
-  const wmWanted = () => showForecastRef.current || lookAheadRef.current;
-
   /** Attach the forecast hook to the policy while it is wanted and
    * loaded; otherwise the policy has no hook (the plain draw). */
   const syncHook = useCallback(() => {
     const wm = wmRef.current;
     const m = wm?.loadedManifest ?? null;
     const pr = getPolicy();
-    if (!wm || !m || !wm.isLoaded() || !wmWanted()) {
+    if (!wm || !m || !wm.isLoaded() || !worldModelRef.current) {
       pr.planHook = null;
       return;
     }
-    const k = lookAheadRef.current ? m.chooser.k : 1;
-    if (!hookRef.current || hookRef.current.k !== k) {
-      hookRef.current = new ForecastHook(wm, () => sceneRef.current, k,
-        (v) => { forecastRef.current = v; });
+    if (!hookRef.current) {
+      hookRef.current = new ForecastHook(wm, () => sceneRef.current,
+        m.chooser.k, (v) => {
+          forecastRef.current = v;
+          setWmLine(v.distance === null || v.dest === null ? null
+            : UI.worldModelLive(v.k, v.chosen, v.distance, v.dest));
+        });
     }
     pr.planHook = hookRef.current;
   }, [getPolicy]);
 
   /** Load the world model's graphs (once), with byte progress; called by
-   * the driver at a step boundary. A failure does not stop the page: both
-   * switches turn off (no hook, no outlines) with a notice, and the next
+   * the driver at a step boundary. A failure does not stop the page: the
+   * switch turns off (no hook, no outlines) with a notice, and the next
    * switch-on retries. */
   const loadWm = useCallback(async (gen: number) => {
     const stale = () => gen !== genRef.current;
@@ -418,12 +420,10 @@ export default function Viewer() {
       }
     } catch (e) {
       console.warn("world model did not load:", e);
-      showForecastRef.current = false;
-      lookAheadRef.current = false;
-      setShowForecast(false);
-      setLookAhead(false);
+      worldModelRef.current = false;
+      setWorldModel(false);
       setWmFailed(true);
-      forecastRef.current = null;
+      clearForecast();
       if (!stale()) {
         setProgress(null);
         setPanel((p) => p.phase === "loading" ? { ...p, phase: before } : p);
@@ -470,7 +470,7 @@ export default function Viewer() {
     const runner = s2Ref.current as System2Runner;
     const lm = runner.manifest as LangManifest;
     const s2 = new RunnerSystem2(runner);
-    forecastRef.current = null;
+    clearForecast();
     const run: Run = { loop: null as unknown as SystemLoop, entryId,
                        words: instrWords, meant, pending: null };
     run.loop = new SystemLoop(worldRef.current as World, {
@@ -599,7 +599,7 @@ export default function Viewer() {
     runRef.current = null;
     pausedRef.current = false;
     setPaused(false);
-    forecastRef.current = null;
+    clearForecast();
     const w = worldRef.current as World;
     const scene = sceneRef.current as Scene4Spec;
     const id = nextIdRef.current++;
@@ -709,7 +709,7 @@ export default function Viewer() {
       for (;;) {
         if (stale()) return;
         if (heldRef.current) { await sleep(50); continue; }
-        if (wmWanted() && !wmRef.current?.isLoaded()) {
+        if (worldModelRef.current && !wmRef.current?.isLoaded()) {
           await loadWm(gen);
           continue;
         }
@@ -788,7 +788,7 @@ export default function Viewer() {
   // ---- dragging ------------------------------------------------------------
 
   const onPick = useCallback(() => {
-    forecastRef.current = null;
+    clearForecast();
     const run = runRef.current;
     if (run && run.loop.state.phase === "still") stillRunRef.current = run;
     else if (!restartRef.current && run && !run.loop.ended) {
@@ -873,7 +873,7 @@ export default function Viewer() {
     movedIdRef.current = null;
     lastGroundedRef.current = null;
     editedRef.current = false;
-    forecastRef.current = null;
+    clearForecast();
     // a demonstration in progress is dropped (nothing saved)
     demoRef.current = null;
     inputRef.current = freshInput();
@@ -956,20 +956,15 @@ export default function Viewer() {
     setPaused(pausedRef.current);
   };
 
-  /** Either switch: on loads the world model at the driver's next step
+  /** The switch: on loads the world model at the driver's next step
    * boundary (until it has loaded; this is also the retry after a failed
-   * load) and attaches the hook; with both off the hook is detached and
-   * the outlines cleared. A change of k takes effect at the next re-plan. */
-  const setSwitch = (which: "forecast" | "lookAhead", on: boolean) => {
-    if (which === "forecast") {
-      showForecastRef.current = on;
-      setShowForecast(on);
-    } else {
-      lookAheadRef.current = on;
-      setLookAhead(on);
-    }
+   * load) and attaches the hook; off detaches the hook and clears the
+   * outlines and the live line. */
+  const setSwitch = (on: boolean) => {
+    worldModelRef.current = on;
+    setWorldModel(on);
     if (on) setWmFailed(false);
-    if (!wmWanted()) forecastRef.current = null;
+    else clearForecast();
     syncHook();
     paint();
     if (on && !wmRef.current?.isLoaded()) kick();
@@ -1091,16 +1086,12 @@ export default function Viewer() {
             </div>
           )}
           <label className={styles.switch}>
-            <input type="checkbox" role="switch" checked={showForecast}
-              onChange={(e) => setSwitch("forecast", e.target.checked)} />
-            {UI.showForecast}
-          </label>
-          <label className={styles.switch}>
-            <input type="checkbox" role="switch" checked={lookAhead}
-              onChange={(e) => setSwitch("lookAhead", e.target.checked)} />
-            {UI.lookAhead}
+            <input type="checkbox" role="switch" checked={worldModel}
+              onChange={(e) => setSwitch(e.target.checked)} />
+            {UI.worldModel}
           </label>
         </div>
+        {worldModel && <p className={styles.small}>{UI.worldModelExplain}</p>}
         <div role="status">
           {wmFailed && <p className={styles.notice}>{UI.forecastUnavailable}</p>}
         </div>
@@ -1109,7 +1100,7 @@ export default function Viewer() {
       <div className={styles.stage}>
         <ScenePanel label={label}
           help={demoUi ? UI.sceneHelpDemo : UI.sceneHelp} panel={panel}
-          paused={paused} canvasRef={canvasRef}
+          paused={paused} wmLine={worldModel ? wmLine : null} canvasRef={canvasRef}
           canvasProps={demoUi ? demoProps : canvasProps} announce={sceneSay}
           progress={progress} onRetry={() => rebuild({ seed, says })} />
         <Chat entries={entries} queued={queued} chips={chips} text={text}

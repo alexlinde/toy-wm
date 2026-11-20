@@ -11,8 +11,7 @@ export default function Readout({ manifest, langManifest, wmManifest, panel,
                                   s2ms }: {
   manifest: Manifest | null;
   langManifest: LangManifest | null;
-  /** the forecast's manifest (null until a forecast switch first loads
-   * it) */
+  /** the world model's manifest (null until its switch first loads it) */
   wmManifest: WMManifest | null;
   panel: PanelState;
   /** wall-clock ms of the last language-model call */
@@ -39,14 +38,11 @@ export default function Readout({ manifest, langManifest, wmManifest, panel,
         </p>
       )}
       <p>
-        {DETAILS.forecastProvenance}: {wmManifest?.id ?? LAB.wmId}
+        {DETAILS.worldModelProvenance}: {wmManifest?.id ?? LAB.wmId}
         {wmManifest && (<>{" "}· {wmManifest.ckpt.path} (step{" "}
           {wmManifest.ckpt.step}, sha256{" "}
           {wmManifest.ckpt.sha256.slice(0, 12)})</>)}
-        {" "}· {DETAILS.forecastAccuracy}
-      </p>
-      <p>
-        {DETAILS.lookAheadProvenance}: {DETAILS.lookAheadPlans} ·{" "}
+        {" "}· {DETAILS.forecastAccuracy} · {DETAILS.lookAheadPlans} ·{" "}
         {DETAILS.lookAheadGain}
       </p>
       <p>
