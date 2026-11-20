@@ -76,6 +76,14 @@ export const RECIPE = {
         sim: { points: 10.5, gained: 398, lost: 58 },
         sharePct: 45,
       },
+      // the copy the page ships (slots seed 0), same scenes and policies;
+      // `own`: with the page's policy alone (seed 0)
+      pageCopy: {
+        disturbed: { points: 1.3, gained: 146, lost: 105,
+                     own: { gained: 45, lost: 49 } },
+        stacked: { points: 4.6, gained: 311, lost: 162,
+                   own: { gained: 97, lost: 64 } },
+      },
     },
   },
 };
@@ -473,7 +481,16 @@ export const FORECAST = {
     + `disturbed scenes one of the ${WORD[FT.policies]} policies was close to a tie `
     + `(${num(FT.disturbed.closest.gained)} gained, ${num(FT.disturbed.closest.lost)} lost). The predictor used in `
     + "this test was a second copy, trained from a different random seed "
-    + "than the one the page ships.",
+    + "than the one the page ships. The page’s own copy, run on the same "
+    + `scenes, gains ${FT.pageCopy.disturbed.points} points on disturbed scenes `
+    + `(${FT.pageCopy.disturbed.gained} gained, ${FT.pageCopy.disturbed.lost} lost) `
+    + `and ${FT.pageCopy.stacked.points} from stacked starts `
+    + `(${FT.pageCopy.stacked.gained} gained, ${FT.pageCopy.stacked.lost} lost). `
+    + "With the one policy this page runs, it gained "
+    + `${FT.pageCopy.disturbed.own.gained} and lost ${FT.pageCopy.disturbed.own.lost} `
+    + "on disturbed scenes, which is no gain, and gained "
+    + `${FT.pageCopy.stacked.own.gained} and lost ${FT.pageCopy.stacked.own.lost} `
+    + "from stacked starts.",
   browser: { lead: "In the browser.", text:
     `The predictor is two files, ${F.filesMB} MB together, fetched only when `
     + "either switch is first turned on. With look-ahead on, each re-plan "

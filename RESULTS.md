@@ -25,6 +25,10 @@ each; against no chooser on the same scenes).
   simulator's gain, and loses scenes the plain policy solves.
 - On disturbed scenes the result rests on the pooled count: per seed
   53 / 47, 34 / 21, 67 / 37.
+- `slots` seed 0 (the copy the page ships; reported, not the test):
+  146 / 105 (+1.3 points, p = 0.011) and 311 / 162 (+4.6). With policy
+  seed 0 alone, the page's pair: 45 / 49 on disturbed scenes (no gain;
+  #29's box run of the same pair was 59 / 31) and 97 / 64 on `top`.
 - Sheets (10 gained and 10 lost per set, policy seed 0): the chooser's
   failures are the plain policy's kinds; nothing new to it was seen.
 

@@ -58,6 +58,9 @@ describe("the /model write-up copy", () => {
       expect(Math.round((100 * net(kind.learned)) / net(kind.sim)))
         .toBe(kind.sharePct);
     }
+    for (const g of [t.pageCopy.disturbed, t.pageCopy.stacked]) {
+      expect(net(g).toFixed(1)).toBe(g.points.toFixed(1));
+    }
     expect(FORECAST.table.rows[0][1]).toBe("+1.5 points (154 gained, 105 lost)");
     expect(FORECAST.table.rows[1][2]).toBe("+10.5 points (398 gained, 58 lost)");
   });

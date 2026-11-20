@@ -72,11 +72,14 @@ export const LAB = {
   /** the same, policy's episodes from stacked or wall starts (E-arr, 54.9%) */
   wmMovedArranged: "55%",
   // ---- look-ahead: the chooser on the forecast ---------------------------
-  // R9 #30, wm vs the plain draw, pooled over policy seeds 0-2
-  /** points of success gained on disturbed scenes */
-  chooserGainDisturbed: "1.5",
-  /** points of success gained from stacked starts */
-  chooserGainStacked: "4.8",
+  // R9 #30 / #32, the page's predictor (slots seed 0) vs the plain draw,
+  // pooled over policy seeds 0-2
+  /** points of success gained on disturbed scenes (146 gained, 105 lost
+   * of 3,240; with the page's policy alone 45 / 49) */
+  chooserGainDisturbed: "1.3",
+  /** points of success gained from stacked starts (311 / 162; with the
+   * page's policy alone 97 / 64) */
+  chooserGainStacked: "4.6",
 };
 
 export const SITE = {
