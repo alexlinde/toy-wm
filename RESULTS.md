@@ -3,6 +3,49 @@
 Headline numbers per rung, newest first. The VLA phase (R0–R8, closed
 2026-11-17, tag `vla-v1`) is in `archive/vla/RESULTS.md`.
 
+## R9 follow-up starts — a fine-tune for objects that start on the pedestal — **READ 2026-11-21: ADOPT (`FT-PED`, SEED 0: 689 OF 720 PEDESTAL STARTS AGAINST 482; NO OTHER CENSUS LOWER ON SEED 0); THE ARM THAT ADDS STACK DEMONSTRATIONS IS NOT ADOPTED**
+
+**Records:** design amendments #33 to #36 (the gap, the teacher
+`auto4_v3`, the baseline, the pre-registration), #37 (read);
+`research/artifacts/r9p_chain.sh`, `r9p_jobs.py`, `r9p_read.py`,
+`r9p_sync.md`; runs and read under `runs/r9p` (`read.json`); sheets
+`runs/r9p/eyes`.
+
+**Test.** From `base_s<k>` at 274k, 40,000 steps, the take-over
+recipe plus one train-only set: `FT-PED` = 400 teacher episodes with
+the instructed object starting on the pedestal; `FT-PT` = those plus
+200 stacked-start episodes. Seeds 0, 1, 2; control `p4_take_s<k>`;
+ten censuses per policy; words fixed before training.
+
+| census (feasible) | control s0 | `FT-PED` s0 | `FT-PT` s0 |
+|---|---|---|---|
+| object starts on the pedestal (720) | 482 | **689** | 686 |
+| held-out, calm (1,080) | 1,077 | 1,074 | 1,076 |
+| disturbed (1,080) | 999 | 997 | 977 |
+| object starts on the other tile (705) | 702 | 699 | 697 |
+| other object parked on a place (797) | 796 | 793 | 797 |
+| stacked, instructed on top (1,080) | 928 | 931 | 1,027 |
+| stacked, instructed underneath (1,080) | 951 | 932 | 909 |
+| destination occupied (785) | 762 | 763 | 770 |
+| against the wall (606) | 580 | 578 | 581 |
+
+- **`FT-PED`: ADOPT.** Pedestal starts +28.8, +18.3, +28.3 points on
+  the three seeds; no other census lower at p < 0.05 on seed 0.
+- **`FT-PT`: NOT ADOPTED.** Stacked starts gain 6 to 9 points on every
+  seed, but the disturbed census (p = 0.035) and stacked-underneath
+  (p = 1e-4) are lower on seed 0.
+- **Beside the words.** Pooled over three seeds `FT-PED` is 2 points
+  lower than the controls on stacked-underneath, wall and parked starts
+  (parked nearly all one seed) and 0.3 lower on the held-out census;
+  seed 0 alone shows none of these.
+- The policy now pushes most objects off the pedestal on the tiles'
+  side (539 of 720, 523 solved) where the control carried (482) or
+  pushed off the wall's side (181, 15 solved).
+- The page's policy changes only after the world-model switch's
+  figures are measured again with the new checkpoint.
+
+**Cost.** Three 1×A100 boxes, 1.549 h each, $9.25. Program ≈ $449 of $600.
+
 ## R9 phase 2 — the chooser with the pixel forecast, replicated — **READ 2026-11-20: LEARNED CHOOSER HELPS (DISTURBED +1.5 POINTS, STACKED STARTS +4.8, THREE POLICY SEEDS; THE SIMULATOR GIVES +4.1 AND +10.5); THE PAGE GETS A LOOK-AHEAD SWITCH**
 
 **Records:** design amendments #30 (pre-registration), #32 (read);
