@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { LAB, fmtFrac } from "../app/content";
 import {
-  FORECAST, LIMITS, PARAM_TABLE, RECIPE, SECTIONS, policyParamsSum,
-  resultsTable,
+  FORECAST, FORECAST_DIAGRAM, LIMITS, PARAM_TABLE, RECIPE, SECTIONS, policyParamsSum,
+  resultsTable, SYSTEM, SYSTEM_DIAGRAM,
 } from "../app/model/content";
 
 describe("the /model write-up copy", () => {
@@ -72,5 +72,24 @@ describe("the /model write-up copy", () => {
     expect(text).toContain("World model");
     expect(text).not.toMatch(/Show forecast|Look ahead|either switch/);
     expect(FORECAST.after).toContain("gained 44 and lost 40");
+  });
+
+  it("the figures' labels carry the RECIPE numbers", () => {
+    const F = RECIPE.forecast;
+    const sys = SYSTEM_DIAGRAM;
+    expect(sys.plans.join(" ")).toContain(`${F.plans} candidate`);
+    expect(sys.chosen.join(" ")).toContain(`${RECIPE.denoiser.executed} actions`);
+    expect(sys.predictor.join(" ")).toContain(`${(F.params / 1e6).toFixed(1)} M parameters`);
+    expect(`${SYSTEM.paragraphs.join(" ")} ${SYSTEM.alt}`)
+      .toContain(`${F.plans} candidate plans`);
+    const fd = FORECAST_DIAGRAM;
+    expect(fd.tokens.join(" ")).toContain(`${F.entities} entity tokens`);
+    expect(fd.tokens.join(" ")).toContain(`${F.colours} colours`);
+    expect(fd.dynamics.join(" ")).toContain(`${F.rounds} rounds`);
+    expect(fd.repeat.join(" ")).toContain(`${RECIPE.denoiser.executed} times`);
+    expect(fd.forecast.join(" ")).toContain(`${RECIPE.denoiser.executed} steps`);
+    expect(fd.alt).toContain("six entity tokens");
+    expect(fd.alt).toContain("two rounds");
+    expect(fd.alt).toContain(`repeated ${RECIPE.denoiser.executed} times`);
   });
 });

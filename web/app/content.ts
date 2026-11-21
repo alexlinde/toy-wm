@@ -12,8 +12,8 @@ import { NEVER_TRAINED, OBJ_COLOR_NAMES, Pairing, TILE_COLOR_NAMES }
 
 /* =========================================================================
  * LAB NUMBERS — the shipped pair: policy `ft_ped_s0` (seed 0 of 3, the
- * median; R8 Phase 4's from-scratch retrain with its second stage run
- * again plus the pedestal-start set, R9 design amendments #36, #37) and
+ * median; R8 Phase 4's stage 1, then the take-over stage with the
+ * pedestal-start set, R9 design amendments #36, #37) and
  * System 2 `p4_lang_s0` (R8 Phase 4, language seed 0, the median by
  * SYS-2 trained rows). 128 px world. Every figure below is the lab's
  * measurement (policy alone: R9 #37, #39, run on the GPU boxes;
@@ -45,13 +45,10 @@ export const LAB = {
   /** this seed: the instructed object starts on top of the pedestal, a
    * tile as destination (every pairing, trained or not) */
   pedStart: { k: 689, n: 720 } as Frac,
-  /** the same scenes, the previous policy on this page */
-  pedStartBefore: { k: 482, n: 720 } as Frac,
+  /** the same scenes, this seed trained the same way without the
+   * pedestal-start demonstrations (the control of R9 #37) */
+  pedStartWithout: { k: 482, n: 720 } as Frac,
   pooledPedStart: { k: 2071, n: 2160 } as Frac,
-  pooledPedStartBefore: { k: 1528, n: 2160 } as Frac,
-  /** three seeds pooled, trained instructions on fresh scenes, before the
-   * pedestal-start set was added */
-  pooledTrainedBefore: { k: 2544, n: 2550 } as Frac,
   // ---- the whole system (typed words -> System 2 -> policy) ------------
   // R9 #40 (runs/r9r), all on one CPU machine.
   /** shipped pair: trained instructions, fresh scenes + near-miss starts */
@@ -308,16 +305,11 @@ export const DETAILS = {
     + "these four tasks. They are not unseen in every sense, though: "
     + "during training the policy is asked to locate the object and the "
     + "destination of every pairing in the scene, these four included, "
-    + "without being shown the actions. An earlier model on this page, "
-    + "trained without that step, managed blue to the pedestal on 15 of "
-    + "101.",
+    + "without being shown the actions.",
   pedStartTitle: "Starting on the pedestal.",
   pedStart: "With the object to move starting on top of the pedestal and "
-    + `a tile as its destination: ${fmtFrac(LAB.pedStart)}. The previous `
-    + `policy on this page solved ${LAB.pedStartBefore.k} of the same `
-    + `${LAB.pedStartBefore.n} scenes. Three seeds pooled: `
-    + `${fmtFrac(LAB.pooledPedStart)} against `
-    + `${LAB.pooledPedStartBefore.k.toLocaleString("en-US")}.`,
+    + `a tile as its destination: ${fmtFrac(LAB.pedStart)} (three seeds `
+    + `pooled: ${fmtFrac(LAB.pooledPedStart)}).`,
   robustTitle: "Disturbance.",
   robust: "Shoved mid-episode (objects shaken and the gripper’s actions "
     + "briefly overridden), trained instructions: "

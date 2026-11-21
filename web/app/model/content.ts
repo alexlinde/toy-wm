@@ -35,13 +35,12 @@ export const RECIPE = {
   train: {
     stage1: { episodes: 3_000, frames: 161_000, nearMiss: 600,
               steps: 274_000, lr: "1e-4", hours: 3.5, seeds: 3 },
-    stage2: { takeover: 1_200, steps: 40_000, lr: "5e-5" },
-    /* stage 2 run again for the shipped policy, with one more set (R9
-       #36, #37); `harder`: three seeds pooled against the policies
-       before, in points, on starts with the object underneath the other
-       one, against a wall, and with the other object parked */
-    pedestal: { episodes: 400, harderPoints: "about 2", freshPoints: 0.3,
-                stackedGain: "6 to 9" },
+    /* `pedStart`: demonstrations that start with the object on the
+       pedestal (R9 #36); `pedStartCost`: what adding them costs, three
+       seeds pooled, in points, on starts with the object underneath the
+       other one, against a wall, and with the other object parked (#37) */
+    stage2: { takeover: 1_200, pedStart: 400, steps: 40_000, lr: "5e-5",
+              pedStartCost: "about 2" },
     batch: 64, warmup: 500, nearMissLo: 7, nearMissHi: 12,
     takeoverSteps: 100, groundBatch: 16, aux: 0.1,
   },
@@ -63,12 +62,13 @@ export const RECIPE = {
     frames: "half a million",
     share: { grounding: 35, done: 30, questions: 15, whatNow: 20 },
   },
-  /* the predictor (R9 #29) and the look-ahead (R9 #30's test, measured
+  /* the predictor (R9 #29; its accuracy on the shipped policy's
+     episodes: R9 #41) and the look-ahead (R9 #30's test, measured
      with the shipped policy's three seeds: R9 #38, #39) */
   forecast: {
     params: 965_034, entities: 6, colours: 4, rounds: 2,
     episodes: 7_900, frames: 648_765, steps: 120_000,
-    within: 2, ordinaryPct: 95, arrangedPct: 55,
+    within: 2, ordinaryPct: 94, arrangedPct: 56,
     plans: 8, filesMB: 3.8,
     test: {
       policies: 3, scenes: 1_080, kinds: 2, runsPerRow: 3_240,
@@ -137,11 +137,15 @@ export const SECTIONS: Section[] = [
 
 /* ---- 1. the system ---------------------------------------------------- */
 export const SYSTEM = {
-  figCaption: "How the two models and the world pass information around.",
+  figCaption: "How the two models and the world pass information around. "
+    + "The dashed box is the optional third network, used only with the "
+    + "“World model” switch on.",
   alt: "Diagram of the system: your words and a camera frame go to the "
     + "language layer, which gives the policy two tokens; the policy sends "
     + "eight actions to the simulated world, which sends a new frame back "
-    + "to both models.",
+    + "to both models. Optionally, with the World model switch on, the policy "
+    + `hands ${F.plans} candidate plans to a third network, the predictor, `
+    + "which forecasts each and passes the best plan’s actions to the world.",
   paragraphs: [
     "The language layer runs once at the start to work out which object "
     + "and which destination the words mean, and hands the policy those "
@@ -150,6 +154,13 @@ export const SYSTEM = {
     + "answers one question: is that object on that destination yet? Two "
     + "yes answers in a row end the episode. Nothing about the goal is "
     + "drawn in the image.",
+    "With the “World model” switch on, a third network joins the loop. At "
+    + `each re-plan the policy proposes ${F.plans} candidate plans instead of one. `
+    + "The predictor, which sees the same frames and gripper state as the "
+    + "policy, forecasts where everything would end up under each plan, and "
+    + "the plan that leaves the instructed object nearest its destination is "
+    + `the one whose ${R.denoiser.executed} actions go to the world. With the switch off, this `
+    + "third network is not used at all.",
   ],
 };
 
@@ -165,6 +176,11 @@ export const SYSTEM_DIAGRAM = {
   actions: [`next ${R.denoiser.executed} actions`],
   newFrame: ["new frame"],
   doneCheck: ["is it done?", `(every ${R.denoiser.executed} steps)`],
+  predictor: ["World model (predictor)", `(${(F.params / 1e6).toFixed(1)} M parameters)`,
+              "forecasts each candidate plan", "reads the same inputs as the policy"],
+  optional: ["optional: only with the", "“World model” switch on"],
+  plans: [`${F.plans} candidate`, "plans"],
+  chosen: ["best plan’s", `${R.denoiser.executed} actions`],
 };
 
 /* ---- 2. the world ----------------------------------------------------- */
@@ -178,6 +194,11 @@ export const WORLD = {
     + "names one object colour and one destination, so a scene has six "
     + `possible instructions and the whole world has ${R.world.pairings} `
     + "colour-and-destination pairings.",
+    "On the main page an instruction acts on the scene as it stands, and "
+    + "you can drag the objects. So the robot can be asked to start from "
+    + "arrangements a freshly generated scene never has: an object "
+    + "already on the pedestal, on top of the other one, or against a "
+    + "wall.",
     "The robot is a gripper that moves in two dimensions and can close on "
     + "an object. Each control step it outputs three numbers: horizontal "
     + "motion, vertical motion and grip. To get an object onto a tile it "
@@ -311,7 +332,8 @@ export const TRAINING = {
       ["Demonstrations",
        `${num(T.stage1.episodes)} standard episodes (${num(T.stage1.frames)} frames) and `
        + `${num(T.stage1.nearMiss)} that start from a near miss`,
-       `stage 1’s data plus ${num(T.stage2.takeover)} takeover episodes`],
+       `stage 1’s data plus ${num(T.stage2.takeover)} takeover episodes and `
+       + `${num(T.stage2.pedStart)} that start with the object on the pedestal`],
       ["Steps", num(T.stage1.steps), num(T.stage2.steps)],
       ["Batch", `${T.batch} frames`, `${T.batch} frames`],
       ["Learning rate", cos(T.stage1.lr), cos(T.stage2.lr)],
@@ -330,33 +352,13 @@ export const TRAINING = {
     + "ended up and finishes the job. Only the teacher’s part is kept. "
     + "The policy therefore learns from states its own mistakes lead to, "
     + "which pure teacher demonstrations never visit.",
-  ],
-  pedestalTitle: "Objects that start on the pedestal",
-  pedestal: [
-    "None of the demonstrations above starts with the object to move "
-    + "resting on the pedestal, and the policy this page ran before often "
-    + "failed from there. On the main page it happens whenever an "
+    "Pedestal-start episodes begin with the object to move resting on top "
+    + "of the pedestal and send it to a tile. No other demonstration "
+    + "starts that way, yet on the main page it happens whenever an "
     + "instruction moves an object that an earlier one put on the "
-    + "pedestal, or a visitor drags it there. So stage 2 was run again "
-    + "from the same stage 1 model with the same settings and one more "
-    + `set of training data: ${num(T.pedestal.episodes)} demonstrations in which the object `
-    + "starts on top of the pedestal and is sent to a tile. Their teacher "
-    + "is scripted like the first: it pushes the object off the pedestal "
-    + "toward the tiles and on to its tile, or lifts and carries it when "
-    + "the other object is in the way. On "
-    + `${num(LAB.pedStart.n)} test scenes that start this way the shipped policy succeeds on `
-    + `${num(LAB.pedStart.k)}; the policy it replaced succeeded on ${num(LAB.pedStartBefore.k)}.`,
-    "The gain has a cost. Over three training seeds the retrained "
-    + `policies are ${T.pedestal.harderPoints} points lower than the ones before on three `
-    + "harder starting arrangements (the object underneath the other one, "
-    + "the object against a wall, the other object parked on a tile or "
-    + `the pedestal) and ${T.pedestal.freshPoints} points lower on fresh scenes `
-    + `(${num(LAB.pooledTrained.k)} of ${num(LAB.pooledTrained.n)} against ${num(LAB.pooledTrainedBefore.k)}). The shipped policy `
-    + "itself shows no significant drop on any test set. A second variant, "
-    + "which also added demonstrations that start with the object on top "
-    + `of the other one, gained ${T.pedestal.stackedGain} points on stacked starts on `
-    + "every seed, but the seed that would have shipped was significantly "
-    + "worse on disturbed scenes, so it was not adopted.",
+    + "pedestal, or a visitor drags it there. The teacher pushes the "
+    + "object off the pedestal toward the tiles and on to its tile, or "
+    + "lifts and carries it when the other object is in the way.",
   ],
   optimisedTitle: "What is optimised",
   optimised: [
@@ -377,6 +379,10 @@ export const TRAINING = {
     + `moving average of the training weights. Three seeds are trained and the median one is shipped.`,
   ],
   evidenceTitle: "What made the difference",
+  evidenceIntro:
+    "Each of these was checked in the lab by training with and without "
+    + "it. The counts are from those comparison runs, so they differ a "
+    + "little from the shipped model’s results below.",
   evidence: [
     "Instruction tokens instead of a marker drawn in the image: the "
     + "language layer needs a channel it can write to.",
@@ -384,12 +390,19 @@ export const TRAINING = {
     + "modulation the never-demonstrated task blue → pedestal succeeded "
     + `on ${num(E.jointBluePed.k)} of ${num(E.jointBluePed.n)} scenes across three seeds; with separate ones, ${num(E.separateBluePed.k)}.`,
     `Grounding co-training on top of that: ${num(E.groundedBluePed.k)} of ${num(E.groundedBluePed.n)}, with trained tasks at ${num(E.groundedTrained.k)} of ${num(E.groundedTrained.n)} (${num(E.ungroundedTrained.k)} without it).`,
-    "Truthful location labels: an earlier version labelled every frame "
-    + "with the object’s starting position, which was wrong once it had "
-    + `moved and cost trained tasks (${fmtFrac(E.staleLabelTrained)}).`,
-    "Takeover fine-tuning buys robustness, not everyday success: shoved "
-    + `mid-episode, trained tasks went from ${num(E.shovedBefore.k)} to ${num(E.shovedAfter.k)} of ${num(E.shovedAfter.n)} across three seeds; `
-    + `left alone, from ${num(E.calmBefore.k)} to ${num(E.calmAfter.k)} of ${num(E.calmAfter.n)}, which is within noise.`,
+    "Location labels that follow the object: labelling every frame "
+    + "with the object’s starting position, which is wrong once it has "
+    + `moved, costs trained tasks (${num(E.staleLabelTrained.k)} of ${num(E.staleLabelTrained.n)} against ${num(E.groundedTrained.k)}).`,
+    "Takeover episodes buy robustness, not everyday success: shoved "
+    + `mid-episode, trained tasks succeed on ${num(E.shovedAfter.k)} of ${num(E.shovedAfter.n)} with them and ${num(E.shovedBefore.k)} without, across three seeds; `
+    + `left alone, ${num(E.calmAfter.k)} against ${num(E.calmBefore.k)} of ${num(E.calmAfter.n)}, which is within noise.`,
+    "Pedestal-start episodes: on scenes that start with the object on "
+    + `the pedestal the policy succeeds on ${fmtFrac(LAB.pedStart)}; trained `
+    + `the same way without them, on ${num(LAB.pedStartWithout.k)}. Across three seeds they cost ${T.stage2.pedStartCost} `
+    + "points on three other awkward starts (the object underneath the "
+    + "other one, the object against a wall, the other object parked on a "
+    + "destination); the shipped seed shows no significant drop on any "
+    + "test.",
   ],
 };
 
@@ -466,8 +479,7 @@ export const FORECAST = {
     + "camera frame shows.",
   detail: [
     { lead: "How well it forecasts.", text:
-      `Measured ${R.denoiser.executed} steps ahead on episodes of the policy this page ran `
-      + "before (it has not been scored again on the current one), which it "
+      `Measured ${R.denoiser.executed} steps ahead on the policy’s own episodes, which it `
       + "was not trained on. In ordinary scenes an object that moved is "
       + `forecast within ${F.within} units ${F.ordinaryPct}% of the time (the world is `
       + `${R.world.units} units wide). In scenes that start stacked or against a wall, `
@@ -536,6 +548,27 @@ export const FORECAST = {
     + `re-plan steps (every ${R.denoiser.executed}th step) take noticeably longer.` },
 };
 
+export const FORECAST_DIAGRAM = {
+  figCaption: "The predictor: from two frames and the gripper state it forms "
+    + "entity tokens and reads their positions; then, one action at a time, "
+    + `it steps the tokens forward ${R.denoiser.executed} times to forecast where everything ends up.`,
+  alt: "Diagram of the predictor: two camera frames and the gripper state "
+    + `go to an encoder, which forms ${WORD[F.entities]} entity tokens (the gripper, `
+    + `${WORD[F.colours]} object colours and the pedestal). A read-out gives each entity’s `
+    + "position now. The tokens and one action go through one step of "
+    + `dynamics with ${WORD[F.rounds]} rounds of message passing, repeated ${R.denoiser.executed} `
+    + "times, giving the forecast positions after that many steps.",
+  frames: ["2 frames,", `${R.world.px} × ${R.world.px} × 3`],
+  gripper: ["Gripper state"],
+  encoder: ["Encoder"],
+  tokens: [`${F.entities} entity tokens`, `gripper, ${F.colours} colours, pedestal`],
+  readout: ["Position read-out", "where each entity is now"],
+  action: ["one action", `(of the policy’s ${R.denoiser.executed})`],
+  dynamics: ["One step of dynamics", `(${F.rounds} rounds of message passing)`],
+  repeat: ["repeated", `${R.denoiser.executed} times`],
+  forecast: ["Forecast positions", `after ${R.denoiser.executed} steps`],
+};
+
 /* ---- 7. measured ------------------------------------------------------ */
 export const MEASURED = {
   intro:
@@ -595,13 +628,19 @@ export const MEASURED_DETAIL: { lead: string; text: string }[] = [
 ];
 
 /* ---- 8. browser ------------------------------------------------------- */
+const BROWSER_CACHE =
+  "The model files (about 32 MB in all) are kept in your browser after "
+  + "they are first fetched. On every visit the page checks them against "
+  + "the site’s current versions, reuses the ones that match and "
+  + "discards and re-fetches any that do not.";
 export const BROWSER = {
   intro:
-    "Both models are exported to ONNX and run on your device. The world, "
-    + "its physics and its renderer are reimplemented in TypeScript and "
-    + "tested to match the Python lab bit for bit, so a seed gives the "
-    + "same scene in both.",
+    "All three models are exported to ONNX and run on your device. The "
+    + "world, its physics and its renderer are reimplemented in "
+    + "TypeScript and tested to match the Python lab bit for bit, so a "
+    + "seed gives the same scene in both.",
   paragraphs: [
+    { lead: "", text: BROWSER_CACHE },
     { lead: "", text: DETAILS.contract },
     { lead: "", text: DETAILS.compute },
     { lead: "", text: DETAILS.langCompute },

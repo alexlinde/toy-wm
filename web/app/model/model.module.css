@@ -50,6 +50,8 @@
 .model { fill: var(--info-bg); stroke: var(--info-fg); }
 .tokens { fill: var(--warn-bg); stroke: var(--warn-fg); }
 .training { fill: var(--card); stroke: var(--accent); stroke-dasharray: 5 4; }
+.optional { fill: var(--card); stroke: var(--accent); stroke-width: 2;
+            stroke-dasharray: 7 5; }
 .svgText { fill: var(--fg); font-size: 15px; }
 .boxTitle { fill: var(--fg); font-size: 16px; font-weight: 700; }
 .svgNote { fill: var(--muted); font-size: 14px; }

@@ -5,6 +5,7 @@ import {
   PARAM_TABLE, POLICY, SECTIONS, SYSTEM, TRAINING, WORLD, resultsTable,
 } from "./content";
 import styles from "./model.module.css";
+import ForecastDiagram from "./ForecastDiagram";
 import PolicyDiagram from "./PolicyDiagram";
 import DataTable from "./Table";
 import SystemDiagram from "./SystemDiagram";
@@ -66,11 +67,10 @@ export default function ModelPage() {
         <p>{TRAINING.intro}</p>
         <DataTable t={TRAINING.stageTable} />
         <Paragraphs items={TRAINING.paragraphs} />
-        <h3 className={styles.h3}>{TRAINING.pedestalTitle}</h3>
-        <Paragraphs items={TRAINING.pedestal} />
         <h3 className={styles.h3}>{TRAINING.optimisedTitle}</h3>
         <Paragraphs items={TRAINING.optimised} />
         <h3 className={styles.h3}>{TRAINING.evidenceTitle}</h3>
+        <p>{TRAINING.evidenceIntro}</p>
         <ul>{TRAINING.evidence.map((e) => <li key={e}>{e}</li>)}</ul>
       </section>
 
@@ -85,6 +85,7 @@ export default function ModelPage() {
       <section className={styles.section} aria-labelledby={S6.id}>
         <Heading s={S6} />
         <p>{FORECAST.intro}</p>
+        <ForecastDiagram />
         {FORECAST.detail.map((d) => (
           <p key={d.lead}><b>{d.lead}</b> {d.text}</p>))}
         <DataTable t={FORECAST.table} />

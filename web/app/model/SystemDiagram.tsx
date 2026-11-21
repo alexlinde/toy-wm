@@ -7,7 +7,7 @@ export default function SystemDiagram() {
   return (
     <figure className={styles.figure}>
       <div className={styles.scroll}>
-        <svg viewBox="0 0 900 360" role="img" aria-label={SYSTEM.alt}
+        <svg viewBox="0 -150 900 510" role="img" aria-label={SYSTEM.alt}
           className={styles.svg} style={{ minWidth: 660 }}>
           <title>{SYSTEM.alt}</title>
           <Defs id="head-system" />
@@ -18,6 +18,13 @@ export default function SystemDiagram() {
           <Box x={780} y={60} w={110} h={110} lines={D.world} />
           <Box x={440} y={255} w={150} h={40} lines={D.lastFrames} />
           <Box x={610} y={255} w={160} h={44} lines={D.gripper} />
+
+          <Box x={440} y={-135} w={300} h={96} lines={D.predictor} kind="optional" />
+          <Label x={420} y={-100} lines={D.optional} anchor="end" />
+          <Arrow head="head-system" dashed d="M 560 60 L 560 -39" />
+          <Label x={572} y={0} lines={D.plans} anchor="start" />
+          <Arrow head="head-system" dashed d="M 740 -87 L 835 -87 L 835 60" />
+          <Label x={825} y={-10} lines={D.chosen} anchor="end" />
 
           <Arrow head="head-system" d="M 150 62 L 230 85" />
           <Arrow head="head-system" d="M 150 152 L 230 145" />

@@ -3,7 +3,7 @@ import styles from "./model.module.css";
 /** Shared drawing pieces for the two diagrams: boxes with centred text
  * lines and arrows, all coloured by the site's CSS variables. */
 
-export type BoxKind = "plain" | "model" | "tokens" | "training";
+export type BoxKind = "plain" | "model" | "tokens" | "training" | "optional";
 
 export function Box({ x, y, w, h, lines, kind = "plain" }: {
   x: number; y: number; w: number; h: number; lines: string[];
@@ -16,7 +16,7 @@ export function Box({ x, y, w, h, lines, kind = "plain" }: {
         className={`${styles.box} ${styles[kind]}`} />
       {lines.map((t, i) => (
         <text key={t} x={x + w / 2} y={top + i * 17} textAnchor="middle"
-          className={i === 0 && kind === "model" ? styles.boxTitle
+          className={i === 0 && (kind === "model" || kind === "optional") ? styles.boxTitle
             : styles.svgText}>{t}</text>))}
     </g>
   );
