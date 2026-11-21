@@ -92,9 +92,8 @@
 .errorBox .btn { color: var(--fg); }
 
 /* legend */
-.legend { border: 1px solid var(--border); border-radius: 8px;
-          padding: 14px 16px; background: var(--card); }
-.legendList { list-style: none; display: grid; gap: 8px; margin-top: 10px;
+.legendList { list-style: none; display: grid; gap: 8px;
+              padding: 4px 16px 16px;
               grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
 .legendList li { display: flex; gap: 10px; align-items: center;
                  font-size: 0.9rem; }

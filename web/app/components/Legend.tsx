@@ -7,8 +7,9 @@ import styles from "./viewer.module.css";
 
 const rgb = (c: readonly number[]) => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
 
-/** Swatches use the exact colours drawn by lib/raster.ts; every swatch has
- * a text description (nothing is conveyed by colour alone). */
+/** The scene's key, closed until opened. Swatches use the exact colours
+ * drawn by lib/raster.ts; every swatch has a text description (nothing is
+ * conveyed by colour alone). */
 export default function Legend() {
   const I = LEGEND.items;
   const sw = (children: React.ReactNode) => (
@@ -19,7 +20,8 @@ export default function Legend() {
     </svg>
   );
   return (
-    <section className={styles.legend} aria-label={LEGEND.heading}>
+    <details className={styles.disclosure}>
+      <summary>{LEGEND.heading}</summary>
       <ul className={styles.legendList}>
         <li>
           {sw(<>
@@ -62,6 +64,6 @@ export default function Legend() {
           <span>{I.ground}</span>
         </li>
       </ul>
-    </section>
+    </details>
   );
 }

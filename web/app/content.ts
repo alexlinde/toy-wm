@@ -264,8 +264,8 @@ export const UI = {
 };
 
 export const LEGEND = {
-  /** the section's accessible name (not shown) */
-  heading: "What you are looking at",
+  /** the label of the collapsed section */
+  heading: "What’s in the scene",
   items: {
     gripper: "Gripper: a white circle when open, an orange circle when "
       + "closed (gripping).",
