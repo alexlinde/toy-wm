@@ -17,7 +17,7 @@ import { NEVER_TRAINED, OBJ_COLOR_NAMES, Pairing, TILE_COLOR_NAMES }
  * System 2 `p4_lang_s0` (R8 Phase 4, language seed 0, the median by
  * SYS-2 trained rows). 128 px world. Every figure below is the lab's
  * measurement (policy alone: R9 #37, #39, run on the GPU boxes;
- * language layer: R8 #43; the whole-system block and its direct-ids
+ * language layer alone: R9 #43; the whole-system block and its direct-ids
  * comparison: R9 #40, run on the lab's CPU machine); the sentences in
  * DETAILS quote them. Nothing here is computed by the page.
  * ======================================================================= */
@@ -75,14 +75,15 @@ export const LAB = {
   wallStart: { k: 578, n: 606 } as Frac,
   /** the instructed object starts on top of the other one */
   stackedStart: { k: 931, n: 1080 } as Frac,
-  // ---- the language layer alone (shipped seed) -------------------------
+  // ---- the language layer alone (shipped seed; R9 #43, frames from the
+  //      shipped policy seeds' own census episodes) ------------------------
   groundingTrained: { k: 2000, n: 2000 } as Frac,
-  groundingHeldout: { k: 1986, n: 2000 } as Frac,
-  /** done checks: 99.0% of 8,000 frames */
-  doneAcc: "99.0%",
+  groundingHeldout: { k: 1988, n: 2000 } as Frac,
+  /** done checks: 7,925 of 8,000 frames */
+  doneAcc: "99.1%",
   doneN: 8000,
   questionAcc: { k: 2991, n: 3000 } as Frac,
-  whatNow: { k: 2987, n: 3000 } as Frac,
+  whatNow: { k: 2986, n: 3000 } as Frac,
   // ---- the forecast (R9 #29: world model `slots` seed 0, from pixels) ---
   /** the predictor the page runs (its manifest id) */
   wmId: "slots_s0",
