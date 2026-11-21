@@ -26,12 +26,14 @@ describe("the /model write-up copy", () => {
       [fmtFrac(LAB.neverBluePed), fmtFrac(LAB.pooledNeverBluePed)]);
     expect(cell("Shoved mid-episode").slice(1)).toEqual(
       [fmtFrac(LAB.disturbedTrained), ""]);
+    expect(cell("Object starts on the pedestal").slice(1)).toEqual(
+      ["689 of 720", "2,071 of 2,160"]);
     expect(cell("Whole system: two instructions in one sentence")[2])
       .toBe(fmtFrac(LAB.pooledTwo));
     expect(cell("Language layer: questions")[1]).toBe(fmtFrac(LAB.questionAcc));
     expect(cell("Language layer: “is it done?”")[1])
       .toBe(`${LAB.doneAcc} of 8,000 frames`);
-    expect(resultsTable().rows).toHaveLength(12);
+    expect(resultsTable().rows).toHaveLength(13);
   });
 
   it("the limits quote the whole-system two-instruction figure", () => {
@@ -61,14 +63,14 @@ describe("the /model write-up copy", () => {
     for (const g of [t.pageCopy.disturbed, t.pageCopy.stacked]) {
       expect(net(g).toFixed(1)).toBe(g.points.toFixed(1));
     }
-    expect(FORECAST.table.rows[0][1]).toBe("+1.5 points (154 gained, 105 lost)");
-    expect(FORECAST.table.rows[1][2]).toBe("+10.5 points (398 gained, 58 lost)");
+    expect(FORECAST.table.rows[0][1]).toBe("+1.4 points (151 gained, 105 lost)");
+    expect(FORECAST.table.rows[1][2]).toBe("+9.5 points (388 gained, 81 lost)");
   });
 
   it("the write-up names the one World model switch, not two", () => {
     const text = JSON.stringify([FORECAST.detail, FORECAST.browser, FORECAST.after]);
     expect(text).toContain("World model");
     expect(text).not.toMatch(/Show forecast|Look ahead|either switch/);
-    expect(FORECAST.after).toContain("gained 45 and lost 49");
+    expect(FORECAST.after).toContain("gained 44 and lost 40");
   });
 });

@@ -299,7 +299,7 @@ async function scriptedExport(): Promise<{ text: string; file: DemoFile }> {
   const store = new DemoStore(() => kv);
   store.add(buildDemo(meta, rec, end, fin));
   const file = demoFile(store.list(), {
-    policy: "p4_take_s0", policy_sha256: "0".repeat(64), lang: "p4_lang_s0",
+    policy: "ft_ped_s0", policy_sha256: "0".repeat(64), lang: "p4_lang_s0",
   }, new Date("2026-11-19T00:00:01.000Z"));
   return { text: serializeDemoFile(file), file };
 }

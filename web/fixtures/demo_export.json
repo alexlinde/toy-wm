@@ -2,7 +2,7 @@
  "format": "toy-wm-demo/1",
  "saved_at": "2026-11-19T00:00:01.000Z",
  "page": {
-  "policy": "p4_take_s0",
+  "policy": "ft_ped_s0",
   "policy_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
   "lang": "p4_lang_s0"
  },

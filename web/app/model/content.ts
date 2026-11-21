@@ -36,6 +36,12 @@ export const RECIPE = {
     stage1: { episodes: 3_000, frames: 161_000, nearMiss: 600,
               steps: 274_000, lr: "1e-4", hours: 3.5, seeds: 3 },
     stage2: { takeover: 1_200, steps: 40_000, lr: "5e-5" },
+    /* stage 2 run again for the shipped policy, with one more set (R9
+       #36, #37); `harder`: three seeds pooled against the policies
+       before, in points, on starts with the object underneath the other
+       one, against a wall, and with the other object parked */
+    pedestal: { episodes: 400, harderPoints: "about 2", freshPoints: 0.3,
+                stackedGain: "6 to 9" },
     batch: 64, warmup: 500, nearMissLo: 7, nearMissHi: 12,
     takeoverSteps: 100, groundBatch: 16, aux: 0.1,
   },
@@ -57,7 +63,8 @@ export const RECIPE = {
     frames: "half a million",
     share: { grounding: 35, done: 30, questions: 15, whatNow: 20 },
   },
-  /* the predictor and the look-ahead (R9 #29, #30) */
+  /* the predictor (R9 #29) and the look-ahead (R9 #30's test, measured
+     with the shipped policy's three seeds: R9 #38, #39) */
   forecast: {
     params: 965_034, entities: 6, colours: 4, rounds: 2,
     episodes: 7_900, frames: 648_765, steps: 120_000,
@@ -66,23 +73,24 @@ export const RECIPE = {
     test: {
       policies: 3, scenes: 1_080, kinds: 2, runsPerRow: 3_240,
       disturbed: {
-        learned: { points: 1.5, gained: 154, lost: 105 },
-        sim: { points: 4.1, gained: 171, lost: 37 },
-        sharePct: 37,
-        closest: { gained: 53, lost: 47 },
+        learned: { points: 1.4, gained: 151, lost: 105 },
+        sim: { points: 4.2, gained: 178, lost: 41 },
+        sharePct: 34,
+        // policy seed 0 (the page's) with the test's predictor
+        closest: { gained: 47, lost: 45 },
       },
       stacked: {
-        learned: { points: 4.8, gained: 327, lost: 173 },
-        sim: { points: 10.5, gained: 398, lost: 58 },
-        sharePct: 45,
+        learned: { points: 5.4, gained: 332, lost: 156 },
+        sim: { points: 9.5, gained: 388, lost: 81 },
+        sharePct: 57,
       },
       // the copy the page ships (slots seed 0), same scenes and policies;
       // `own`: with the page's policy alone (seed 0)
       pageCopy: {
-        disturbed: { points: 1.3, gained: 146, lost: 105,
-                     own: { gained: 45, lost: 49 } },
-        stacked: { points: 4.6, gained: 311, lost: 162,
-                   own: { gained: 97, lost: 64 } },
+        disturbed: { points: 1.5, gained: 151, lost: 103,
+                     own: { gained: 44, lost: 40 } },
+        stacked: { points: 5.5, gained: 335, lost: 156,
+                   own: { gained: 108, lost: 54 } },
       },
     },
   },
@@ -323,6 +331,33 @@ export const TRAINING = {
     + "The policy therefore learns from states its own mistakes lead to, "
     + "which pure teacher demonstrations never visit.",
   ],
+  pedestalTitle: "Objects that start on the pedestal",
+  pedestal: [
+    "None of the demonstrations above starts with the object to move "
+    + "resting on the pedestal, and the policy this page ran before often "
+    + "failed from there. On the main page it happens whenever an "
+    + "instruction moves an object that an earlier one put on the "
+    + "pedestal, or a visitor drags it there. So stage 2 was run again "
+    + "from the same stage 1 model with the same settings and one more "
+    + `set of training data: ${num(T.pedestal.episodes)} demonstrations in which the object `
+    + "starts on top of the pedestal and is sent to a tile. Their teacher "
+    + "is scripted like the first: it pushes the object off the pedestal "
+    + "toward the tiles and on to its tile, or lifts and carries it when "
+    + "the other object is in the way. On "
+    + `${num(LAB.pedStart.n)} test scenes that start this way the shipped policy succeeds on `
+    + `${num(LAB.pedStart.k)}; the policy it replaced succeeded on ${num(LAB.pedStartBefore.k)}.`,
+    "The gain has a cost. Over three training seeds the retrained "
+    + `policies are ${T.pedestal.harderPoints} points lower than the ones before on three `
+    + "harder starting arrangements (the object underneath the other one, "
+    + "the object against a wall, the other object parked on a tile or "
+    + `the pedestal) and ${T.pedestal.freshPoints} points lower on fresh scenes `
+    + `(${num(LAB.pooledTrained.k)} of ${num(LAB.pooledTrained.n)} against ${num(LAB.pooledTrainedBefore.k)}). The shipped policy `
+    + "itself shows no significant drop on any test set. A second variant, "
+    + "which also added demonstrations that start with the object on top "
+    + `of the other one, gained ${T.pedestal.stackedGain} points on stacked starts on `
+    + "every seed, but the seed that would have shipped was significantly "
+    + "worse on disturbed scenes, so it was not adopted.",
+  ],
   optimisedTitle: "What is optimised",
   optimised: [
     "Three terms are added. The main one is the diffusion loss on the "
@@ -431,7 +466,8 @@ export const FORECAST = {
     + "camera frame shows.",
   detail: [
     { lead: "How well it forecasts.", text:
-      `Measured ${R.denoiser.executed} steps ahead on the policy’s own episodes, which it `
+      `Measured ${R.denoiser.executed} steps ahead on episodes of the policy this page ran `
+      + "before (it has not been scored again on the current one), which it "
       + "was not trained on. In ordinary scenes an object that moved is "
       + `forecast within ${F.within} units ${F.ordinaryPct}% of the time (the world is `
       + `${R.world.units} units wide). In scenes that start stacked or against a wall, `
@@ -476,9 +512,9 @@ export const FORECAST = {
   after:
     "The second column is the same look-ahead with the real simulator "
     + "doing the forecasting, which the browser page does not offer; it is "
-    + "the ceiling for a perfect forecast. The learned predictor gets a "
-    + `little over a third of that gain on disturbed scenes (${FT.disturbed.sharePct}%) and `
-    + `under half on stacked starts (${FT.stacked.sharePct}%). The look-ahead also loses `
+    + "the ceiling for a perfect forecast. The learned predictor gets "
+    + `about a third of that gain on disturbed scenes (${FT.disturbed.sharePct}%) and `
+    + `a little over half on stacked starts (${FT.stacked.sharePct}%). The look-ahead also loses `
     + "scenes the plain policy solves (the “lost” counts), and on "
     + `disturbed scenes one of the ${WORD[FT.policies]} policies was close to a tie `
     + `(${num(FT.disturbed.closest.gained)} gained, ${num(FT.disturbed.closest.lost)} lost). The predictor used in `
@@ -530,6 +566,7 @@ export function resultsTable(): Table {
       row("Never-demonstrated blue → pedestal", LAB.neverBluePed,
           LAB.pooledNeverBluePed),
       row("Shoved mid-episode", LAB.disturbedTrained),
+      row("Object starts on the pedestal", LAB.pedStart, LAB.pooledPedStart),
       row("Whole system: typed instruction", LAB.systemSingle,
           LAB.pooledSystem),
       row("Whole system: two instructions in one sentence", LAB.systemTwo,
@@ -550,6 +587,7 @@ export function resultsTable(): Table {
 export const MEASURED_DETAIL: { lead: string; text: string }[] = [
   { lead: DETAILS.resultsTitle, text: DETAILS.results },
   { lead: DETAILS.heldoutTitle, text: DETAILS.heldoutResults },
+  { lead: DETAILS.pedStartTitle, text: DETAILS.pedStart },
   { lead: DETAILS.robustTitle, text: DETAILS.robust },
   { lead: DETAILS.langResultsTitle, text: DETAILS.langResults },
   { lead: DETAILS.systemTitle, text: DETAILS.system },
@@ -579,9 +617,10 @@ export const LIMITS: string[] = [
   + "camera, no clutter. Nothing here shows the recipe scales.",
   "Two instructions in one sentence work less often than one "
   + `(${fmtFrac(LAB.systemTwo)}, ${pct(LAB.systemTwo)}).`,
-  "When an object starts against a side wall the policy sometimes "
-  + "pushes it the wrong way; most of the remaining failures are of "
-  + "this kind.",
+  "Awkward starts fail more often: the policy succeeds on "
+  + `${fmtFrac(LAB.wallStart)} scenes that start with the object against a `
+  + `side wall and on ${fmtFrac(LAB.stackedStart)} that start with it on top `
+  + "of the other object.",
   "The language model only knows this world’s words and fixed sentence "
   + "forms.",
   "All training data comes from a scripted teacher. No human "
@@ -594,6 +633,6 @@ export const LIMITS: string[] = [
   + "policy is asked to locate their objects and destinations during "
   + "training, so they are not unseen in every sense.",
   "The forecast is unreliable when objects are stacked or touching, and "
-  + "the look-ahead built on it recovers less than half of what a perfect "
-  + "forecast would.",
+  + "the look-ahead built on it recovers between a third and a little "
+  + "over half of what a perfect forecast would.",
 ];

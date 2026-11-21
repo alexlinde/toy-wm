@@ -41,8 +41,18 @@ ten censuses per policy; words fixed before training.
 - The policy now pushes most objects off the pedestal on the tiles'
   side (539 of 720, 523 solved) where the control carried (482) or
   pushed off the wall's side (181, 15 solved).
-- The page's policy changes only after the world-model switch's
-  figures are measured again with the new checkpoint.
+- **The switch with the new policy (#38, #39): LEARNED CHOOSER
+  HELPS.** Three seeds pooled: disturbed +151 / −105 (+1.4 points,
+  p = 0.0048; simulator +4.2), stacked starts +332 / −156 (+5.4,
+  p = 1e-15; simulator +9.5). With the page's own pair the disturbed
+  set is 44 gained and 40 lost. VM, no spend; `runs/r9q`.
+- **The whole system with the new policy (#39, #40): no regression.**
+  Shipped pair 1,020 of 1,024 trained rows against 1,021 for
+  instruction ids (p = 1.0); false done 1, missed done 0, wrong pair
+  0; two instructions 252 of 272; unfamiliar phrasings 692 of 694.
+  Pooled over three language seeds 3,060 against 3,063 and 759 of
+  816. VM, no spend; `runs/r9r`.
+- **The page runs `ft_ped_s0` from 2026-11-21** (#40).
 
 **Cost.** Three 1×A100 boxes, 1.549 h each, $9.25. Program ≈ $449 of $600.
 

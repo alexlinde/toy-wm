@@ -66,6 +66,8 @@ export default function ModelPage() {
         <p>{TRAINING.intro}</p>
         <DataTable t={TRAINING.stageTable} />
         <Paragraphs items={TRAINING.paragraphs} />
+        <h3 className={styles.h3}>{TRAINING.pedestalTitle}</h3>
+        <Paragraphs items={TRAINING.pedestal} />
         <h3 className={styles.h3}>{TRAINING.optimisedTitle}</h3>
         <Paragraphs items={TRAINING.optimised} />
         <h3 className={styles.h3}>{TRAINING.evidenceTitle}</h3>

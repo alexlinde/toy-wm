@@ -11,12 +11,15 @@ import { NEVER_TRAINED, OBJ_COLOR_NAMES, Pairing, TILE_COLOR_NAMES }
   from "../lib/scenes4";
 
 /* =========================================================================
- * LAB NUMBERS — the shipped pair (R8 Phase 4, the from-scratch retrain):
- * policy `p4_take_s0` (seed 0 of 3, the median) and System 2
- * `p4_lang_s0` (language seed 0, the median by SYS-2 trained rows).
- * 128 px world. Every figure below is the lab's measurement (R8 design
- * amendment #43); the sentences in DETAILS quote them. Nothing here is
- * computed by the page.
+ * LAB NUMBERS — the shipped pair: policy `ft_ped_s0` (seed 0 of 3, the
+ * median; R8 Phase 4's from-scratch retrain with its second stage run
+ * again plus the pedestal-start set, R9 design amendments #36, #37) and
+ * System 2 `p4_lang_s0` (R8 Phase 4, language seed 0, the median by
+ * SYS-2 trained rows). 128 px world. Every figure below is the lab's
+ * measurement (policy alone: R9 #37, #39, run on the GPU boxes;
+ * language layer: R8 #43; the whole-system block and its direct-ids
+ * comparison: R9 #40, run on the lab's CPU machine); the sentences in
+ * DETAILS quote them. Nothing here is computed by the page.
  * ======================================================================= */
 export interface Frac { k: number; n: number }
 export const fmtFrac = (f: Frac): string =>
@@ -25,36 +28,56 @@ export const pct = (f: Frac): string => `${(100 * f.k / f.n).toFixed(1)}%`;
 export const LAB = {
   // ---- the policy alone, instruction ids given directly ----------------
   /** this seed: trained instructions, 850 fresh scenes */
-  singleTrained: { k: 848, n: 850 } as Frac,
+  singleTrained: { k: 846, n: 850 } as Frac,
   /** this seed: near-miss starts, trained instructions */
   nearMissTrained: { k: 173, n: 174 } as Frac,
   /** this seed: a tile colour never paired with that object in training */
-  neverTile: { k: 128, n: 129 } as Frac,
+  neverTile: { k: 127, n: 129 } as Frac,
   /** this seed: blue to the pedestal (never demonstrated; located in co-training) */
   neverBluePed: { k: 101, n: 101 } as Frac,
   /** this seed: shoved mid-episode, trained instructions */
-  disturbedTrained: { k: 792, n: 850 } as Frac,
+  disturbedTrained: { k: 791, n: 850 } as Frac,
   /** three policy seeds pooled */
-  pooledTrained: { k: 2544, n: 2550 } as Frac,
-  pooledNearMiss: { k: 519, n: 522 } as Frac,
-  pooledNeverTile: { k: 384, n: 387 } as Frac,
-  pooledNeverBluePed: { k: 303, n: 303 } as Frac,
+  pooledTrained: { k: 2537, n: 2550 } as Frac,
+  pooledNearMiss: { k: 520, n: 522 } as Frac,
+  pooledNeverTile: { k: 383, n: 387 } as Frac,
+  pooledNeverBluePed: { k: 301, n: 303 } as Frac,
+  /** this seed: the instructed object starts on top of the pedestal, a
+   * tile as destination (every pairing, trained or not) */
+  pedStart: { k: 689, n: 720 } as Frac,
+  /** the same scenes, the previous policy on this page */
+  pedStartBefore: { k: 482, n: 720 } as Frac,
+  pooledPedStart: { k: 2071, n: 2160 } as Frac,
+  pooledPedStartBefore: { k: 1528, n: 2160 } as Frac,
+  /** three seeds pooled, trained instructions on fresh scenes, before the
+   * pedestal-start set was added */
+  pooledTrainedBefore: { k: 2544, n: 2550 } as Frac,
   // ---- the whole system (typed words -> System 2 -> policy) ------------
+  // R9 #40 (runs/r9r), all on one CPU machine.
   /** shipped pair: trained instructions, fresh scenes + near-miss starts */
-  systemSingle: { k: 1021, n: 1024 } as Frac,
-  /** the same rows, the policy given the instruction ids directly */
+  systemSingle: { k: 1020, n: 1024 } as Frac,
+  /** the same rows on the same machine, the policy given the instruction
+   * ids directly */
   systemTok: { k: 1021, n: 1024 } as Frac,
+  /** the same rows and direct ids on the GPU boxes (singleTrained +
+   * nearMissTrained above) */
+  systemTokGpu: { k: 1019, n: 1024 } as Frac,
   /** shipped pair, the same rows: said done when the lab's rule did not hold */
   systemFalseDone: { k: 1, n: 1024 } as Frac,
   /** two instructions in one sentence */
-  systemTwo: { k: 255, n: 272 } as Frac,
+  systemTwo: { k: 252, n: 272 } as Frac,
   /** phrasings built from reference combinations never seen in training */
-  systemNewPhrasing: { k: 691, n: 694 } as Frac,
+  systemNewPhrasing: { k: 692, n: 694 } as Frac,
   /** three language seeds pooled */
-  pooledSystem: { k: 3062, n: 3072 } as Frac,
+  pooledSystem: { k: 3060, n: 3072 } as Frac,
   pooledSystemTok: { k: 3063, n: 3072 } as Frac,
-  pooledFalseDone: { k: 4, n: 3072 } as Frac,
-  pooledTwo: { k: 765, n: 816 } as Frac,
+  pooledFalseDone: { k: 3, n: 3072 } as Frac,
+  pooledTwo: { k: 759, n: 816 } as Frac,
+  // ---- harder starts, the policy alone (R9 #37, this seed) --------------
+  /** the instructed object starts against a side wall */
+  wallStart: { k: 578, n: 606 } as Frac,
+  /** the instructed object starts on top of the other one */
+  stackedStart: { k: 931, n: 1080 } as Frac,
   // ---- the language layer alone (shipped seed) -------------------------
   groundingTrained: { k: 2000, n: 2000 } as Frac,
   groundingHeldout: { k: 1986, n: 2000 } as Frac,
@@ -285,9 +308,16 @@ export const DETAILS = {
     + "these four tasks. They are not unseen in every sense, though: "
     + "during training the policy is asked to locate the object and the "
     + "destination of every pairing in the scene, these four included, "
-    + "without being shown the actions. The previous model on this page, "
+    + "without being shown the actions. An earlier model on this page, "
     + "trained without that step, managed blue to the pedestal on 15 of "
     + "101.",
+  pedStartTitle: "Starting on the pedestal.",
+  pedStart: "With the object to move starting on top of the pedestal and "
+    + `a tile as its destination: ${fmtFrac(LAB.pedStart)}. The previous `
+    + `policy on this page solved ${LAB.pedStartBefore.k} of the same `
+    + `${LAB.pedStartBefore.n} scenes. Three seeds pooled: `
+    + `${fmtFrac(LAB.pooledPedStart)} against `
+    + `${LAB.pooledPedStartBefore.k.toLocaleString("en-US")}.`,
   robustTitle: "Disturbance.",
   robust: "Shoved mid-episode (objects shaken and the gripper’s actions "
     + "briefly overridden), trained instructions: "
@@ -319,8 +349,12 @@ export const DETAILS = {
   system: "The shipped pair, typed instruction to language layer to "
     + "policy, with the language layer also deciding when to stop. "
     + `Trained instructions, fresh scenes plus near-miss starts: `
-    + `${fmtFrac(LAB.systemSingle)}, the same as feeding the policy the `
-    + `instruction ids directly (${fmtFrac(LAB.systemTok)}). Said done when `
+    + `${fmtFrac(LAB.systemSingle)}, against ${fmtFrac(LAB.systemTok)} `
+    + "when the policy is fed the instruction ids directly on the same "
+    + "machine; the one scene of difference is a false done. (The "
+    + "policy-alone figures above were run on a different machine, where "
+    + `the same rows give ${fmtFrac(LAB.systemTokGpu)}: a few borderline `
+    + "scenes go either way with the hardware’s arithmetic.) Said done when "
     + `the lab’s rule did not hold: ${fmtFrac(LAB.systemFalseDone)}; never said done when it held: 0; `
     + "wrong object or destination: 0. Two instructions in one sentence "
     + `(“… then …”): ${fmtFrac(LAB.systemTwo)} (${pct(LAB.systemTwo)}). `
