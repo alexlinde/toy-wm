@@ -3,11 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "predev": "node scripts/copy-ort.mjs",
+    "predev": "node scripts/copy-ort.mjs && node scripts/model-index.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/copy-ort.mjs",
+    "prebuild": "node scripts/copy-ort.mjs && node scripts/model-index.mjs",
     "build": "next build",
     "start": "next start",
+    "pretest": "node scripts/model-index.mjs",
     "test": "vitest run"
   },
   "dependencies": {

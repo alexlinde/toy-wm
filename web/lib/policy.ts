@@ -22,6 +22,7 @@
  * run on through the episode instead of being re-seeded per re-plan.
  */
 
+import { ModelStore } from "./modelCache";
 import * as ort from "onnxruntime-web";
 import { OBS_PX } from "./raster";
 import { SceneRandom } from "./rng";
@@ -74,36 +75,15 @@ function gauss(rng: SceneRandom): number {
 export type LoadProgress = (file: string, loaded: number, total: number)
   => void;
 
-/** Browser session factory with real byte progress: streams the file
- * into an ArrayBuffer, then creates the wasm session from the buffer. */
-export function progressSessionFactory(onProgress: LoadProgress):
-    (url: string) => Promise<ort.InferenceSession> {
+/** Browser session factory with real byte progress: gets the file's bytes
+ * from the model store (browser cache or network), then creates the wasm
+ * session from them. */
+export function progressSessionFactory(onProgress: LoadProgress,
+    store: ModelStore): (url: string) => Promise<ort.InferenceSession> {
   return async (url: string) => {
     const file = url.slice(url.lastIndexOf("/") + 1);
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`fetch ${file}: HTTP ${res.status}`);
-    const total = Number(res.headers.get("content-length") ?? 0);
-    let bytes: Uint8Array;
-    if (res.body) {
-      const reader = res.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let loaded = 0;
-      onProgress(file, 0, total);
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        loaded += value.length;
-        onProgress(file, loaded, total);
-      }
-      bytes = new Uint8Array(loaded);
-      let off = 0;
-      for (const c of chunks) { bytes.set(c, off); off += c.length; }
-      onProgress(file, loaded, loaded);
-    } else {
-      bytes = new Uint8Array(await res.arrayBuffer());
-      onProgress(file, bytes.length, bytes.length);
-    }
+    const bytes = await store.bytes(url,
+      (loaded, total) => onProgress(file, loaded, total));
     return ort.InferenceSession.create(bytes, { executionProviders: ["wasm"] });
   };
 }

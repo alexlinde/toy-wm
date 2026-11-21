@@ -81,6 +81,7 @@ import { Chip } from "../../lib/phrases";
 import {
   Manifest, PolicyRunner, progressSessionFactory,
 } from "../../lib/policy";
+import { ModelStore, browserModelStore } from "../../lib/modelCache";
 import { HI } from "../../lib/raster";
 import { OBJ_COLOR_NAMES, Scene4Spec, TILE_COLOR_NAMES } from "../../lib/scenes4";
 import {
@@ -170,6 +171,7 @@ const stopRun = (e: Entry, why: "replaced" | "moved" | "tookOver"): Entry =>
     ? withRun(e, stoppedRun(e.run, why)) : e;
 
 export default function Viewer() {
+  const modelStoreRef = useRef<ModelStore | null>(null);
   const policyRef = useRef<PolicyRunner | null>(null);
   const s2Ref = useRef<System2Runner | null>(null);
   const worldRef = useRef<World | null>(null);
@@ -321,6 +323,11 @@ export default function Viewer() {
 
   // ---- models ----------------------------------------------------------
 
+  const getStore = useCallback((): ModelStore => {
+    if (!modelStoreRef.current) modelStoreRef.current = browserModelStore();
+    return modelStoreRef.current;
+  }, []);
+
   /** Load the graphs a message needs (once each), with byte progress. */
   const loadModels = useCallback(async (gen: number, policy: boolean) => {
     const stale = () => gen !== genRef.current;
@@ -350,7 +357,7 @@ export default function Viewer() {
         if (r.total > 0 && r.loaded >= r.total) done += 1;
       }
       setProgress({ frac: frac / files.length, done, total: files.length });
-    });
+    }, getStore());
     s2.createSession = factory;
     pr.createSession = factory;
     if (stale()) return;
@@ -359,7 +366,7 @@ export default function Viewer() {
     await s2.load();
     if (policy) await pr.load();
     setProgress(null);
-  }, [getPolicy, getS2]);
+  }, [getPolicy, getS2, getStore]);
 
   /** Attach the forecast hook to the policy while it is wanted and
    * loaded; otherwise the policy has no hook (the plain draw). */
@@ -411,7 +418,7 @@ export default function Viewer() {
             if (r.total > 0 && r.loaded >= r.total) done += 1;
           }
           setProgress({ frac: frac / files.length, done, total: files.length });
-        });
+        }, getStore());
         setPanel((p) => ({ ...p, phase: "loading" }));
         setProgress({ frac: 0, done: 0, total: files.length });
         await wm.load();
@@ -431,7 +438,7 @@ export default function Viewer() {
     }
     syncHook();
     paint();
-  }, [paint, syncHook]);
+  }, [getStore, paint, syncHook]);
 
   // ---- runs --------------------------------------------------------------
 
