@@ -3,6 +3,25 @@
 Headline numbers per rung, newest first. The VLA phase (R0–R8, closed
 2026-11-17, tag `vla-v1`) is in `archive/vla/RESULTS.md`.
 
+**Project finished 2026-11-23 (tag `wm-v2`); raw run outputs deleted on
+the owner's decision.** `runs/` and the bucket's earlier run datasets
+(`toywm_runs_r0r5`, `toywm_r6`, `toywm_r7`, `toywm_r7b`, `toywm_r7c`,
+`toywm_r8`) no longer exist, so the `runs/...` paths cited below and
+in the designs are provenance, not files. Kept, in
+`gs://toy-wm-artifacts/toy-wm/datasets/` and locally in
+`runs/_essentials/` (its README lists the contents):
+- `toywm_essentials:v0` — the checkpoints of the three tagged systems
+  (`wm-v2` with all seeds of its models and the stage-1 checkpoints,
+  `wm-v1`, `vla-v1`), the browser exports as deployed, and the read
+  summaries, status files and manifests of R8 phase 4 and R9, at their
+  original paths. 104 files, 312,912,339 bytes, manifest sha256
+  `07fdbabd…779aaab9`; **verified 104/104 files**.
+- `toywm_human_demos:v0` — the two demonstrations recorded by hand on
+  the page (R9 #22, `runs/human`). 6 files, manifest sha256
+  `bfecd2f3…26fef451`; **verified 6/6 files**.
+Everything else (corpora, census episodes, sheets, other arms) can be
+regenerated from the repo at GPU cost.
+
 ## R9 stacking — a third kind of destination, new scene questions, world v6 — **READ 2026-11-23: STACKING WORKS (592 OF 600 FRESH SCENES ON THE PAGE'S SEED, 1,782 OF 1,800 OVER THREE); NO REGRESSION ON THE EARLIER TASKS; UNSTACKING DEMONSTRATIONS LIFT TAKING A PILE APART FROM 2,706 TO 3,172 OF 3,240; THE PAGE RUNS `stku100_s0` + `r9t_lang_s2` + `r9t_slots_s0`**
 
 **Records:** design amendments #44 (design, bars), #45 to #47 (world
@@ -395,7 +414,7 @@ the play episodes alone. 120k steps, 3 seeds each.
 **Records:** design `research/2026-11-17_r9_design.md` (amendments
 #1–#4; #4 is the read); `research/artifacts/r9_read.json` (script
 `r9_read.py`), chain `r9_all.sh` + `r9_jobs.py`; runs in `runs/r9`
-(not yet archived: R9 is open).
+(deleted 2026-11-23, see the note at the top).
 
 **Setup.** From two frames, proprioception and the next 8 executed
 actions, predict every object's position 8 steps on; longer horizons

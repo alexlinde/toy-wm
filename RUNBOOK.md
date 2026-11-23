@@ -105,6 +105,15 @@ Standing launch rules (each one paid-for upstream):
 
 ## Artifacts
 
+- **State since 2026-11-23 (project finished, tag `wm-v2`).** On the
+  owner's decision the raw run outputs were deleted, locally and in
+  the bucket. What exists: `toywm_essentials:v0` and
+  `toywm_human_demos:v0` under
+  `gs://toy-wm-artifacts/toy-wm/datasets/`, mirrored in
+  `runs/_essentials/` (contents and manifest hashes: the note at the
+  top of RESULTS.md). The datasets named in the list below are gone;
+  the procedure stands for any new round.
+
 - Small (<0.5 GB) run records: keep in-repo under runs/ (gitignored)
   and archive per-rung summaries in RESULTS.md.
 - **Archive (standing round-close step, SPEC §7 addendum; since
