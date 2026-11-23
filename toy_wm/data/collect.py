@@ -12,13 +12,15 @@ Modes:
           allowed[i % len(allowed)] among that scene's allowed ones; an
           index with none (or, for commanded_rec, an infeasible
           near-miss) is skipped and counted.
-          Stacking (R9 design #44): a scene's allowed instructions are
-          its six placements plus its LEGAL stack instructions (the base
-          a block; 0-2 per scene), labelled <colour>-obj; `trained` and
-          `all` include them. commanded2's stack cells ("A on a tile or
-          the pedestal, then B on A", A a block) are labelled e.g.
-          red-ped+green-obj. Every episode a legal stack instruction:
-          --task commanded --bands red-obj,green-obj,blue-obj,pink-obj
+          Stacking (R9 design #44): `trained`, `heldout` and `all` keep
+          their placement-only meanings exactly (the same instruction
+          sequence for a namespace as before stacking). The keyword
+          `stack` selects a scene's LEGAL stack instructions (the base a
+          block; 0-2 per scene; the four <colour>-obj pairings; for
+          commanded2 its legal stack cells "A on a tile or the pedestal,
+          then B on A", A a block, labelled e.g. red-ped+green-obj);
+          explicit labels may name stack pairings / cells. Every episode
+          a legal stack instruction: --task commanded --bands stack
           (scenes without one are skipped and counted). commanded_rec
           has no stack instructions.
 
@@ -54,8 +56,10 @@ from toy_wm.world.scenes4 import (DEST_OBJ, INSTRUCTIONS4X2,
                                   scene4_to_dict, scene_pairings,
                                   scene_stack_pairings, stack2_legal)
 
-# demos-mode --bands keywords (each used alone)
-BAND_KEYWORDS = ("trained", "heldout", "all")
+# demos-mode --bands keywords (each used alone). trained / heldout / all:
+# placement instructions only (meanings unchanged by stacking); stack: the
+# scene's legal stack instructions (R9 design #44)
+BAND_KEYWORDS = ("trained", "heldout", "all", "stack")
 
 
 def check_bands(task: str, bands: list) -> None:
@@ -70,6 +74,8 @@ def check_bands(task: str, bands: list) -> None:
     if any(b in BAND_KEYWORDS for b in bands):
         if len(bands) != 1:
             raise ValueError(f"a --bands keyword stands alone: {bands}")
+        if bands == ["stack"] and task == "commanded_rec":
+            raise ValueError("commanded_rec has no stack instructions")
         return
     for b in bands:
         parts = b.split("+")
@@ -90,6 +96,10 @@ def check_bands(task: str, bands: list) -> None:
 
 
 def _band_allows(bands: list, label: str, heldout: bool) -> bool:
+    """For a PLACEMENT candidate under a keyword, or any candidate under
+    explicit labels (stack candidates under `stack`: _stack_allowed)."""
+    if bands == ["stack"]:
+        return False
     if bands == ["trained"]:
         return not heldout
     if bands == ["heldout"]:
@@ -99,28 +109,43 @@ def _band_allows(bands: list, label: str, heldout: bool) -> bool:
     return label in bands
 
 
+def _stack_allowed(bands: list, label: str) -> bool:
+    """A legal stack candidate: under `stack`, or named explicitly; never
+    under trained / heldout / all."""
+    if bands == ["stack"]:
+        return True
+    if bands[0] in BAND_KEYWORDS:
+        return False
+    return label in bands
+
+
 def allowed_instructions(scene, bands: list, with_stack: bool) -> list:
     """The scene's six placement slot-instructions (INSTRUCTIONS4 order)
-    then, with_stack, its legal stack instructions (INSTRUCTIONS4_STACK
-    order), whose pairing --bands allows."""
-    cand = list(scene_pairings(scene))
+    whose pairing --bands allows, then, with_stack, its legal stack
+    instructions (INSTRUCTIONS4_STACK order) that `stack` or an explicit
+    label selects."""
+    out = [inst for inst, pair in scene_pairings(scene)
+           if _band_allows(bands, pair_label(pair), is_heldout(pair))]
     if with_stack:
-        cand += list(scene_stack_pairings(scene))
-    return [inst for inst, pair in cand
-            if _band_allows(bands, pair_label(pair), is_heldout(pair))]
+        out += [inst for inst, pair in scene_stack_pairings(scene)
+                if _stack_allowed(bands, pair_label(pair))]
+    return out
 
 
 def allowed_cells(scene, bands: list) -> list:
     """The scene's twelve ordered placement cells (INSTRUCTIONS4X2 order)
-    then its legal stack cells (INSTRUCTIONS4X2_STACK order) whose two
-    pairings --bands allows (held out iff either pairing is)."""
+    whose two pairings --bands allows (held out iff either pairing is),
+    then its legal stack cells (INSTRUCTIONS4X2_STACK order) that `stack`
+    or an explicit cell label selects."""
     out = []
-    cells = list(INSTRUCTIONS4X2) + [p for p in INSTRUCTIONS4X2_STACK
-                                     if stack2_legal(scene, p)]
-    for pairs in cells:
+    for pairs in INSTRUCTIONS4X2:
         prs = cell2_pairings(scene, pairs)
         if _band_allows(bands, cell2_label(prs),
                         any(is_heldout(p) for p in prs)):
+            out.append(pairs)
+    for pairs in INSTRUCTIONS4X2_STACK:
+        if stack2_legal(scene, pairs) and _stack_allowed(
+                bands, cell2_label(cell2_pairings(scene, pairs))):
             out.append(pairs)
     return out
 
@@ -499,9 +524,10 @@ def main():
     p.add_argument("--episodes", type=int, required=False, help="mode=demos")
     p.add_argument("--seed-namespace", required=False, help="mode=demos")
     p.add_argument("--bands", required=False,
-                   help="mode=demos: trained | heldout | all, or a comma "
-                        "list of pairing labels (red-cyan,green-ped; "
-                        "commanded2: red-cyan+green-ped)")
+                   help="mode=demos: trained | heldout | all (placements "
+                        "only) | stack (legal stack instructions), or a "
+                        "comma list of pairing labels (red-cyan,green-ped,"
+                        "red-obj; commanded2: red-cyan+green-ped)")
     p.add_argument("--policy", required=True)
     p.add_argument("--action-noise", type=float, required=True)
     p.add_argument("--out", required=True)

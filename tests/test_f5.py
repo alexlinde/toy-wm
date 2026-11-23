@@ -183,14 +183,10 @@ def test_bands_keyword_selection_over_500_indices(kw):
         i = int(sc.seed_path.rsplit("/", 1)[1])
         base = generate_scene4(sc.seed_path, C)
         allowed = [inst for inst, p in scene_pairings(base)
-                   + s4.scene_stack_pairings(base)
                    if is_heldout(p) is (kw == "heldout")]
         assert (sc.obj_slot, sc.goal_slot) == allowed[i % len(allowed)]
-    if kw == "trained":
-        # trained includes the scene's legal stack instructions
-        stacks = [sc for sc in scenes if sc.goal_slot == "obj"]
-        assert stacks and all(s4.stack_legal(sc, sc.obj_slot)
-                              for sc in stacks)
+    # keywords select placements only (stacking left their meaning alone)
+    assert all(sc.goal_slot != "obj" for sc in scenes)
 
 
 def test_bands_explicit_labels_and_all():
@@ -346,6 +342,49 @@ def test_stack_cells_two_instruction_form():
     assert n_legal > 0
 
 
+# the first 50 scene hashes of runs/r8p4/corpus_f5 (collect --task
+# commanded --seed-namespace demos/r8/f5 --bands trained, 2026-11-15):
+# `trained` must still draw the same scenes and instructions
+R8P4_FIRST50_SHA = \
+    "f57faf8d703759b471b171baed9ffc3657794fb180fdd8b2bd8834c025721115"
+
+
+def test_bands_trained_reproduces_recorded_corpus():
+    import hashlib
+    import json
+    scenes, _ = demo_scenes("commanded", "demos/r8/f5", 50, ["trained"],
+                            frozenset())
+    got = [s4.scene4_hash(sc) for sc in scenes]
+    assert hashlib.sha256(json.dumps(got).encode()).hexdigest() == \
+        R8P4_FIRST50_SHA
+
+
+@pytest.mark.parametrize("task", ["commanded", "commanded2"])
+@pytest.mark.parametrize("kw", ["trained", "heldout", "all"])
+def test_bands_keywords_keep_placement_meaning(task, kw):
+    """The pre-stacking selection, written out: index i takes
+    allowed[i % len(allowed)] of the placement instructions / cells."""
+    n = 40
+    scenes, _ = demo_scenes(task, "test/f5/kwold", n, [kw], frozenset())
+    want = []
+    i = 0
+    while len(want) < n:
+        base = generate_scene4(f"test/f5/kwold/{i}", C)
+        if task == "commanded":
+            cand = [(inst, is_heldout(p)) for inst, p in scene_pairings(base)]
+        else:
+            cand = [(c, any(is_heldout(p) for p in s4.cell2_pairings(base, c)))
+                    for c in s4.INSTRUCTIONS4X2]
+        allowed = [c for c, h in cand
+                   if kw == "all" or h is (kw == "heldout")]
+        if allowed:
+            pick = allowed[i % len(allowed)]
+            want.append(bind_instruction(base, *pick) if task == "commanded"
+                        else s4.bind_instructions2(base, pick))
+        i += 1
+    assert scenes == want
+
+
 def test_bands_stack_labels_every_episode_a_legal_stack():
     labels = ["red-obj", "green-obj", "blue-obj", "pink-obj"]
     scenes, skipped = demo_scenes("commanded", "test/f5/stackbands", 80,
@@ -354,6 +393,16 @@ def test_bands_stack_labels_every_episode_a_legal_stack():
     assert all(sc.goal_slot == "obj" and s4.stack_legal(sc, sc.obj_slot)
                for sc in scenes)
     assert {sc.band for sc in scenes} == set(labels)
+    # the `stack` keyword = the four <colour>-obj pairings, legal only
+    kw, kw_skipped = demo_scenes("commanded", "test/f5/stackbands", 80,
+                                 ["stack"], frozenset())
+    assert kw == scenes and kw_skipped == skipped
+    kw2, _ = demo_scenes("commanded2", "test/f5/stackbands2", 20, ["stack"],
+                         frozenset())
+    assert all(sc.pairs[1][1] == "obj"
+               and sc.objects[sc.pairs[0][0]].shape == "block" for sc in kw2)
+    with pytest.raises(ValueError):
+        check_bands("commanded_rec", ["stack"])
     with pytest.raises(ValueError):
         check_bands("commanded_rec", ["red-obj"])
     with pytest.raises(ValueError):
