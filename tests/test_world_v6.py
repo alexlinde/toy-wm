@@ -186,6 +186,7 @@ def test_commanded2_stack_clause():
     tr = make_tracker(C, t)
     assert isinstance(tr, Commanded2Tracker)
     assert tr.stacks[0] is None and tr.stacks[1][0] == 0
+    assert tr.loads[0] is not None and tr.loads[1] is None
     # A (the base) on tile a; B on A: both clauses hold, although both
     # read a vertical speed (A has B resting on it)
     hb = 4.0
@@ -199,6 +200,88 @@ def test_commanded2_stack_clause():
     assert fired[-1] and not any(fired[:-1])
 
 
+# ------------------------------- loaded targets (R9 design #45)
+
+def _scene_shapes(tshape, oshape, goal):
+    """A demo scene whose target (slot 0) / other have these shapes,
+    bound to (0, goal)."""
+    i = 0
+    while True:
+        base = demo_scene4("test/stack/load", i, C, frozenset())
+        if (base.objects[0].shape, base.objects[1].shape) == (tshape, oshape):
+            return bind_instruction(base, 0, goal)
+        i += 1
+
+
+def _loaded_priv(tx, tz, ox, oz, vz=-0.9):
+    """slot 0 = target, slot 1 = other; both read vertical speed vz."""
+    p = np.zeros(12, dtype=np.float32)
+    p[2:7] = [tx, tz, 0.0, 0.0, vz]
+    p[7:12] = [ox, oz, 0.0, 0.0, vz]
+    return p
+
+
+def _fires(tr, p):
+    out = [tr.update(p) for _ in range(C.hold_steps)]
+    return out[-1] and not any(out[:-1])
+
+
+def test_loaded_block_at_tile_succeeds():
+    sc = _scene_shapes("block", "ball", "tile_a")
+    tr = make_tracker(C, sc)
+    assert tr.load is not None
+    z = C.ground_z + 4.0
+    # ball resting on the block at its tile: |vz| 0.9 ignored
+    assert _fires(tr, _loaded_priv(sc.tile_xa, z, sc.tile_xa + 2.0, z + 8.0))
+    # without the ball (other far away) the rule is unchanged: vz counts
+    tr = make_tracker(C, sc)
+    assert not any(tr.update(_loaded_priv(sc.tile_xa, z, 50.0, z))
+                   for _ in range(2 * C.hold_steps))
+    tr = make_tracker(C, sc)
+    assert _fires(tr, _loaded_priv(sc.tile_xa, z, 50.0, z, vz=0.0))
+
+
+def test_loaded_block_real_physics():
+    """Engine, not synthetic states: a block at its tile with a ball
+    resting on it, left still; the tracker fires (v5's rule would not:
+    the block reads |vz| ~0.7)."""
+    from toy_wm.world.world import World
+    sc = _scene_shapes("block", "ball", "tile_a")
+    w = World(sc, C)
+    T, O = w.engine.bodies
+    T.x = sc.tile_xa
+    O.x, O.z = sc.tile_xa + 1.5, T.z + 8.0 + 0.4
+    tr = make_tracker(C, sc)
+    still = np.zeros(3, dtype=np.float32)
+    fired = False
+    for _ in range(40):
+        w.step(still)
+        p = w.priv_state()
+        fired = fired or tr.update(p)
+    assert fired and abs(float(p[2 + 4])) > C.v_settle
+
+
+def test_ball_target_on_a_block_on_the_tile_does_not_succeed():
+    sc = _scene_shapes("ball", "block", "tile_a")
+    tr = make_tracker(C, sc)
+    assert tr.load is None
+    z = C.ground_z + 4.0
+    # the ball rests ON the block sitting on the goal tile: full speed rule
+    assert not any(tr.update(_loaded_priv(sc.tile_xa, z + 8.0, sc.tile_xa,
+                                          z)) for _ in range(2 * C.hold_steps))
+
+
+def test_loaded_block_on_pedestal_succeeds():
+    sc = _scene_shapes("block", "ball", "ped")
+    tr = make_tracker(C, sc)
+    z = C.ground_z + C.ped_height + 4.0
+    assert _fires(tr, _loaded_priv(sc.ped_x, z, sc.ped_x - 1.0, z + 8.0))
+    tr = make_tracker(C, sc)
+    assert not any(tr.update(_loaded_priv(sc.ped_x, z, 50.0,
+                                          C.ground_z + 4.0))
+                   for _ in range(2 * C.hold_steps))
+
+
 # --------------------------------------------------------------- suite
 
 def test_stack_suite_balanced_and_legal():
@@ -207,3 +290,19 @@ def test_stack_suite_balanced_and_legal():
     assert s["label_counts"] == {b: 10 for b in STACK_BANDS}
     assert all(r["scene"]["goal_slot"] == "obj" for r in s["scenes"])
     assert s == build_suite4_stack("test_stack", 40, C)
+
+
+def test_truth_recheck_reproduces_fresh_collection(tmp_path):
+    import importlib.util
+    import os
+    spec = importlib.util.spec_from_file_location(
+        "truth_recheck", os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), "scripts", "truth_recheck.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    out = str(tmp_path / "c")
+    col.run_collection("demos", "", 3, "test/recheck", ["all"],
+                       "teacher:auto4_v2", 0.0, out, "", "commanded", None,
+                       None, None, None)
+    r = mod.recheck_dir(out)
+    assert (r["episodes"], r["unchanged"], r["n_changed"]) == (3, 3, 0)
