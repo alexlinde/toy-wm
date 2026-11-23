@@ -10,7 +10,9 @@ def exact_p(g, l):
     return min(1.0, 2.0 * sum(comb(n, i) for i in range(k + 1)) / 2 ** n)
 def load(root, k, c):
     m = json.load(open(f"{root}/census/stk100_s{k}/{c}/index.json"))
-    return {e["seed_path"]: bool(e["success"]) for e in m["episodes"]}
+    out = {(e["seed_path"], e["band"]): bool(e["success"]) for e in m["episodes"]}
+    assert len(out) == len(m["episodes"]), (root, k, c)  # one row per (scene, instruction)
+    return out
 out = {}
 for c in ["arr_top", "stack", "arr_under", "disturbed", "heldout", "nearmiss", "arr_onped", "stack_dist", "stack_arr_parked", "stack_arr_wall", "stack_arr_onped", "arr_wall", "arr_occupied", "arr_parked", "arr_ontile"]:
     g = l = n = a_s = b_s = 0; per = []
