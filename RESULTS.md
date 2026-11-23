@@ -3,6 +3,74 @@
 Headline numbers per rung, newest first. The VLA phase (R0–R8, closed
 2026-11-17, tag `vla-v1`) is in `archive/vla/RESULTS.md`.
 
+## R9 stacking — a third kind of destination, new scene questions, world v6 — **READ 2026-11-23: STACKING WORKS (592 OF 600 FRESH SCENES ON THE PAGE'S SEED, 1,782 OF 1,800 OVER THREE); NO REGRESSION ON THE EARLIER TASKS; UNSTACKING DEMONSTRATIONS LIFT TAKING A PILE APART FROM 2,706 TO 3,172 OF 3,240; THE PAGE RUNS `stku100_s0` + `r9t_lang_s2` + `r9t_slots_s0`**
+
+**Records:** design amendments #44 (design, bars), #45 to #47 (world
+v6 replay, truth extension, corpora), #48 (first arm's read, the
+unstacking bar), #49 to #51 (`stk100` adopted and on the page), #52
+(`stku100` replaces it), #53 (final reads); chains
+`research/artifacts/r9t_chain.sh`, `r9t_lang_chain.sh`,
+`r9t_wm_chain.sh`, `r9t_fin_chain.sh` with their `_jobs.py`; readers
+`r9t_read.py`, `r9t_read2.py`, `r9u_replace_rule.py`; runs under
+`runs/r9t` and `runs/r9u`; sheets `runs/r9t/eyes_*`, `runs/r9u/eyes`.
+
+**What was built.** World v6: a block has a flat top (a ball or a
+block rests on a block; nothing rests on a ball). A destination "on
+the other object" (24 pairings; the 4 never-trained ones unchanged),
+a teacher for it (2,000 of 2,000 at its gate), a 600-scene stack
+suite. The language layer gains stack instructions, a refusal with
+its reason, and the questions "what is on" and "is ... on". The
+policy is a second stage of 100,000 steps from the grown stage-1
+checkpoint on stage 1's data plus take-over, pedestal-start, stacking
+(1,200 + 400 from awkward starts) and 400 unstacking demonstrations.
+Three seeds of each model; predictor retrained on 8,250 episodes.
+
+**Bars (#44, #48) and the policy** (`stku100`, seeds 0 / 1 / 2;
+control = the policy before stacking):
+
+| census | need | got |
+|---|---|---|
+| fresh stacking (600) | 540 per seed | 592 / 599 / 591 |
+| trained rows (850) | pooled not lower by > 1.0 point | 845 / 848 / 845; +8 / -7 |
+| never-demonstrated rows (230) | same | +4 / -4 |
+| near-miss starts (218) | same | 218 / 218 / 218 |
+| pedestal starts (720) | same | 691 / 704 / 697; +0.97 points |
+| on top of the other (1,080) | pooled not lower by > 2.0 | 1,053 / 1,079 / 1,040; +13.67 points |
+| stacking while shoved (600) | no bar | 462 / 537 / 473 |
+
+- **All bars met; seed 0 ships** (median by trained rows).
+- **Training length is a lever:** at 40,000 steps one seed left
+  finished-looking piles alone (668 of 1,080 on top); 100,000 steps
+  without unstacking demonstrations gave 878 / 950 / 878.
+- **Unstacking demonstrations are a lever with a price** (#52, same
+  length, three seeds pooled): on top 3,172 against 2,706 of 3,240;
+  stacking while shoved 1,472 against 1,534 of 1,800; under the
+  other 2,826 against 2,880; disturbed 2,986 against 3,030; fresh
+  stacking 1,782 against 1,791. Adopted under a rule fixed before
+  the read. The rule's script first cut six-instruction censuses to
+  one instruction per scene; on that subset one clause failed, on
+  the full censuses all are met (#52 states both).
+- **Language layer** (seed 2, on the shipped policy's episodes):
+  every earlier task within 0.5 points of its figure; stack
+  instructions 1,969 and 1,961 of 2,000 (trained and unfamiliar
+  phrasings), refusals 839 of 855, the new questions 1,503 of 1,503
+  and 1,497 of 1,497.
+- **Whole system:** 1,018 of 1,024 trained rows against 1,019 for
+  instruction ids; stacking 592 of 600 typed, the same as ids; false
+  done 3 of 3,072 over three language seeds.
+- **The switch helps and stays** (three seeds pooled, learned
+  forecast against none): disturbed +2.84 points, on top +1.60,
+  stacking while shoved +5.61; it recovers 67%, 94% and 81% of the
+  simulator's gain.
+- **Predictor** on the shipped policy's episodes: moved objects
+  within 2 u at 8 steps 94.9% ordinary, 68.4% arranged starts, 99.9%
+  stacking.
+- **A truth rule had to change (#45):** a block carrying another
+  object never read as settled under the old rule; it is now tested
+  on horizontal speed alone.
+
+**Cost.** One 8xA100 box, 5 h 25 min, about $86. Program ≈ $535 of $600.
+
 ## R9 follow-up starts — a fine-tune for objects that start on the pedestal — **READ 2026-11-21: ADOPT (`FT-PED`, SEED 0: 689 OF 720 PEDESTAL STARTS AGAINST 482; NO OTHER CENSUS LOWER ON SEED 0); THE ARM THAT ADDS STACK DEMONSTRATIONS IS NOT ADOPTED**
 
 **Records:** design amendments #33 to #36 (the gap, the teacher
