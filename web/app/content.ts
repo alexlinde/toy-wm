@@ -7,6 +7,7 @@
  */
 
 import { C, WORLD_VERSION } from "../lib/scenes";
+import { PAGE_TIME_FACTOR } from "../lib/loop";
 import {
   DEST_OBJ, NEVER_TRAINED, OBJ_COLOR_NAMES, Pairing, TILE_COLOR_NAMES,
 } from "../lib/scenes4";
@@ -168,8 +169,9 @@ export const TASK = {
     + `${C.tolSuccess} u of the destination’s centre, settled, on top for `
     + `the pedestal; on the other object: centre within ${C.blockHalf} u of `
     + "the block’s, resting on its top, both horizontally settled; held "
-    + `${C.holdSteps} steps; both pairs for two clauses); budget ${C.tMax} `
-    + `steps (${C.tMaxTwoStage} for two)`,
+    + `${C.holdSteps} steps; both pairs for two clauses); budget on this page `
+    + `${PAGE_TIME_FACTOR * C.tMax} steps (${PAGE_TIME_FACTOR * C.tMaxTwoStage} for two); `
+    + `the lab’s tests allow ${C.tMax} (${C.tMaxTwoStage})`,
 };
 
 /** A pair as the page writes it: `red → cyan`, `green → pedestal`, and a

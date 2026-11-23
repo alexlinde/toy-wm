@@ -333,6 +333,14 @@ export function tMaxForPairs(pairs: Pair[]): number {
   return pairs.length > 1 ? C.tMaxTwoStage : C.tMax;
 }
 
+/** The PAGE's time limit: twice the lab's per instruction (300 steps, 600
+ * for two instructions; owner's decision 2026-11-23, R9 #54). The lab's
+ * evaluations, and every figure the page states, use `tMaxForPairs`. */
+export const PAGE_TIME_FACTOR = 2;
+export function pageTMaxForPairs(pairs: Pair[]): number {
+  return PAGE_TIME_FACTOR * tMaxForPairs(pairs);
+}
+
 /** make_tracker for pairs on a scene: each pair bound to its object and
  * goal slot (bindInstruction; a stack pair to "obj"), all held together
  * (PairsTracker); null if a pair names something the scene does not

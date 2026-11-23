@@ -75,7 +75,7 @@ import {
   LangManifest, PEDESTAL, Pair, System2Runner, routeOf,
 } from "../../lib/lang";
 import {
-  PolicyLow, RunnerSystem2, SystemLoop, tMaxForPairs, trackerForPairs,
+  PolicyLow, RunnerSystem2, SystemLoop, pageTMaxForPairs, trackerForPairs,
 } from "../../lib/loop";
 import { Chip } from "../../lib/phrases";
 import {
@@ -499,7 +499,7 @@ export default function Viewer() {
     }, new PolicyLow(getPolicy(), prev), words, grounded, {
       kDone: lm.k_done,
       cadence: lm.cadence,
-      tMaxFor: (g) => tMaxForPairs(meant ?? g),
+      tMaxFor: (g) => pageTMaxForPairs(meant ?? g),
       makeTracker: (g) => {
         const p = meant ?? g;
         return p ? trackerForPairs(scene, p) : null;

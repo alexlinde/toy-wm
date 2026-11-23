@@ -6,6 +6,7 @@
  */
 
 import { C } from "../../lib/scenes";
+import { PAGE_TIME_FACTOR } from "../../lib/loop";
 import {
   DETAILS, Frac, LAB, NEVER_TRAINED_TEXT, TASK, fmtFrac, pct,
 } from "../content";
@@ -244,7 +245,9 @@ export const WORLD = {
     + "motion, vertical motion and grip. To get an object onto a tile it "
     + "can push it along the floor or lift and carry it; onto the "
     + "pedestal or the other object it must lift and place. An episode "
-    + `has a budget of ${C.tMax} steps (${C.tMaxTwoStage} for two instructions). The lab counts `
+    + `has a budget of ${C.tMax} steps (${C.tMaxTwoStage} for two instructions) in the `
+    + `lab’s tests, which every figure here uses; the main page allows `
+    + `${PAGE_TIME_FACTOR * C.tMax} (${PAGE_TIME_FACTOR * C.tMaxTwoStage}). The lab counts `
     + `a success when the object rests within ${C.tolSuccess} units of the destination’s `
     + "centre, on top for the pedestal, and stays there for "
     + `${C.holdSteps} steps; on the other object, when it rests on top with `

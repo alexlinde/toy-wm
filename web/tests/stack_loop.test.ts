@@ -111,3 +111,15 @@ describe("the policy manifest declares the destination table", () => {
     expect(() => r.useManifest(stackReady, "x")).not.toThrow();
   });
 });
+
+describe("the page's time limit", () => {
+  it("is twice the lab's: 300 steps, 600 for two instructions", async () => {
+    const { pageTMaxForPairs } = await import("../lib/loop");
+    const one: Pair[] = [["red", "cyan"]];
+    const two: Pair[] = [["red", "cyan"], ["green", "pedestal"]];
+    expect(tMaxForPairs(one)).toBe(150);
+    expect(tMaxForPairs(two)).toBe(300);
+    expect(pageTMaxForPairs(one)).toBe(300);
+    expect(pageTMaxForPairs(two)).toBe(600);
+  });
+});
