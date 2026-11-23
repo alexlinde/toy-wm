@@ -3,7 +3,7 @@ censuses. Written from the design text before any data of the session existed.
 
 usage (RUN_ROOT = the pulled runs/r9t; CTL_ROOT = the controls' censuses, runs/r9t/census_ctl):
   python research/artifacts/r9t_read.py --root RUN_ROOT --ctl-root CTL_ROOT --arms stk40,stk100 \
-      --out FILE.json --expect registered
+      --out FILE.json --bars 48 --expect registered
   --arms stk40 (or stk100) reads one arm while the other still runs.
   --expect FILE.json: {census: scene count} for all fifteen censuses, for a dry run on trimmed
   suites only.
@@ -35,7 +35,15 @@ Bars (#44, quoted in RULES), each arm:
     1.0 point (exactly -1.0 passes), and no paired test significant against the new arm: none
     of the three per-seed tests and not the pooled one lower at p < 0.05 (exact McNemar,
     TWO-SIDED as in r9p_read / r9m_read; "against the arm" = more scenes lost than gained).
-  ADOPTION: stk40 if it meets both; otherwise stk100 if it does; otherwise neither (#44's
+  (--bars 48, amendment #48, added before stk100 or the runs/r9u arms were read: the per-seed
+    clause of NO REGRESSION at p < 0.05 / 12, the pooled clauses unchanged; UNSTACKING on
+    arr_top, all rows, against ft_ped: pooled not lower by more than 2.0 points and no seed
+    lower by more than 5.0 points; MEETS ALL = stacking + corrected no-regression +
+    unstacking. #44's no-regression verdict is printed next to the corrected one. The
+    adoption line across roots is drawn outside the reader. The shipped seed, printed per
+    arm: the median of the three by trained rows of the held-out census, ties to the lower
+    seed among those holding the median count.)
+  ADOPTION (--bars 44): stk40 if it meets both; otherwise stk100 if it does; otherwise neither (#44's
     fallback: one more round if the budget allows, else nothing adopted)."""
 import argparse
 import os
@@ -67,6 +75,8 @@ REGISTERED_SCENES = {**P.REGISTERED_SCENES, "stack": 600, "stack_dist": 600,
                      "stack_arr_parked": 542, "stack_arr_wall": 348, "stack_arr_onped": 600}
 STACK_BAR_PCT = 90.0
 NOREG_POINTS = 1.0
+UNSTACK_POOLED, UNSTACK_SEED = 2.0, 5.0      # #48
+TOP = "arr_top"
 BAR_ROWS = (("trained rows", "heldout", "trained"),
             ("never-demonstrated rows", "heldout", "heldout"),
             ("near-miss starts", "nearmiss", "all"),
@@ -79,6 +89,12 @@ RULES = {
                      "pooled, and no paired test significant against the new arm at p < 0.05 "
                      "(read: the three per-seed and the pooled exact McNemar tests, two-sided; "
                      "against = more lost than gained).",
+    "UNSTACKING": "#48: unstacking bar (census `arr_top`, all rows, against `ft_ped`): pooled not "
+                  "lower by more than 2.0 points, and no seed lower by more than 5.0 points.",
+    "NO REGRESSION #48": "#48: for every arm from here on the per-seed clause is p < 0.05 / 12 "
+                         "(Bonferroni over the twelve per-seed tests); the pooled clauses are "
+                         "unchanged.",
+    "SHIPPED SEED": "#48: the shipped seed is the median of the three by trained rows.",
     "ADOPTION": "#44: adoption: `stk40` if it meets both, otherwise `stk100` if it does; otherwise "
                 "one more round with takeover episodes on stack scenes if the budget line allows; "
                 "otherwise nothing is adopted and the page stays at `wm-v1`.",
@@ -176,16 +192,39 @@ def stack_ok(successes: int, n: int) -> bool:
     return n > 0 and 100 * successes >= STACK_BAR_PCT * n
 
 
-def noreg_ok(per_seed: list, pooled: dict) -> dict:
-    lower = [i for i, x in enumerate(per_seed) if R.lower_sig(x)]
+def lower_at(x: dict, alpha: float) -> bool:
+    return x["p"] < alpha and x["lost"] > x["gained"]
+
+
+def noreg_ok(per_seed: list, pooled: dict, seed_alpha: float) -> dict:
+    """seed_alpha: the per-seed clause's level (#44: 0.05; #48: 0.05 / 12); the pooled clauses
+    (not lower by more than 1.0 point, pooled test not lower at 0.05) are the same in both."""
+    lower = [i for i, x in enumerate(per_seed) if lower_at(x, seed_alpha)]
     within = 100 * (pooled["gained"] - pooled["lost"]) >= -NOREG_POINTS * pooled["n"]
-    pooled_lower = R.lower_sig(pooled)
-    return {"within_1_point": within, "seeds_lower_p05": [SEEDS[i] for i in lower],
-            "pooled_lower_p05": pooled_lower,
+    pooled_lower = lower_at(pooled, ALPHA)
+    return {"within_1_point": within, "seed_alpha": seed_alpha,
+            "seeds_lower": [SEEDS[i] for i in lower], "pooled_lower_p05": pooled_lower,
             "ok": within and not lower and not pooled_lower}
 
 
-def arm_bars(rows: dict, arm: str) -> dict:
+def unstack_ok(per_seed: list, pooled: dict) -> dict:
+    """#48: arr_top, all rows, against ft_ped: pooled not lower by more than 2.0 points and no
+    seed lower by more than 5.0 points (exactly -2.0 / -5.0 pass)."""
+    within = 100 * (pooled["gained"] - pooled["lost"]) >= -UNSTACK_POOLED * pooled["n"]
+    bad = [SEEDS[i] for i, x in enumerate(per_seed)
+           if 100 * (x["gained"] - x["lost"]) < -UNSTACK_SEED * x["n"]]
+    return {"pooled_within_2": within, "seeds_lower_than_5": bad, "ok": within and not bad}
+
+
+def shipped_seed(trained: dict) -> dict:
+    """#48: the median of the three by trained rows (held-out census, trained pairings); ties go
+    to the lower seed among the seeds holding the median count."""
+    m = sorted(trained.values())[1]
+    return {"seed": min(k for k, v in trained.items() if v == m), "trained_successes": trained,
+            "median": m}
+
+
+def arm_bars(rows: dict, arm: str, bars: str) -> dict:
     st = {}
     for k in SEEDS:
         s = R.summarise(rows[(f"{arm}_s{k}", "stack")])
@@ -194,17 +233,33 @@ def arm_bars(rows: dict, arm: str) -> dict:
     stacking = {"per_seed": st, "pooled_successes": sum(v["successes"] for v in st.values()),
                 "pooled_scenes": sum(v["scenes"] for v in st.values()),
                 "ok": all(v["ok"] for v in st.values())}
-    noreg = {}
+    noreg = {"44": {}, "48": {}}
     for label, c, which in BAR_ROWS:
         per = [R.pair(rows_of(rows[(f"{arm}_s{k}", c)], which),
                       rows_of(rows[(f"{CONTROL}_s{k}", c)], which),
                       f"{arm}_s{k} vs {CONTROL}_s{k} on {c}, {which} rows") for k in SEEDS]
         pooled = R.pool(per)
-        noreg[label] = {"census": c, "rows": which, "per_seed": {str(k): x for k, x in zip(SEEDS, per)},
-                        "pooled": pooled, **noreg_ok(per, pooled)}
-    noreg_all = all(v["ok"] for v in noreg.values())
-    return {"stacking": stacking, "no_regression": noreg, "no_regression_ok": noreg_all,
-            "meets_both": stacking["ok"] and noreg_all}
+        for b, alpha in (("44", ALPHA), ("48", ALPHA / 12)):
+            noreg[b][label] = {"census": c, "rows": which,
+                               "per_seed": {str(k): x for k, x in zip(SEEDS, per)},
+                               "pooled": pooled, **noreg_ok(per, pooled, alpha)}
+    nr_ok = {b: all(v["ok"] for v in noreg[b].values()) for b in noreg}
+    per = [R.pair(rows[(f"{arm}_s{k}", TOP)], rows[(f"{CONTROL}_s{k}", TOP)],
+                  f"{arm}_s{k} vs {CONTROL}_s{k} on {TOP}") for k in SEEDS]
+    pooled = R.pool(per)
+    unstack = {"census": TOP, "per_seed": {str(k): x for k, x in zip(SEEDS, per)}, "pooled": pooled,
+               **unstack_ok(per, pooled)}
+    trained = {k: sum(1 for r in rows_of(rows[(f"{arm}_s{k}", "heldout")], "trained") if r["success"])
+               for k in SEEDS}
+    out = {"bars": bars, "stacking": stacking, "no_regression_44": noreg["44"],
+           "no_regression_44_ok": nr_ok["44"], "no_regression_48": noreg["48"],
+           "no_regression_48_ok": nr_ok["48"], "unstacking": unstack,
+           "shipped_seed": shipped_seed(trained)}
+    if bars == "44":
+        out["meets_both"] = stacking["ok"] and nr_ok["44"]
+    else:
+        out["meets_all"] = stacking["ok"] and nr_ok["48"] and unstack["ok"]
+    return out
 
 
 def adoption(bars: dict) -> dict:
@@ -245,7 +300,7 @@ def onped_split(cen: dict, ped_half_w: float) -> dict:
 
 
 # ---------------------------------------------------------------- read
-def read(root: str, ctl_root: str, arms: tuple, expected: dict) -> dict:
+def read(root: str, ctl_root: str, arms: tuple, expected: dict, bars: str) -> dict:
     from toy_wm.world.constants import CONSTANTS
     census = load_all(root, ctl_root, arms, expected)
     rows = {k: v["rows"] for k, v in census.items()}
@@ -274,8 +329,15 @@ def read(root: str, ctl_root: str, arms: tuple, expected: dict) -> dict:
             vc[which] = {"per_seed": {str(k): v for k, v in per.items()},
                          "pooled": {c: R.pool([per[k][c] for k in SEEDS]) for c in EXISTING}}
         res["vs_control"][arm] = vc
-        res["bars"][arm] = arm_bars(rows, arm)
-    res["adoption"] = adoption(res["bars"])
+        res["bars"][arm] = arm_bars(rows, arm, bars)
+    res["bars_of"] = bars
+    if bars == "44":
+        res["adoption"] = adoption(res["bars"])
+    else:
+        res["adoption"] = {"adopted": None, "final": False,
+                           "why": "#48: reported per arm; the adoption line across roots (runs/r9t "
+                                  "stk100, then runs/r9u stk40, then runs/r9u stk100) is drawn outside "
+                                  "this reader"}
     half = float(CONSTANTS.ped_half_w)
     split = {}
     for pol in pols_ctl + pols_arm:
@@ -333,19 +395,38 @@ def print_table(res: dict) -> None:
         print(f"STACKING ({'MET' if st['ok'] else 'NOT MET'}): " + "  ".join(
             f"s{k} {v['successes']}/{v['scenes']} {100 * v['rate']:.1f}% {'ok' if v['ok'] else 'FAIL'}"
             for k, v in st["per_seed"].items()) + f"  pooled {st['pooled_successes']}/{st['pooled_scenes']}")
-        print(f"NO REGRESSION ({'MET' if b['no_regression_ok'] else 'NOT MET'}):")
-        for label, x in b["no_regression"].items():
-            why = []
-            if not x["within_1_point"]:
-                why.append("pooled lower by more than 1.0 point")
-            if x["seeds_lower_p05"]:
-                why.append(f"seed(s) {x['seeds_lower_p05']} lower at p < 0.05")
-            if x["pooled_lower_p05"]:
-                why.append("pooled lower at p < 0.05")
-            print(f"  {label:24s} ({x['census']}, {x['rows']} rows) pooled {fmt(x['pooled'])}; seeds "
-                  + " | ".join(fmt(x["per_seed"][str(k)]) for k in SEEDS)
-                  + f"  -> {'ok' if x['ok'] else 'FAIL: ' + '; '.join(why)}")
-        print(f"MEETS BOTH: {b['meets_both']}")
+        for nb, title in (("44", "#44 as registered, per-seed p < 0.05"),
+                          ("48", "#48 corrected, per-seed p < 0.05/12")):
+            ok = b[f"no_regression_{nb}_ok"]
+            print(f"NO REGRESSION, {title} ({'MET' if ok else 'NOT MET'}):")
+            for label, x in b[f"no_regression_{nb}"].items():
+                why = []
+                if not x["within_1_point"]:
+                    why.append("pooled lower by more than 1.0 point")
+                if x["seeds_lower"]:
+                    why.append(f"seed(s) {x['seeds_lower']} lower at p < {x['seed_alpha']:.4g}")
+                if x["pooled_lower_p05"]:
+                    why.append("pooled lower at p < 0.05")
+                print(f"  {label:24s} ({x['census']}, {x['rows']} rows) pooled {fmt(x['pooled'])}; seeds "
+                      + " | ".join(fmt(x["per_seed"][str(k)]) for k in SEEDS)
+                      + f"  -> {'ok' if x['ok'] else 'FAIL: ' + '; '.join(why)}")
+        u = b["unstacking"]
+        uw = []
+        if not u["pooled_within_2"]:
+            uw.append("pooled lower by more than 2.0 points")
+        if u["seeds_lower_than_5"]:
+            uw.append(f"seed(s) {u['seeds_lower_than_5']} lower by more than 5.0 points")
+        print(f"UNSTACKING #48 ({'MET' if u['ok'] else 'NOT MET'}{'' if b['bars'] == '48' else ', reported'}): "
+              f"{TOP} pooled {fmt(u['pooled'])}; seeds "
+              + " | ".join(fmt(u["per_seed"][str(k)]) for k in SEEDS)
+              + (f"  -> FAIL: {'; '.join(uw)}" if uw else ""))
+        sh = b["shipped_seed"]
+        print(f"SHIPPED SEED (#48, median by trained rows): s{sh['seed']}  (trained successes "
+              f"{sh['trained_successes']})")
+        if b["bars"] == "44":
+            print(f"MEETS BOTH (#44): {b['meets_both']}")
+        else:
+            print(f"MEETS ALL (#48: stacking, corrected no-regression, unstacking): {b['meets_all']}")
     ad = res["adoption"]
     print(f"\nADOPTION: {ad['adopted']}{'' if ad['final'] else ' (not final)'}   ({ad['why']})")
     for name, txt in RULES.items():
@@ -358,10 +439,12 @@ def main() -> int:
     p.add_argument("--ctl-root", required=True, help="the controls' censuses (runs/r9t/census_ctl)")
     p.add_argument("--arms", required=True, help="stk40, stk100 or stk40,stk100")
     p.add_argument("--out", required=True)
+    p.add_argument("--bars", required=True, choices=("44", "48"),
+                   help="44: #44 as registered; 48: #48 (per-seed clause at 0.05/12, unstacking bar)")
     p.add_argument("--expect", required=True,
                    help="'registered' (the full censuses) or a JSON {census: scene count} (dry run)")
     a = p.parse_args()
-    res = read(a.root, a.ctl_root, parse_arms(a.arms), load_expected(a.expect))
+    res = read(a.root, a.ctl_root, parse_arms(a.arms), load_expected(a.expect), a.bars)
     print_table(res)
     R.write_json(a.out, res)
     return 0

@@ -119,10 +119,16 @@ rsync -az -e "ssh $CM" $B:toy-wm/runs/r9t/ runs/r9t/
 uv run python research/artifacts/r9t_jobs.py verify --manifest runs/r9t/state/MANIFEST.json --map '' --skip ''
 # the first arm while the second still runs (stk40's censuses end ~35 min before stk100's):
 uv run python research/artifacts/r9t_read.py --root runs/r9t --ctl-root runs/r9t/census_ctl \
-  --arms stk40 --out runs/r9t/read_stk40.json --expect registered
+  --arms stk40 --out runs/r9t/read_stk40.json --bars 44 --expect registered
 # both arms (the adoption line is final only here, unless stk40 meets both bars):
 uv run python research/artifacts/r9t_read.py --root runs/r9t --ctl-root runs/r9t/census_ctl \
-  --arms stk40,stk100 --out runs/r9t/read.json --expect registered
+  --arms stk40,stk100 --out runs/r9t/read.json --bars 44 --expect registered
+# #48 (every read from stk100 on): the corrected per-seed level, the unstacking bar, the shipped
+# seed; one arm of a root at a time; the adoption line across roots is drawn outside the reader
+uv run python research/artifacts/r9t_read.py --root runs/r9t --ctl-root runs/r9t/census_ctl \
+  --arms stk100 --out runs/r9t/read_stk100.json --bars 48 --expect registered
+uv run python research/artifacts/r9t_read.py --root runs/r9u --ctl-root runs/r9t/census_ctl \
+  --arms stk40 --out runs/r9u/read_stk40.json --bars 48 --expect registered
 ```
 
 The verify line must read `verified N/N files (0 skipped, 0 bad)` before teardown (every `.pt`
@@ -170,7 +176,7 @@ bash research/artifacts/r9t_chain.sh ROOT=$PWD PY=$PWD/.venv/bin/python OUT=runs
   GPUS=8 LANES=1 DEVICE_KIND=cpu STEPS_STK40=20 STEPS_STK100=30 DATA_ROOT=runs/r9t_dry/data \
   CENSUS_LIMIT=8 DRY_SUBSET=30 CARD_SLOTS=2 MAX_ANY=6 HOST_SLOTS=2 MAX_PROCS=8 MIN_FREE_GB=5 POLL_S=2
 uv run python research/artifacts/r9t_read.py --root runs/r9t_dry --ctl-root runs/r9t_dry/ctl/census_ctl \
-  --arms stk40,stk100 --out runs/r9t_dry/ctl/read.json --expect runs/r9t_dry/ctl/expect_first8.json
+  --arms stk40,stk100 --out runs/r9t_dry/ctl/read.json --bars 48 --expect runs/r9t_dry/ctl/expect_first8.json
 ```
 
 `DRY_SUBSET` must exceed the trainer's 20 validation episodes (the dry copies of `corpus_f5`
