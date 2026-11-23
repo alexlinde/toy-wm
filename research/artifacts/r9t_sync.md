@@ -297,3 +297,66 @@ DATA_ROOT=runs/r9t_dry/data CARDS=0,1 DEVICE_KIND=cpu WAIT_FOR=runs/r9t_dry/stat
 STACK_POL_CKPT=runs/r9t_dry/pol/stk40_s0/train/ckpt_000020.pt COLLECT_DEVICE=cpu WM_STEPS=20
 WM_LOG_EVERY=10 MAX_GB=34 PACE_MAX_H=100 DRY_SUBSET=12 HOST_SLOTS=6 MAX_PROCS=8 MIN_FREE_GB=5
 POLL_S=2` -> `R9TW_DONE`.
+
+## 9. Chain C: the reads that need the adopted arm (`r9t_fin_chain.sh`, jobs `r9t_fin_jobs.py`)
+
+Keys `ARM` (stk40 | stk100, from `r9t_read.py`'s adoption line) with `ARM_STEPS` (40000 |
+100000), `LANG_SEED` (recorded; the language read's ships line decides it), `WM` (the switch's
+predictor; #38's test used `slots` seed 1) and `WM_ROOT` (both seeds for the display read). Jobs
+(246 with `CHOOSER_PARTS=8`):
+- `d_lang` (6): `toy_wm.lang.evaluate` per language seed, R8's `lang_eval` arguments (4,000 /
+  8,000 / 3,000 / 3,000, seed 0, batch 256, max trace 120) with the grammar note's EVALUATE
+  values, twice: existing strata (`--n-stack-* 0`) on `census/<ARM>_s0..2/{heldout,nearmiss}` +
+  `lang/test_f5x2`; new strata (existing n's 0; 4,000 / 4,000 / 3,000 / 3,000 / 1,000) on
+  `census/<ARM>_s0..2/stack` + `lang/test_stack_x2`. -> `fin/lang/lang_s<k>_{exist,new}.json`.
+- `e_sys` (21): `toy_wm.lang.system` (r9r_sys.sh's command) with policy `<ARM>_s0`, language
+  seeds 0-2: sys2 on f5_heldout, f5_recovery, f5x2_heldout, f5_stack; sys2h on f5_heldout,
+  f5_recovery, f5_stack. The instruction-id references are session 1's `census/<ARM>_s0/
+  {heldout,nearmiss,stack}` (same card arithmetic as these runs). -> `fin/sys/<arm>_l<k>_<suite>/`.
+- `f_switch` (216): `r9h_chooser.py run`, K = 8, horizon 8, policies `<ARM>_s0..2`, arms k1 /
+  wm (`wm:$WM`) / sim, sets dist (held-out suite, disturbed), top (held-out, stacked starts),
+  stackdist (stack suite, disturbed), 8 scene ranges each. -> `fin/switch/s<k>/<set>_<arm>/p<i>/`.
+- `g_disp` (3): E-arr (`filter_episodes --first 200` over `census/<ARM>_s0/arr_{wall,top,under,
+  occupied}`), then `toy_wm.wm.evaluate` (#41's arguments: branch `runs/r9/e_branch`, all
+  episodes) on `pol:` held-out, `arr:` E-arr, `stack:` the stack census, for `slots_s0` and
+  `slots_s1`. -> `fin/wm_disp/slots_s<k>/eval_disp/`.
+
+Stage a checks: the arm's three checkpoints; its censuses held-out / near-miss / stack /
+arr_wall / arr_top / arr_under / arr_occupied for seeds 0-2 with the registered scene counts;
+`lang_s0..2/TRAIN_DONE`; `WM` and both `slots` checkpoints; `runs/r9/e_branch` (sync it: 1.9 MB);
+`lang/test_f5x2` (432, teacher census of f5x2_heldout) and `lang/test_stack_x2` (300, `--bands
+stack`, `r9t/lang_test/stack_x2`) with their records and the current constants hash.
+
+```bash
+rsync -azR -e "ssh $CM" runs/r9/e_branch $B:toy-wm/          # if not on the box yet
+ssh -n $CM $B "cd ~/toy-wm && (nohup bash research/artifacts/r9t_fin_chain.sh \
+  ROOT=/home/ubuntu/toy-wm PY=python3 OUT=runs/r9t ARM=stk40 ARM_STEPS=40000 LANG_SEED=0 \
+  WM=runs/r9t/wm/slots_s1/ckpt.pt WM_ROOT=runs/r9t/wm DATA_ROOT=runs/r9t EXPECT=registered \
+  CARDS=0,1,2,3,4,5,6,7 DEVICE_KIND=cuda LANG_N=registered SYS_LIMIT=all CHOOSER_LIMIT=all \
+  CHOOSER_PARTS=8 E_ARR_N=200 DRY_SUBSET=0 CARD_SLOTS=12 MAX_ANY=96 HOST_SLOTS=2 MAX_PROCS=110 \
+  MIN_FREE_GB=20 POLL_S=10 < /dev/null > ~/r9t_fin_chain.nohup 2>&1 & exit 0) < /dev/null > /dev/null 2>&1"
+ssh $CM $B 'tail -n 8 ~/toy-wm/runs/r9t/state_fin/status.txt; sed -n 1p ~/toy-wm/runs/r9t/state_fin/progress.txt'
+```
+
+First line: `STAGE a_checks done plan: 246 jobs {'d_lang': 6, 'e_sys': 21, 'f_switch': 216,
+'g_disp': 3}`. Sentinel `R9TF_DONE` / `R9TF_FAILED <what>` in `runs/r9t/state_fin/status.txt`.
+Time (r9m on this box: a 135-scene chooser part 3-4 min, about 90 at once; `toy_wm.lang.system`
+70 min for 1,080 scenes on the VM CPU, faster on a card; #43's language evaluation 80 min on the
+VM CPU per seed): about 1 h with all eight cards, the system runs being the longest. Pull
+`runs/r9t/fin` and `runs/r9t/state_fin`, verify (`r9t_fin_jobs.py verify --manifest
+runs/r9t/state_fin/MANIFEST.json --map '' --skip ''`), then read:
+
+```bash
+uv run python research/artifacts/r9t_read2.py lang   --root runs/r9t/fin --out runs/r9t/fin/read_lang.json
+uv run python research/artifacts/r9t_read2.py switch --root runs/r9t/fin --out runs/r9t/fin/read_switch.json
+uv run python research/artifacts/r9t_read2.py system --root runs/r9t/fin --tok-root runs/r9t/census/stk40_s0 \
+  --out runs/r9t/fin/read_system.json
+uv run python research/artifacts/r9t_read2.py disp   --root runs/r9t/fin --out runs/r9t/fin/read_disp.json
+```
+
+Dry run (VM CPU, the dry arm's censuses and checkpoints, first-8 suites):
+`bash research/artifacts/r9t_fin_chain.sh ROOT=$PWD PY=$PWD/.venv/bin/python OUT=runs/r9t_dry
+ARM=stk40 ARM_STEPS=20 LANG_SEED=0 WM=runs/r9t_dry/wm/slots_s1/ckpt.pt WM_ROOT=runs/r9t_dry/wm
+DATA_ROOT=runs/r9t_dry/data EXPECT=runs/r9t_dry/ctl/expect_first8.json CARDS=0,1 DEVICE_KIND=cpu
+LANG_N=8 SYS_LIMIT=8 CHOOSER_LIMIT=4 CHOOSER_PARTS=2 E_ARR_N=4 DRY_SUBSET=12 CARD_SLOTS=3 MAX_ANY=6
+HOST_SLOTS=2 MAX_PROCS=8 MIN_FREE_GB=5 POLL_S=2`.

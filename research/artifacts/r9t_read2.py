@@ -113,6 +113,8 @@ def ship(per_seed: dict) -> dict:
     worst = {k: [] for k in SEEDS}
     for b in bars:
         r = {k: per_seed[k]["rates"][b] for k in SEEDS}
+        if None in r.values():
+            continue                      # not measured on some seed: no worst
         lo = min(r.values())
         at = [k for k in SEEDS if r[k] == lo]
         if len(at) == 1:
@@ -133,8 +135,8 @@ def read_lang(root: str) -> dict:
         ex = R.load_json(os.path.join(root, "lang", f"lang_s{k}_exist.json"))
         nw = R.load_json(os.path.join(root, "lang", f"lang_s{k}_new.json"))
         ec, ncs = existing_counts(ex), new_counts(nw)
-        rates = {**{b: Fraction(c, n) for b, (c, n) in ec.items()},
-                 **{b: Fraction(c, n) for b, (c, n) in ncs.items()}}
+        # a stratum with no sample is not measured: no rate, its bar not met
+        rates = {b: (Fraction(c, n) if n else None) for b, (c, n) in {**ec, **ncs}.items()}
         met = {**{b: within_ok(c, n, FIG43[b]) for b, (c, n) in ec.items()},
                **{b: new_ok(c, n) for b, (c, n) in ncs.items()}}
         per[k] = {"existing": ec, "new": ncs, "rates": rates, "met": met}
@@ -143,7 +145,8 @@ def read_lang(root: str) -> dict:
     for k in SEEDS:
         p = per[k]
         out["per_seed"][str(k)] = {"existing": p["existing"], "new": p["new"], "met": p["met"],
-                                   "rates": {b: float(v) for b, v in p["rates"].items()}}
+                                   "rates": {b: (float(v) if v is not None else None)
+                                             for b, v in p["rates"].items()}}
     return out
 
 
@@ -154,7 +157,8 @@ def print_lang(res: dict) -> None:
         for k in SEEDS:
             p = res["per_seed"][str(k)]
             c, n = (p["existing"] if b in FIG43 else p["new"])[b]
-            cells.append(f"{c}/{n} {100 * c / n:6.2f}% {'ok' if p['met'][b] else 'FAIL'}")
+            pct = f"{100 * c / n:6.2f}%" if n else "  n=0  "
+            cells.append(f"{c}/{n} {pct} {'ok' if p['met'][b] else 'FAIL'}")
         ref = f"  (#43 {FIG43[b][0]}/{FIG43[b][1]}, -0.5 pt)" if b in FIG43 else "  (>= 97%)"
         print(f"{b:27s} " + " | ".join(cells) + ref)
     sh = res["ship"]
