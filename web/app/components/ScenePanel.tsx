@@ -84,7 +84,11 @@ export default function ScenePanel({
       {/* the run's status is spoken, not shown: the conversation and the
           step bar carry it on screen */}
       <p className={styles.srOnly} role="status" aria-live="polite">{badge}</p>
-      {wmLine && <p className={`${styles.small} ${styles.mono}`}>{wmLine}</p>}
+      {wmLine && (
+        <p className={`${styles.small} ${styles.mono}`}>
+          <span className={styles.wmTag}>{UI.worldModelTag}</span>{wmLine}
+        </p>
+      )}
       {panel.phase === "loading" && progress && (
         <div className={styles.loadWrap}>
           <div className={styles.bar} role="progressbar"

@@ -253,6 +253,8 @@ export const UI = {
   putDown: (oc: string, shape: string) => `Put down the ${oc} ${shape}.`,
   loadError: "Could not load or run the model",
   worldModel: "World model",
+  /** the small label before the live line under the scene */
+  worldModelTag: "World model",
   forecastUnavailable: "The world model could not be loaded.",
   /** the live line at each re-plan; dest is a tile colour id or DEST_PED */
   worldModelLive: (k: number, chosen: number, dist: number, dest: number) =>

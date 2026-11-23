@@ -185,6 +185,11 @@
               border-radius: 2px; background: #121218; }
 .callTitle { font-size: 0.7rem; text-transform: uppercase;
              letter-spacing: 0.08em; color: var(--muted); font-weight: 600; }
+/* the world model's line under the scene: a small label in the voice of
+   the call titles, inline so the line stays one paragraph */
+.wmTag { font-family: var(--font-geist-sans), system-ui, sans-serif;
+         font-size: 0.7rem; text-transform: uppercase;
+         letter-spacing: 0.08em; font-weight: 600; margin-right: 8px; }
 .callBody { display: flex; gap: 10px; align-items: flex-start; }
 .thumb { width: 48px; height: 48px; flex: none; display: block;
          image-rendering: pixelated; border: 1px solid var(--border);
