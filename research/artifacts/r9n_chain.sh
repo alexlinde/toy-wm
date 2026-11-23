@@ -28,7 +28,7 @@ run_arm() {   # seed set arm k forecast arrange disturb
     [ -f "$d/p$i/chooser.json" ] && continue
     rm -rf "$d/p$i"
     nice -n 5 uv run python research/artifacts/r9h_chooser.py run --k "$k" --device cpu \
-      --threads "$THREADS" --start "$lo" --limit "$n" --forecast "$fc" --horizon 8 \
+      --threads "$THREADS" --start "$lo" --limit "$n" --forecast "$fc" --horizon 8 --suite suites/suite_f5_heldout_v1.json \
       --arrange "$arrange" --disturb "$disturb" --policy "$pol" --debug 0 \
       --out "$d/p$i" > "$d/p$i.log" 2>&1 &
     pids+=($!)

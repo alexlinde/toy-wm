@@ -15,7 +15,16 @@ computed alongside as the reference for the forecast error and never touches the
 R9 amendment #28 (phase 1): `wm:<ckpt>` is a pixel world model of toy_wm.wm (e.g. `slots`)
 rolled from the live world's rendered frames t and t-1 and proprioception, encoded exactly
 as the WM evaluator does (`encode_raw` on the same uint8 frames and raw proprio the policy
-receives at that re-plan); no simulator state enters it."""
+receives at that re-plan); no simulator state enters it.
+
+R9 amendment #44 (stacking, destination `obj`): every forecast now returns six numbers per
+plan, (obj_x, obj_z, eff_x, eff_z, base_x, base_z), the last two the OTHER object (the base
+of a stack instruction) from the same forecast. A placement instruction scores exactly as
+before (the base is not read). A stack instruction scores the distance from the target's
+forecast position to the resting point on top of the FORECAST base (`goal_at`), in the norm
+the tile and pedestal scores use: hypot(x_t - x_b, z_t - (z_b + half_b + half_t)), rounded
+to CAND_SIZE, gripper distance as the tie. The scene's static goal_x (the base's start x) is
+never used for a stack. `--suite` names the suite (the held-out suite before #44)."""
 import argparse
 import copy
 import json
@@ -40,26 +49,60 @@ def _fingerprint(world) -> bytes:
     return pickle.dumps((world.engine, world.grip_cmd_prev, world._prev_snapshot))
 
 
+N_POS = 6            # (obj_x, obj_z, eff_x, eff_z, base_x, base_z) per plan (#44)
+
+
 def goal_of(scene, c):
-    """The delivered resting point (x, z) of the instructed object's centre."""
+    """The delivered resting point (x, z) of the instructed object's centre, for a tile or
+    the pedestal (a fixed point of the scene). A stack's resting point moves with the base:
+    it refuses here (use goal_at with a forecast)."""
     from toy_wm.world.scenes import object_half_width
     half = object_half_width(scene.objects[scene.target_idx].shape, c)
     if scene.goal_kind == "tile":
         return scene.goal_x, c.ground_z + half
     if scene.goal_kind == "ped":
         return scene.ped_x, c.ground_z + c.ped_height + half
+    if scene.goal_kind == "obj":
+        raise ValueError("goal_of: a stack's resting point moves with the base; it is "
+                         "goal_at(pos, ...) on a forecast that carries the base")
     raise ValueError(f"unsupported goal kind {scene.goal_kind!r}")
+
+
+def stack_goal(base_x, base_z, scene, c):
+    """#44: the resting point of the target's centre on top of a base at (base_x, base_z):
+    (base_x, base_z + half_base + half_target), truth.rests_on's geometry. The base of a
+    bound stack instruction is a block (scenes4 refuses anything else; checked again)."""
+    from toy_wm.world.scenes import object_half_width
+    base = scene.objects[scene.base_idx]
+    if base.shape != "block":
+        raise ValueError(f"stack_goal: the base is a {base.shape!r}, not a block")
+    half_t = object_half_width(scene.objects[scene.target_idx].shape, c)
+    half_b = object_half_width(base.shape, c)
+    return base_x, base_z + half_b + half_t
+
+
+def goal_at(pos, scene, c):
+    """The resting point the score measures to, from one plan's positions pos (N_POS
+    numbers): goal_of for a tile or the pedestal (pos[4:6] not read); for a stack, the
+    resting point on top of the base where THIS forecast puts it (pos[4], pos[5])."""
+    if len(pos) != N_POS:
+        raise ValueError(f"goal_at: {len(pos)} positions, expected {N_POS} "
+                         f"(obj_x, obj_z, eff_x, eff_z, base_x, base_z)")
+    if scene.goal_kind == "obj":
+        return stack_goal(pos[4], pos[5], scene, c)
+    return goal_of(scene, c)
 
 
 def raw_dg(pos, scene, c):
     """(unrounded object-to-resting-point distance, gripper-to-object distance) from
-    positions pos = (obj_x, obj_z, eff_x, eff_z)."""
-    gx, gz = goal_of(scene, c)
+    positions pos = (obj_x, obj_z, eff_x, eff_z, base_x, base_z)."""
+    gx, gz = goal_at(pos, scene, c)
     return math.hypot(pos[0] - gx, pos[1] - gz), math.hypot(pos[2] - pos[0], pos[3] - pos[1])
 
 
 def score_of(pos, scene, c):
-    """The #20 score tuple from positions pos = (obj_x, obj_z, eff_x, eff_z)."""
+    """The #20 score tuple from positions pos = (obj_x, obj_z, eff_x, eff_z, base_x,
+    base_z); for a stack the resting point is on the forecast base (#44, goal_at)."""
     d, g = raw_dg(pos, scene, c)
     return round(d / CAND_SIZE) * CAND_SIZE, g
 
@@ -80,13 +123,15 @@ def binarised(plan):
 
 
 def sim_positions(world, scene, plan):
-    """Execute `plan` ([16,3]) in a deep copy of `world`; return (obj_x, obj_z, eff_x, eff_z)
-    after 16 steps. The real world is not touched."""
+    """Execute `plan` ([H,3]) in a deep copy of `world`; return (obj_x, obj_z, eff_x, eff_z,
+    base_x, base_z) after its steps (base = the other object). The real world is not
+    touched."""
     w = copy.deepcopy(world)
     for a in binarised(plan):
         w.step(a)
     b = w.engine.bodies[scene.target_idx]
-    return (b.x, b.z, w.engine.eff_x, w.engine.eff_z)
+    o = w.engine.bodies[1 - scene.target_idx]
+    return (b.x, b.z, w.engine.eff_x, w.engine.eff_z, o.x, o.z)
 
 
 def kin_positions(world, scene, plan, c):
@@ -94,28 +139,39 @@ def kin_positions(world, scene, plan, c):
     the instructed object moves only if it is latched at the re-plan (read from the live
     engine), rigidly with the gripper until the first step whose grip command is open, then
     straight down to the ground (or the pedestal top if its centre x is within the pedestal
-    half-width of ped_x). An unlatched object never moves; nothing is grabbed."""
+    half-width of ped_x). An unlatched object never moves; nothing is grabbed. The other
+    object (base_x, base_z) follows the same rule. KIN has no object-on-object contact, so a
+    stack instruction refuses (#44)."""
+    if scene.goal_kind == "obj":
+        raise ValueError("kin_positions: KIN has no object-on-object contact; it does not "
+                         "forecast a stack")
     e = world.engine
-    idx = scene.target_idx
     ex, ez = e.eff_x, e.eff_z
-    b = e.bodies[idx]
-    bx, bz = b.x, b.z
-    carried = e.latched_idx == idx
-    released = False
-    for a in binarised(plan):
-        if carried and a[2] <= 0.5:
-            carried, released = False, True
-        tx = min(max(ex + float(min(max(a[0], -1.0), 1.0)) * c.max_step, c.eff_x_lo), c.eff_x_hi)
-        tz = min(max(ez + float(min(max(a[1], -1.0), 1.0)) * c.max_step, c.eff_z_lo), c.eff_z_hi)
-        ex, ez = tx, tz
-        if carried:
-            bx, bz = ex + e.latch_dx, ez + e.latch_dz
-    if released:
-        from toy_wm.world.scenes import object_half_width
-        half = object_half_width(scene.objects[idx].shape, c)
-        on_ped = scene.ped_x is not None and abs(bx - scene.ped_x) <= c.ped_half_w
-        bz = c.ground_z + (c.ped_height if on_ped else 0.0) + half
-    return (bx, bz, ex, ez)
+    out = {}
+    for idx in (scene.target_idx, 1 - scene.target_idx):
+        ex, ez = e.eff_x, e.eff_z
+        b = e.bodies[idx]
+        bx, bz = b.x, b.z
+        carried = e.latched_idx == idx
+        released = False
+        for a in binarised(plan):
+            if carried and a[2] <= 0.5:
+                carried, released = False, True
+            tx = min(max(ex + float(min(max(a[0], -1.0), 1.0)) * c.max_step, c.eff_x_lo),
+                     c.eff_x_hi)
+            tz = min(max(ez + float(min(max(a[1], -1.0), 1.0)) * c.max_step, c.eff_z_lo),
+                     c.eff_z_hi)
+            ex, ez = tx, tz
+            if carried:
+                bx, bz = ex + e.latch_dx, ez + e.latch_dz
+        if released:
+            from toy_wm.world.scenes import object_half_width
+            half = object_half_width(scene.objects[idx].shape, c)
+            on_ped = scene.ped_x is not None and abs(bx - scene.ped_x) <= c.ped_half_w
+            bz = c.ground_z + (c.ped_height if on_ped else 0.0) + half
+        out[idx] = (bx, bz)
+    t, o = out[scene.target_idx], out[1 - scene.target_idx]
+    return (t[0], t[1], ex, ez, o[0], o[1])
 
 
 def parse_forecast(spec: str):
@@ -133,38 +189,47 @@ def parse_forecast(spec: str):
 
 def oracle_positions(model, feats, scene, plans):
     """The oracle's 16-step forecast of every candidate from the true-state feature rows
-    feats = (row t, row t-1), each [1, FEAT]: -> [K, 4] (obj_x, obj_z, eff_x, eff_z) in
-    world units, the instructed object read from its colour slot."""
+    feats = (row t, row t-1), each [1, FEAT]: -> [K, 6] (obj_x, obj_z, eff_x, eff_z, base_x,
+    base_z) in world units, the instructed object and the other object read from their
+    colour slots."""
     import torch
     from toy_wm.wm import evaluate as EV
     from toy_wm.wm.state import denorm_pos
     k = plans.shape[0]
-    col = scene.objects[scene.target_idx].color_idx
     acts = np_stack([binarised(plans[j]) for j in range(k)])
     with torch.no_grad():
         z = model.encode_raw(torch.from_numpy(feats[0]), torch.from_numpy(feats[1]), None)
         r = EV.roll_readout(model, z.expand(k, -1).contiguous(), acts, "cpu", k)[:, -1]
-    return denorm_pos(r[:, [2 * col, 2 * col + 1, 8, 9]])
+    return denorm_pos(r[:, read_columns(scene)])
 
 
 def wm_positions(model, frame, prev, proprio, scene, plans, device):
     """A pixel world model's forecast of every candidate (#28) from what the policy sees at
     the re-plan: frame t and frame t-1 (uint8 [H, W, 3]; t-1 = t at an episode's first
     step, as the evaluator) and raw proprio [4], through `encode_raw` as
-    toy_wm.wm.evaluate does; each candidate's binarised first H steps rolled; -> [K, 4]
-    (obj_x, obj_z, eff_x, eff_z) in world units, the instructed object from its colour slot."""
+    toy_wm.wm.evaluate does; each candidate's binarised first H steps rolled; -> [K, 6]
+    (obj_x, obj_z, eff_x, eff_z, base_x, base_z) in world units, the instructed object and
+    the other object from their colour slots (read_columns)."""
     import numpy as np
     import torch
     from toy_wm.wm import evaluate as EV
     from toy_wm.wm.state import denorm_pos
     k = plans.shape[0]
-    col = scene.objects[scene.target_idx].color_idx
     acts = np_stack([binarised(plans[j]) for j in range(k)])
     with torch.no_grad():
         z = EV.encode_np(model, np.asarray(frame)[None], np.asarray(prev)[None],
                          np.asarray(proprio, dtype=np.float32)[None], device, 1)
         r = EV.roll_readout(model, z.expand(k, -1).contiguous(), acts, device, k)[:, -1]
-    return denorm_pos(r[:, [2 * col, 2 * col + 1, 8, 9]])
+    return denorm_pos(r[:, read_columns(scene)])
+
+
+def read_columns(scene) -> list:
+    """The read-out columns (toy_wm/wm/state.py layout) of a forecast's N_POS positions:
+    the instructed object's colour slot, the effector, the other object's colour slot."""
+    from toy_wm.wm.state import STATE_OBJ
+    col = scene.objects[scene.target_idx].color_idx
+    oth = scene.objects[1 - scene.target_idx].color_idx
+    return [2 * col, 2 * col + 1, STATE_OBJ, STATE_OBJ + 1, 2 * oth, 2 * oth + 1]
 
 
 def np_stack(xs):
@@ -201,10 +266,10 @@ def run(a) -> None:
         from toy_wm.wm.model import load_checkpoint as load_wm
         models = [load_wm(fpath[0], a.device)[0]]
     from toy_wm.data.collect import scene_dict_of
-    suite = G.SUITE
+    suite = a.suite
     tmp = None
     if a.limit != "all" or a.start != 0:
-        with open(G.SUITE) as f:
+        with open(a.suite) as f:
             s = json.load(f)
         stop = len(s["scenes"]) if a.limit == "all" else a.start + int(a.limit)
         s["scenes"] = s["scenes"][a.start:stop]
@@ -256,9 +321,13 @@ def run(a) -> None:
                 es = [ens_score([members[m][j] for m in range(3)], scene, CONSTANTS) for j in range(self.k)]
                 # the error is that of the member that gave the chosen-distance source
                 pos = [members[es[j][1]][j] for j in range(self.k)]
+            err_base = None
             if fkind != "sim":
                 err = [round(math.hypot(pos[j][0] - sim[j][0], pos[j][1] - sim[j][1]), 4)
                        for j in range(self.k)]
+                if scene.goal_kind == "obj":     # #44: the base's forecast enters the score
+                    err_base = [round(math.hypot(pos[j][4] - sim[j][4], pos[j][5] - sim[j][5]), 4)
+                                for j in range(self.k)]
             if DEBUG["on"]:
                 if _fingerprint(world) != before:
                     raise SystemExit("scoring changed the real world")
@@ -269,6 +338,8 @@ def run(a) -> None:
             rec = {"chosen": best, "scores": [[s[0], round(s[1], 4)] for s in scores]}
             if err is not None:
                 rec["err_obj"] = err
+            if err_base is not None:
+                rec["err_base"] = err_base
             if fkind == "ens":
                 rec["err_members"] = [[round(math.hypot(members[m][j][0] - sim[j][0],
                                                         members[m][j][1] - sim[j][1]), 4)
@@ -319,7 +390,8 @@ def run(a) -> None:
             os.unlink(tmp.name)
     dt = time.time() - t0
     with open(os.path.join(a.out, "chooser.json"), "w") as f:
-        json.dump({"k": a.k, "policy": a.policy, "forecast": a.forecast, "horizon": H, "arrange": a.arrange, "disturb": a.disturb, "start": a.start, "limit": a.limit, "debug": bool(a.debug),
+        json.dump({"k": a.k, "policy": a.policy, "forecast": a.forecast, "horizon": H, "suite": a.suite,
+                   "arrange": a.arrange, "disturb": a.disturb, "start": a.start, "limit": a.limit, "debug": bool(a.debug),
                    "debug_scorings_checked": DEBUG["checked"], "wall_seconds": dt,
                    "replans": LOG}, f)
     print(f"k={a.k}: {dt:.1f} s, debug scorings checked {DEBUG['checked']}", flush=True)
@@ -493,10 +565,17 @@ def selfcheck(a) -> None:
     from toy_wm.world.scenes import object_half_width
 
     def mk(latched, ped_x, bx, bz, eff, ldx, ldz, shape="block"):
+        # body 1 (the other object) rests on the ground at x = 40, out of the way
         eng = types.SimpleNamespace(eff_x=eff[0], eff_z=eff[1], latched_idx=latched, latch_dx=ldx, latch_dz=ldz,
-                                    bodies=[types.SimpleNamespace(x=bx, z=bz)])
-        sc = types.SimpleNamespace(target_idx=0, ped_x=ped_x, objects=[types.SimpleNamespace(shape=shape)])
+                                    bodies=[types.SimpleNamespace(x=bx, z=bz),
+                                            types.SimpleNamespace(x=40.0, z=c.ground_z + c.block_half)])
+        sc = types.SimpleNamespace(target_idx=0, ped_x=ped_x, goal_kind="tile",
+                                   objects=[types.SimpleNamespace(shape=shape),
+                                            types.SimpleNamespace(shape="block")])
         return types.SimpleNamespace(engine=eng), sc
+
+    def kin4(*args):
+        return kin_positions(*args)[:4]
     half = object_half_width("block", c)
     ms = c.max_step
 
@@ -506,39 +585,39 @@ def selfcheck(a) -> None:
     # 1. latched, carried 4 steps right (x +4*ms), then released: lands on the pedestal top
     w, sc = mk(0, 30.0, 20.0, 10.0, (20.0, 10.0), 0.0, 0.0)
     pl = plan([(1, 0, 1)] * 4 + [(0, 0, 0)])
-    bx, bz, ex, ez = kin_positions(w, sc, pl, c)
+    bx, bz, ex, ez = kin4(w, sc, pl, c)
     assert abs(bx - (20 + 4 * ms)) < 1e-9 and bz == c.ground_z + c.ped_height + half, (bx, bz)
     assert abs(ex - (20 + 4 * ms)) < 1e-9
     # 2. same release with the pedestal far away: lands on the ground
     w, sc = mk(0, 50.0, 20.0, 10.0, (20.0, 10.0), 0.0, 0.0)
-    assert kin_positions(w, sc, pl, c)[1] == c.ground_z + half
+    assert kin4(w, sc, pl, c)[1] == c.ground_z + half
     # 3. never released: follows rigidly (with the latch offset), clamped with the gripper
     w, sc = mk(0, None, 56.0, 20.0, (56.5, 20.0), -0.5, 0.0)
-    bx, bz, ex, ez = kin_positions(w, sc, plan([(1, 0, 1)]), c)
+    bx, bz, ex, ez = kin4(w, sc, plan([(1, 0, 1)]), c)
     assert ex == c.eff_x_hi and abs(bx - (c.eff_x_hi - 0.5)) < 1e-9 and bz == 20.0
     # 4. an unlatched object stays, however the gripper moves or closes
     w, sc = mk(None, 30.0, 20.0, c.ground_z + half, (20.0, 10.0), 0.0, 0.0)
-    bx, bz, ex, ez = kin_positions(w, sc, plan([(1, 1, 1)] * 16), c)
+    bx, bz, ex, ez = kin4(w, sc, plan([(1, 1, 1)] * 16), c)
     assert (bx, bz) == (20.0, c.ground_z + half) and ex > 20.0
     # 5. latched to the OTHER body: the instructed object stays
     w, sc = mk(1, 30.0, 20.0, 10.0, (20.0, 10.0), 0.0, 0.0)
-    assert kin_positions(w, sc, plan([(1, 0, 1)] * 16), c)[:2] == (20.0, 10.0)
+    assert kin4(w, sc, plan([(1, 0, 1)] * 16), c)[:2] == (20.0, 10.0)
     # 6. release on the first step: the object does not move with the gripper
     w, sc = mk(0, 50.0, 20.0, 15.0, (20.0, 15.0), 0.0, 0.0)
-    bx, bz, _, _ = kin_positions(w, sc, plan([(1, 0, 0)]), c)
+    bx, bz, _, _ = kin4(w, sc, plan([(1, 0, 0)]), c)
     assert bx == 20.0 and bz == c.ground_z + half
     # 6b. 8-step read: a release at step 10 is not yet seen when only the first 8 steps are read
     w, sc = mk(0, 80.0, 20.0, 10.0, (20.0, 10.0), 0.0, 0.0)
     pl = plan([(1, 0, 1)] * 10 + [(0, 0, 0)])
-    bx, bz, ex, _ = kin_positions(w, sc, pl[:8], c)
+    bx, bz, ex, _ = kin4(w, sc, pl[:8], c)
     assert abs(bx - (20 + 8 * ms)) < 1e-9 and bz == 10.0 and abs(ex - bx) < 1e-9
-    bx, bz, _, _ = kin_positions(w, sc, pl, c)
+    bx, bz, _, _ = kin4(w, sc, pl, c)
     assert abs(bx - (20 + 10 * ms)) < 1e-9 and bz == c.ground_z + half
     print("kin hand cases: ok (7)")
     # 7. the gripper path equals the simulator's in free space (real World, open grip)
     from toy_wm.world.world import World
     from toy_wm.data.collect import any_scene_from_dict
-    with open(G.SUITE) as f:
+    with open("suites/suite_f5_heldout_v1.json") as f:
         sc4 = any_scene_from_dict(json.load(f)["scenes"][0]["scene"])
     rng = np.random.RandomState(0)
     worst = 0.0
@@ -548,7 +627,7 @@ def selfcheck(a) -> None:
         pl[:, 2] = 0.0
         sim = sim_positions(world, types.SimpleNamespace(target_idx=0), pl)
         kin = kin_positions(world, types.SimpleNamespace(target_idx=0, ped_x=getattr(sc4, "ped_x", None),
-                                                         objects=sc4.objects), pl, c)
+                                                         goal_kind="tile", objects=sc4.objects), pl, c)
         worst = max(worst, abs(sim[2] - kin[2]), abs(sim[3] - kin[3]))
     assert worst < 1e-6, worst
     print(f"kin gripper path vs simulator over 20 random open-grip plans: max |diff| {worst:.2e}")
@@ -567,6 +646,8 @@ def main() -> None:
                    help="sim | kin | oracle:<ckpt.pt> | wm:<ckpt.pt> | ens:<ckpt>,<ckpt>,<ckpt>")
     r.add_argument("--horizon", type=int, required=True, choices=(8, 16),
                    help="steps of each candidate forecast before positions are read")
+    r.add_argument("--suite", required=True,
+                   help="suite JSON (before #44 always suites/suite_f5_heldout_v1.json)")
     G.add_scene_args(r)
     r.add_argument("--debug", type=int, required=True, help="1: assert scoring leaves the live world unchanged")
     r.add_argument("--out", required=True)

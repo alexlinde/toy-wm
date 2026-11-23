@@ -24,7 +24,7 @@ for kind in onped ontile parked; do
     [ -f "$d/p$i/chooser.json" ] && continue
     rm -rf "$d/p$i"
     nice -n 5 uv run python research/artifacts/r9h_chooser.py run --k 1 --device cpu \
-      --threads "$THREADS" --start "$lo" --limit "$n" --forecast sim --horizon 8 \
+      --threads "$THREADS" --start "$lo" --limit "$n" --forecast sim --horizon 8 --suite suites/suite_f5_heldout_v1.json \
       --arrange "$kind" --disturb off --policy "$POLICY" --debug 0 \
       --out "$d/p$i" > "$d/p$i.log" 2>&1 &
     pids+=($!)

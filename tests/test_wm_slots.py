@@ -363,7 +363,7 @@ def test_oracle_slots_equal_the_pre_28_code():
 def test_chooser_wm_forecast_is_the_evaluators_roll(ds):
     """r9h_chooser's wm forecast = encode_raw of (frame t, frame t-1,
     proprio) rolled with each binarised plan, read at the instructed
-    colour's slot and the effector."""
+    colour's slot, the effector and the other object's slot (#44)."""
     import types
     sys.path.insert(0, os.path.join(ROOT, "research", "artifacts"))
     try:
@@ -381,7 +381,7 @@ def test_chooser_wm_forecast_is_the_evaluators_roll(ds):
     scene = types.SimpleNamespace(target_idx=1, objects=[
         types.SimpleNamespace(color_idx=0), types.SimpleNamespace(color_idx=2)])
     pos = H.wm_positions(m, frame, prev, prop, scene, plans, "cpu")
-    assert pos.shape == (3, 4)
+    assert pos.shape == (3, 6)
     with torch.no_grad():
         z = m.encode_raw(torch.from_numpy(frame[None]),
                          torch.from_numpy(prev[None]),
@@ -389,7 +389,7 @@ def test_chooser_wm_forecast_is_the_evaluators_roll(ds):
         bp = plans.copy()
         bp[:, :, 2] = (bp[:, :, 2] > 0.5).astype(np.float32)
         r = m.readout(m.rollout(z.expand(3, -1), torch.from_numpy(bp)))[:, -1]
-    want = (r[:, [4, 5, 8, 9]].numpy().astype(np.float64) + 1.0) * 32.0
+    want = (r[:, [4, 5, 8, 9, 0, 1]].numpy().astype(np.float64) + 1.0) * 32.0
     np.testing.assert_allclose(pos, want, atol=1e-4)
     # the candidates differ (the plan matters)
     assert np.abs(pos[0] - pos[1]).max() > 1e-4

@@ -38,12 +38,18 @@ web/fixtures/wm_io.json (committed): rows from recorded episodes of
 each set; for a set whose episodes carry an `arrange` kind, the first
 episode of each kind). Per row: frame t and frame t-1 (t-1 = t at t = 0,
 as the evaluator), raw proprio, the instruction ids, the instructed
-colour and the lab's goal point (r9h_chooser.goal_of), and from the lab
+colour, the other object's colour (`base_color`), the goal kind (tile |
+ped | obj) and the lab's goal point (r9h_chooser.goal_of; null for a
+stack, whose goal moves with the base: R9 #44), the per-candidate goal
+points the score measured to (`goals`, r9h_chooser.goal_at on each
+candidate's forecast: the fixed point repeated for a tile or the
+pedestal, the top of the forecast base for a stack), and from the lab
 code: z and its read-out; K candidate plans drawn as r9h_chooser draws
 them (policy --policy-ckpt, candidate 0 from the noise stream of record,
 candidate j from `.../cand{j}/...`, one batched DDIM-10 call) with their
 x_T; each candidate's z8 and read8 (binarised first 8 steps); the lab's
-positions (r9h_chooser.wm_positions), scores (score_of) and the chosen
+positions (r9h_chooser.wm_positions: obj_x, obj_z, eff_x, eff_z, base_x,
+base_z per candidate), scores (score_of) and the chosen
 index; and the recorded executed actions t..t+8 with their read8. Frames
 are stored once (a table indexed by the rows).
 
@@ -84,7 +90,7 @@ from toy_wm.wm.state import CHUNK, POS_SCALE, STATE_DIM, STATE_OBJ  # noqa: E402
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION  # noqa: E402
 from toy_wm.world.raster import OBS_PX                         # noqa: E402
 from toy_wm.world.rng import seed_from_path                    # noqa: E402
-from toy_wm.world.scenes4 import N_OBJ_COLORS                  # noqa: E402
+from toy_wm.world.scenes4 import DEST_OBJ, N_OBJ_COLORS        # noqa: E402
 
 PARITY_TOL = 1e-4      # ORT vs torch, normalised latent / read-out units
 POS_TOL_U = 1e-2       # ORT forecast vs the lab's wm_positions, world units
@@ -317,7 +323,7 @@ def main():
     for r in rows:
         scene = any_scene_from_dict(r["scene"])
         col = scene.objects[scene.target_idx].color_idx
-        goal = H.goal_of(scene, CONSTANTS)
+        goal = None if scene.goal_kind == "obj" else H.goal_of(scene, CONSTANTS)
         f = enc_feeds(r)
         z_o, read_o = se.run(["z", "read"], f)
         with torch.no_grad():
@@ -343,7 +349,7 @@ def main():
         # the lab's own forecast and choice (r9h_chooser's wm: path)
         pos_lab = np.asarray(H.wm_positions(model, r["frame"], r["prev"], r["proprio"],
                                             scene, chunks[:, :ROLL_STEPS], "cpu"))
-        pos_ort = denorm(read8_o[:, [2 * col, 2 * col + 1, STATE_OBJ, STATE_OBJ + 1]])
+        pos_ort = denorm(read8_o[:, H.read_columns(scene)])
         worst["pos_u"] = max(worst["pos_u"], float(np.abs(pos_ort - pos_lab).max()))
         scores, best = lab_choice(pos_lab, scene, CONSTANTS)
         scores_o, best_o = lab_choice(pos_ort, scene, CONSTANTS)
@@ -368,7 +374,12 @@ def main():
                                   for o in r["scene"]["objects"]],
                       "tile_xa": r["scene"]["tile_xa"], "tile_xb": r["scene"]["tile_xb"],
                       "tile_colors": r["scene"]["tile_colors"], "ped_x": r["scene"]["ped_x"]},
-            "target_color": int(col), "goal": [float(goal[0]), float(goal[1])],
+            "target_color": int(col),
+            "base_color": int(scene.objects[scene.base_idx].color_idx),
+            "goal_kind": scene.goal_kind,
+            "goal": None if goal is None else [float(goal[0]), float(goal[1])],
+            "goals": [[float(v) for v in H.goal_at(tuple(pp), scene, CONSTANTS)]
+                      for pp in pos_lab],
             "colors_in_scene": sorted(int(o["color_idx"]) for o in r["scene"]["objects"]),
             "z_b64": b64(z_t[0].astype(np.float32)), "read": read_t[0].tolist(),
             "k": a.k, "x_t_b64": b64(x_t.astype(np.float32)),
@@ -409,7 +420,11 @@ def main():
                                                                     STATE_OBJ + 2]},
         "pos_scale": POS_SCALE, "pos_shift": -1.0,
         "roll_steps": ROLL_STEPS,
-        "chooser": {"k": a.k, "cand_size": H.CAND_SIZE, "horizon": ROLL_STEPS},
+        "chooser": {"k": a.k, "cand_size": H.CAND_SIZE, "horizon": ROLL_STEPS,
+                    "positions": ["obj_x", "obj_z", "eff_x", "eff_z", "base_x", "base_z"],
+                    "dest_obj": DEST_OBJ,
+                    "stack_goal": "(base_x, base_z + half_base + half_target) on the "
+                                  "forecast base of each plan (R9 #44)"},
         "ckpt": {"path": rel(ckp), "sha256": sha256_file(a.ckpt), "step": ck.get("step"),
                  "seed": ck.get("seed")},
         "policy_ckpt": {"path": rel(pckp), "sha256": sha256_file(a.policy_ckpt),
