@@ -23,10 +23,14 @@ research/ before designing anything (LEARNINGS B11).
 ```bash
 uv run python -m pytest                       # ~80 s, must stay green
 uv run python scripts/make_suites.py --out-dir suites
-# demos (world v5). --task commanded|commanded_rec|commanded2; --bands is
-# trained | heldout | all, or pairing labels like red-cyan,green-ped
-# (commanded2: cells like red-cyan+green-ped). The POLICY takes one
-# instruction; commanded2 is teacher data / language-layer eval only.
+# demos (world v6: a block has a flat top, so a ball or a block can rest
+# on a block; R9 #44). --task commanded|commanded_rec|commanded2; --bands
+# is trained | heldout | all (placement instructions only), stack (a
+# scene's legal "A on the other object" instructions; teacher
+# teacher:auto4_v3 serves them), or pairing labels like
+# red-cyan,green-ped (commanded2: cells like red-cyan+green-ped). The
+# POLICY takes one instruction; commanded2 is teacher data /
+# language-layer eval only.
 uv run python -m toy_wm.data.collect --mode demos --task commanded \
     --episodes N --seed-namespace NS --bands trained \
     --policy teacher:auto4_v2 --action-noise 0.0 --out runs/DIR
@@ -49,7 +53,11 @@ uv run python -m toy_wm.train.train --demos instr:runs/DIR \
     --val-episodes 20 --warmup 500 --horizon 16
 # trained-policy eval (DDIM-10 is the only sampler) = collect --mode suite
 # --suite suites/suite_f5_*.json --policy ckpt:<path> --device cuda:0
-# --action-noise 0.0
+# --action-noise 0.0   (stacking: suites/suite_f5_stack_v1.json)
+# The policy of record (R9 #48, #52) is a second stage from a stage-1
+# checkpoint whose destination embedding was grown by
+# scripts/grow_dest_emb.py; its sets and steps are in those amendments,
+# its chain is research/artifacts/r9t_chain.sh.
 ```
 
 ## Iron rules (each one paid for upstream — see LEARNINGS)
