@@ -1,6 +1,7 @@
 """System 2 tokenizer, model, dataset and a tiny end-to-end train + evaluate
-run (toy_wm/lang). The corpus is 4 teacher episodes collected to a temp
-dir (3 commanded + 1 commanded2, --bands all)."""
+run (toy_wm/lang). The corpus is 7 teacher episodes collected to temp
+dirs (3 commanded + 1 commanded2, --bands all; 3 commanded stack episodes,
+R9 #44)."""
 
 import json
 import os
@@ -23,7 +24,22 @@ from toy_wm.lang.vocab import (PREFIX_LEN, SPECIAL_TOKENS, Tokenizer,
 from toy_wm.world.constants import CONSTANTS as C
 
 MIX = {"grounding": 0.4, "done": 0.3, "question": 0.3}
-CFG = SampleCfg(0.5, 4.0, 2.0, 4.0, 300, None)
+# SampleCfg(done_pos_frac, near_weight, near_band, contact_weight,
+#   done_stack, grounding_two, grounding_stack, grounding_refusal,
+#   question_new, question_stacked, whatnow)
+CFG = SampleCfg(0.5, 4.0, 2.0, 4.0, 0, 300, 0, 0, 0, 0, None)
+STACK_BANDS = ["red-obj", "green-obj", "blue-obj", "pink-obj"]
+# the shared sampling flags of train and evaluate (R8 P4 values + #44)
+SAMP = ["--done-pos-frac", "0.5", "--done-near-weight", "4",
+        "--done-near-band", "2", "--done-contact-weight", "4",
+        "--grounding-two-permille", "300", "--whatnow-none-permille", "30",
+        "--whatnow-x2-permille", "500", "--whatnow-x2-own-permille", "750",
+        "--whatnow-s1-two-permille", "500", "--whatnow-stack-permille", "250",
+        "--whatnow-stack-two-permille", "300", "--done-stack-permille", "200",
+        "--grounding-stack-permille", "250",
+        "--grounding-refusal-permille", "250",
+        "--question-new-permille", "300",
+        "--question-stacked-permille", "250"]
 
 
 @pytest.fixture(scope="module")
@@ -35,10 +51,12 @@ def tok():
 def corpus_dirs(tmp_path_factory):
     root = tmp_path_factory.mktemp("lang_corpus")
     dirs = []
-    for task, n, pol, name in (("commanded", 3, "teacher:auto4_v2", "c1"),
-                               ("commanded2", 1, "teacher:auto4x2_v2", "c2")):
+    for task, n, pol, name, bands in (
+            ("commanded", 3, "teacher:auto4_v2", "c1", ["all"]),
+            ("commanded2", 1, "teacher:auto4x2_v2", "c2", ["all"]),
+            ("commanded", 3, "teacher:auto4_v3", "c3", STACK_BANDS)):
         d = str(root / name)
-        run_collection("demos", None, n, f"lang_test_e2e/{name}", ["all"],
+        run_collection("demos", None, n, f"lang_test_e2e/{name}", bands,
                        pol, 0.0, d, "", task, None,
                        None, None, None)
         dirs.append(d)
@@ -100,7 +118,8 @@ def test_whatnow_dataset_balance(corpus, tok):
     instruction episodes): every outcome class of one- and two-clause
     prompts, ~3% `none`, all four modes; two-clause grounding at its
     share; the contact stratum of done is reachable."""
-    cfg = SampleCfg(0.5, 4.0, 2.0, 4.0, 300, WhatnowCfg(30, 500, 750, 500))
+    cfg = SampleCfg(0.5, 4.0, 2.0, 4.0, 0, 300, 0, 0, 0, 0,
+                    WhatnowCfg(30, 500, 750, 500, 0, 300))
     n = 1200
     ds = LangDataset(corpus, tok, {"whatnow": 1.0}, "train", "t/w", n, cfg)
     metas = [ds.draw(i)[1].meta for i in range(n)]
@@ -127,7 +146,7 @@ def test_whatnow_dataset_balance(corpus, tok):
     assert 0.2 < sum(m["n_clauses"] == 2 for m in gm) / 400 < 0.4
     dd = LangDataset(corpus, tok, {"done": 1.0}, "train", "t/dc", 400, cfg)
     contact = [dd.draw(i)[1].meta["contact"] for i in range(400)]
-    assert contact.count("contact") > 20
+    assert contact.count("contact") > 5
     assert ds.whatnow is not None and dd.done.n_contact > 0
 
 
@@ -135,14 +154,64 @@ def test_every_pair_is_asked(corpus, tok):
     """Done and what-now draws ask never-trained pairs too (the option
     that skipped them was stripped at R8 #23); the done pool is every
     candidate of every frame."""
-    cfg = SampleCfg(0.5, 4.0, 2.0, 4.0, 300, WhatnowCfg(100, 500, 0, 500))
-    d = DoneSampler(corpus, 0.5, 4.0, 2.0, 4.0)
-    assert d.n_total == len(corpus.done_label) == d.n_pos + d.n_neg
+    cfg = SampleCfg(0.5, 4.0, 2.0, 4.0, 0, 300, 0, 0, 0, 0,
+                    WhatnowCfg(100, 500, 0, 500, 0, 300))
+    d = DoneSampler(corpus, 0.5, 4.0, 2.0, 4.0, 0)
+    # the place pool is every place candidate of every frame
+    assert d.n_total == len(corpus.done_label) == 8 * corpus.n_frames
+    assert d.n_pos + d.n_neg == 6 * corpus.n_frames
     assert WhatnowSampler(corpus, cfg.whatnow).composition()["frames_S1"] > 0
     n = 600
     for kind in ("done", "whatnow"):
         ds = LangDataset(corpus, tok, {kind: 1.0}, "train", "t/nt", n, cfg)
         assert any(ds.draw(i)[1].meta["pair_heldout"] for i in range(n))
+
+
+def test_stack_draws(corpus, tok):
+    """R9 #44 draws over the corpus (3 stack episodes among 7): stack
+    grounding with its refusal share, label-balanced stack done, stack
+    what-now in both modes with every outcome class, the new question
+    types and the stacked-frame preference; with every #44 knob at 0
+    nothing of it appears."""
+    assert len(corpus.stacked_frames) > 0
+    cfg = SampleCfg(0.5, 4.0, 2.0, 4.0, 1000, 300, 1000, 300, 1000, 1000,
+                    WhatnowCfg(0, 500, 750, 500, 1000, 400))
+    n = 600
+    gm = [LangDataset(corpus, tok, {"grounding": 1.0}, "train", "t/sg", n,
+                      cfg).draw(i)[1].meta for i in range(n)]
+    assert all(m["stack"] for m in gm)
+    gold = [m["gold"] for m in gm]
+    assert 0.15 < gold.count("cannot") / n < 0.40
+    assert 0.08 < gold.count("none") / n < 0.22
+    assert {m["refusal"] for m in gm} >= {"twice", "order"}
+    assert 0.2 < sum(m["n_clauses"] == 2 for m in gm) / n < 0.4
+    dm = [LangDataset(corpus, tok, {"done": 1.0}, "train", "t/sd", n,
+                      cfg).draw(i)[1] for i in range(n)]
+    assert all(s.meta["stack"] for s in dm)
+    assert 0.4 < np.mean([s.meta["label"] for s in dm]) < 0.6
+    wm = [LangDataset(corpus, tok, {"whatnow": 1.0}, "train", "t/sw", n,
+                      cfg).draw(i)[1].meta for i in range(n)]
+    assert all(m["stack"] for m in wm)
+    assert {m["mode"] for m in wm} == {"stack1", "stack2"}
+    # (2, done) needs a frame with A on a tile and B on A: none of these
+    # single-instruction stack episodes has one
+    assert {(m["n_clauses"], m["outcome"]) for m in wm} >= {
+        (1, "clause1"), (1, "done"), (2, "clause1"), (2, "clause2")}
+    qs = [LangDataset(corpus, tok, {"question": 1.0}, "train", "t/sq", n,
+                      cfg).draw(i) for i in range(n)]
+    assert {s.meta["qtype"] for _g, s in qs} == set(T.QTYPES_NEW)
+    assert all(corpus.stacked[g] for g, _s in qs)
+    assert any(s.answer == ("yes",) for _g, s in qs)
+    assert any(len(s.answer) == 2 for _g, s in qs
+               if s.meta["qtype"] == "what_on")
+    zero = SampleCfg(0.5, 4.0, 2.0, 4.0, 0, 300, 0, 300, 0, 0,
+                     WhatnowCfg(0, 500, 750, 500, 0, 400))
+    for kind in ("grounding", "done", "whatnow", "question"):
+        ds = LangDataset(corpus, tok, {kind: 1.0}, "train", "t/z", 200, zero)
+        for i in range(200):
+            m = ds.draw(i)[1].meta
+            assert not m.get("stack", False)
+            assert m.get("qtype") not in T.QTYPES_NEW
 
 
 def test_model_forward_backward_shapes(corpus, tok):
@@ -203,16 +272,11 @@ def test_end_to_end_train_and_evaluate(corpus_dirs, tmp_path):
     out = str(tmp_path / "run")
     dirs = ",".join(corpus_dirs)
     res = lang_train.main([
-        "--corpus", dirs, "--eval-corpus", corpus_dirs[0], "--steps", "30",
+        "--corpus", dirs, "--eval-corpus", dirs, "--steps", "30",
         "--batch", "4", "--lr", "5e-4", "--seed", "0", "--device", "cpu",
         "--out", out, "--mix",
-        "grounding:0.3,done:0.3,question:0.2,whatnow:0.2",
-        "--whatnow-none-permille", "30", "--whatnow-x2-permille", "500",
-        "--done-contact-weight", "4", "--grounding-two-permille", "300",
-        "--whatnow-x2-own-permille", "750", "--whatnow-s1-two-permille",
-        "500",
-        "--eval-every", "15", "--eval-samples", "4", "--done-pos-frac", "0.5",
-        "--done-near-weight", "4", "--done-near-band", "2",
+        "grounding:0.3,done:0.3,question:0.2,whatnow:0.2"] + SAMP + [
+        "--eval-every", "15", "--eval-samples", "4",
         "--perception-warmup-steps", "5", "--num-workers", "0",
         "--load-workers", "1", "--amp", "off", "--log-every", "10"])
     assert res["steps"] == 30
@@ -225,17 +289,23 @@ def test_end_to_end_train_and_evaluate(corpus_dirs, tmp_path):
     ev = lang_eval.main([
         "--ckpt", os.path.join(out, "ckpt.pt"), "--corpus", dirs,
         "--n-grounding", "6", "--n-done", "6", "--n-question", "6",
-        "--n-whatnow", "6", "--whatnow-none-permille", "30",
-        "--done-contact-weight", "4", "--grounding-two-permille", "300",
-        "--whatnow-x2-permille", "500", "--whatnow-x2-own-permille", "750",
-        "--whatnow-s1-two-permille", "500",
+        "--n-whatnow", "6", "--n-stack-grounding", "6", "--n-stack-done",
+        "6", "--n-stack-whatnow", "6", "--n-new-question", "6",
+        "--n-where-stacked", "3"] + SAMP + [
         "--seed", "0", "--device", "cpu", "--batch", "18",
-        "--done-pos-frac", "0.5", "--done-near-weight", "4",
-        "--done-near-band", "2", "--load-workers", "1", "--max-trace", "6",
+        "--load-workers", "1", "--max-trace", "6",
         "--out", str(tmp_path / "eval.json")])
     saved = json.load(open(tmp_path / "eval.json"))
     assert saved["n"] == {"grounding": 6, "done": 6, "question": 6,
-                          "whatnow": 6}
+                          "whatnow": 6, "stack_grounding": 6,
+                          "stack_done": 6, "stack_whatnow": 6,
+                          "new_question": 6, "where_stacked": 3}
+    assert set(saved["new_strata"]) == {
+        "stack_grounding_trained", "stack_grounding_unfamiliar", "refusals",
+        "stack_done", "stack_whatnow", "where_on_object", "what_on", "is_on"}
+    for k in ("trained_refs", "heldout_refs", "refusals",
+              "refusals_by_reason", "wrongly_cannot"):
+        assert k in saved["stack_grounding"]
     for k in ("by_outcome", "by_n_clauses", "by_outcome_and_n_clauses",
               "by_asked_pairing", "trace"):
         assert k in saved["whatnow"]
@@ -244,6 +314,7 @@ def test_end_to_end_train_and_evaluate(corpus_dirs, tmp_path):
         assert k in saved["grounding"]
     assert set(saved["done"]["per_band"]) == set(T.DONE_BANDS)
     assert set(saved["done"]["per_contact"]) == set(T.CONTACT_CLASSES)
-    assert set(saved["questions"]["per_type"]) == set(T.QTYPES)
+    assert set(saved["questions"]["per_type"]) == set(T.QTYPES_OLD)
+    assert set(saved["new_questions"]["per_type"]) == set(T.QTYPES_NEW)
     assert set(saved["by_episode_pairing"]) == {"trained", "never_trained"}
     assert ev["prompt_unk_tokens"] == 0

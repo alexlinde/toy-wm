@@ -1,4 +1,5 @@
-"""Single-frame scene facts and the single-frame done rule (R8 amendment #9).
+"""Single-frame scene facts and the single-frame done rule (R8 amendment #9;
+stacking, R9 amendment #44).
 
 System 2 sees one frame, so its labels are what one frame shows:
 positions, colours, shapes, what rests on what, whether the grip is
@@ -17,7 +18,8 @@ starts at frame 0 (a takeover segment that begins mid-carry) has no
 decision frame; it takes argmin separation at frame 0. See held_track.
 
 Resting (Z_REST_SLACK is the one constant added here; it is the 0.5 u
-slack truth.make_tracker already uses for the pedestal's min_z):
+slack truth.make_tracker already uses for the pedestal's min_z), checked
+in this order, the first that holds:
   floor     not held, z <= ground_z + half + Z_REST_SLACK;
   pedestal  not held, |x - ped_x| <= ped_half_w + half (the engine's
             inflated pedestal footprint) and
@@ -28,18 +30,30 @@ slack truth.make_tracker already uses for the pedestal's min_z):
             not visible in one frame);
   a tile    on the floor and |x - tile_x| <= tol_success (tiles are >= 13 u
             apart, so at most one tile qualifies);
-  air       anything else (held, falling, stacked on the other object,
-            wedged against the pedestal side above the ground).
+  the other object (resting_on = the BASE's colour, an object colour;
+            object and tile colour names are disjoint)
+            not held, the base is a block, |x - x_base| <= block_half and
+            |z - (z_base + half_base + half)| <= Z_REST_SLACK: the x and z
+            conditions of truth's StackTracker without its speed term (as
+            for the pedestal). A ball is never a base (world v6: nothing
+            rests on a ball);
+  air       anything else (held, falling, wedged against the pedestal side
+            above the ground, perched off-centre on the other object).
+
+Destinations: a tile colour, `pedestal`, or an object colour (= on that
+object, the stack destination of amendment #44).
 
 Delivered (`delivered`, geometric): |x_obj - x_dest| <= tol_success, not
-held, and resting on the floor (tile destination) or on top of the
-pedestal (pedestal). For a tile this is exactly resting_on == that tile's
-colour. Used for resting_on, the "where" question and what-now's clause
-status.
+held, and resting_on == the destination (a tile colour: resting on the
+floor within tol_success of it; `pedestal`: resting on its top; an object
+colour: resting on that object, which already asks |dx| <= block_half <
+tol_success). Used for resting_on, the "where" question and what-now's
+clause status.
 
 Done (`finished`, the DONE task's label; R8 coordinator revision of #11):
 delivered AND let go of: the effector's surface is at least CLEAR_GAP from
-the object's (effector_separation, the engine's formula).
+the object's (effector_separation, the engine's formula). The same rule
+for a stack clause.
 """
 
 from dataclasses import dataclass
@@ -83,7 +97,8 @@ class ObjFact:
     x: float
     z: float
     held: bool
-    resting_on: str        # floor | pedestal | <tile colour name> | air
+    resting_on: str        # floor | pedestal | <tile colour name> |
+                           # <object colour name> (on that object) | air
 
 
 @dataclass(frozen=True)
@@ -205,10 +220,13 @@ def held_track(c: PhysicsConstants, info: SceneInfo, priv: np.ndarray,
     return out
 
 
-def _resting_on(c: PhysicsConstants, info: SceneInfo, i: int, x: float,
-                z: float, held: bool) -> str:
+def _resting_on(c: PhysicsConstants, info: SceneInfo, i: int, xs: list,
+                zs: list, held: bool) -> str:
+    """Resting state of object slot i (module docstring); xs, zs: both
+    objects' positions in this frame."""
     if held:
         return AIR
+    x, z = xs[i], zs[i]
     half = object_half_width(info.shapes[i], c)
     if z <= c.ground_z + half + Z_REST_SLACK:
         for tx, tc in zip(info.tile_x, info.tile_colours):
@@ -219,6 +237,10 @@ def _resting_on(c: PhysicsConstants, info: SceneInfo, i: int, x: float,
     if abs(x - info.ped_x) <= c.ped_half_w + half and \
             top - Z_REST_SLACK <= z <= top + Z_REST_SLACK:
         return PEDESTAL
+    b = 1 - i
+    if info.shapes[b] == "block" and abs(x - xs[b]) <= c.block_half and \
+            abs(z - (zs[b] + c.block_half + half)) <= Z_REST_SLACK:
+        return info.colours[b]
     return AIR
 
 
@@ -230,13 +252,13 @@ def frame_facts(c: PhysicsConstants, info: SceneInfo, priv_row,
     if held_idx not in (-1, 0, 1):
         raise ValueError(f"bad held_idx {held_idx!r}")
     objs = []
+    xs = [float(priv_row[2 + 5 * i]) for i in range(len(info.shapes))]
+    zs = [float(priv_row[3 + 5 * i]) for i in range(len(info.shapes))]
     for i in range(len(info.shapes)):
-        x = float(priv_row[2 + 5 * i])
-        z = float(priv_row[3 + 5 * i])
         held = held_idx == i
         objs.append(ObjFact(slot=i, colour=info.colours[i],
-                            shape=info.shapes[i], x=x, z=z, held=held,
-                            resting_on=_resting_on(c, info, i, x, z, held)))
+                            shape=info.shapes[i], x=xs[i], z=zs[i], held=held,
+                            resting_on=_resting_on(c, info, i, xs, zs, held)))
     tiles = tuple(TileFact(colour=tc, x=tx)
                   for tx, tc in zip(info.tile_x, info.tile_colours))
     return Facts(objects=tuple(objs), tiles=tiles, ped_x=info.ped_x,
@@ -246,13 +268,22 @@ def frame_facts(c: PhysicsConstants, info: SceneInfo, priv_row,
 
 
 def dest_x(facts: Facts, dest: str) -> float:
-    """x of a destination word: a present tile colour or 'pedestal'."""
+    """x of a destination word: a present tile colour, 'pedestal' or a
+    present object colour (on that object)."""
     if dest == PEDESTAL:
         return facts.ped_x
     for t in facts.tiles:
         if t.colour == dest:
             return t.x
+    for o in facts.objects:
+        if o.colour == dest:
+            return o.x
     raise ValueError(f"destination {dest!r} not in this frame")
+
+
+def is_stack_dest(dest: str) -> bool:
+    """True iff the destination word names an object (a stack clause)."""
+    return dest in OBJ_COLOR_NAMES
 
 
 def obj_by_colour(facts: Facts, colour: str) -> ObjFact:
@@ -268,11 +299,10 @@ def distance(facts: Facts, obj: ObjFact, dest: str) -> float:
 
 def delivered(c: PhysicsConstants, facts: Facts, obj: ObjFact,
               dest: str) -> bool:
-    """The single-frame done rule (module docstring)."""
+    """The single-frame done rule (module docstring); for a stack clause
+    (dest = an object colour) the object rests on that object."""
     if distance(facts, obj, dest) > c.tol_success or obj.held:
         return False
-    if dest == PEDESTAL:
-        return obj.resting_on == PEDESTAL
     return obj.resting_on == dest
 
 

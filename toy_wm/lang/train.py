@@ -16,7 +16,10 @@ grounding draws only the trained reference combinations).
       --done-contact-weight 4 --grounding-two-permille 300 \\
       --whatnow-none-permille 30 --whatnow-x2-permille 500 \\
       --whatnow-x2-own-permille 750 --whatnow-s1-two-permille 500 \\
-      --eval-every 500 \\
+      --whatnow-stack-permille 200 --whatnow-stack-two-permille 300 \\
+      --done-stack-permille 200 --grounding-stack-permille 250 \\
+      --grounding-refusal-permille 250 --question-new-permille 250 \\
+      --question-stacked-permille 250 --eval-every 500 \\
       --eval-samples 512 --done-pos-frac 0.5 --done-near-weight 4 \\
       --done-near-band 2 --perception-warmup-steps 0 --num-workers 4 \\
       --load-workers 4 --amp off
@@ -42,7 +45,8 @@ import torch
 from toy_wm.world.constants import CONSTANTS
 from toy_wm.lang import tasks
 from toy_wm.lang.data import (AUX_NAMES, Corpus, DoneSampler, LangDataset,
-                              WhatnowSampler, collate, parse_mixture)
+                              WhatnowSampler, collate, is_stack_cand,
+                              parse_mixture)
 from toy_wm.lang.evaluate import add_sampling_args, sample_cfg
 from toy_wm.lang.model import (ToyVLM, compute_weighted_loss, norm_frames,
                                save_checkpoint, standard_config)
@@ -140,13 +144,16 @@ def composition(corpus: Corpus) -> dict:
             "done_delivered": int(corpus.done_deliv.sum()),
             "done_delivered_in_contact": int(
                 (corpus.done_deliv & ~corpus.done_label).sum()),
+            "stack_episodes": sum(any(is_stack_cand(x) for x in e.own)
+                                  for e in eps),
+            "stacked_frames": int(len(corpus.stacked_frames)),
             "memory_bytes": corpus.memory_bytes()}
 
 
 def _done_comp(corpus: Corpus, cfg) -> dict:
     return DoneSampler(corpus, cfg.done_pos_frac, cfg.done_near_weight,
-                       cfg.done_near_band,
-                       cfg.done_contact_weight).composition()
+                       cfg.done_near_band, cfg.done_contact_weight,
+                       cfg.done_stack_permille).composition()
 
 
 def main(argv: list) -> dict:
@@ -190,6 +197,7 @@ def main(argv: list) -> dict:
     mix = parse_mixture(a.mix)
     with_wn = mix.get("whatnow", 0) > 0
     cfg = sample_cfg(a, with_wn)               # training and validation
+    cfg.validate()
     wcfg = cfg.whatnow
     tok = Tokenizer.from_words(tasks.declared_words())
     t0 = time.time()

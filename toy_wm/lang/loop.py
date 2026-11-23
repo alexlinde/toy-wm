@@ -1,8 +1,11 @@
 """System 2 drives the policy (R8 amendment #11 as revised by the
 coordinator: parse once, then monitor; nothing else is hand-written).
 
-  t = 0      grounding(words, frame) -> one or two pairs (`none` or an
-             answer that is not one or two pairs: refusal). The pairs are
+  t = 0      grounding(words, frame) -> one or two pairs (`none`,
+             `cannot` (a stack that is not allowed, amendment #44) or an
+             answer that is not one or two pairs: refusal). A pair's
+             destination is a tile colour, `pedestal`, or an object colour
+             (on that object: the policy's DEST_OBJ). The pairs are
              written into the fixed canonical template
              `<colour> on <dest>` [`then <colour> on <dest>`]
              (tasks.canonical_prompt); every what-now call from here on
@@ -16,14 +19,15 @@ coordinator: parse once, then monitor; nothing else is hand-written).
              pair starts a fresh plan from the current observation; the
              same pair continues the current one), or `done` -> the still
              period (below);
-  `none` (or a malformed answer) at a what-now call ends the episode as a
-  refusal; reaching t_max (150 single / 300 two-instruction) first ends it
-  as a timeout.
+  `none` / `cannot` (or a malformed answer) at a what-now call ends the
+  episode as a refusal; reaching t_max (150 single / 300 two-instruction)
+  first ends it as a timeout.
 
 Still period and system success (truth): after the final `done` the
 effector holds still (zero motion, grip command unchanged) and the scene's
 standard tracker (make_tracker: tol_success, settled, hold_steps
-consecutive steps; Commanded2Tracker for two-instruction rows), fresh at
+consecutive steps; StackTracker for a stack row; Commanded2Tracker for
+two-instruction rows), fresh at
 the declaration, is stepped on each still step. The episode ends when it
 fires (success) or after 2 x hold_steps still steps without firing (false
 done).
@@ -49,13 +53,14 @@ import torch
 from toy_wm.eval.truth import make_tracker
 from toy_wm.lang import tasks
 from toy_wm.lang.facts import (PEDESTAL, delivered, finished, frame_facts,
-                               scene_info)
+                               is_stack_dest, scene_info)
 from toy_wm.lang.model import predict
 from toy_wm.teachers.base import PHASE_NONE
 from toy_wm.world.rng import rng_for
-from toy_wm.world.scenes4 import (DEST_PED, OBJ_COLOR_NAMES,
+from toy_wm.world.scenes4 import (DEST_OBJ, DEST_PED, OBJ_COLOR_NAMES,
                                   TILE_COLOR_NAMES, Scene4Spec,
-                                  bind_instruction, scene4_to_dict)
+                                  bind_instruction, scene4_to_dict,
+                                  stack_legal)
 from toy_wm.world.world import ObsGoal, World
 
 TERM_DONE = "done"
@@ -74,7 +79,7 @@ MISSED_DONE_RUN = 16
 STILL_CAP_FACTOR = 2
 MAX_ANSWER = 6             # answer tokens decoded at most (answers <= 5)
 STAGE_NONE = 255
-GOAL_SLOT_OF_CODE = ("tile_a", "tile_b", "ped")
+GOAL_SLOT_OF_CODE = ("tile_a", "tile_b", "ped", "obj")
 # a suite row's words come from rng_for(WORDS_STREAM + scene id): one draw
 # per row, the same under either reference split
 WORDS_STREAM = "lang/system_words/"
@@ -84,37 +89,48 @@ WORDS_STREAM = "lang/system_words/"
 
 def pair_ids(pair: tuple) -> np.ndarray:
     """(object colour, destination word) -> the policy's int64 [2] ids
-    [object colour id, destination id] (DEST_PED for `pedestal`)."""
+    [object colour id, destination id] (DEST_PED for `pedestal`, DEST_OBJ
+    for an object colour: on the other object)."""
     oc, dw = pair
-    return np.array([OBJ_COLOR_NAMES.index(oc),
-                     DEST_PED if dw == PEDESTAL
-                     else TILE_COLOR_NAMES.index(dw)], dtype=np.int64)
+    if dw == PEDESTAL:
+        d = DEST_PED
+    elif is_stack_dest(dw):
+        d = DEST_OBJ
+    else:
+        d = TILE_COLOR_NAMES.index(dw)
+    return np.array([OBJ_COLOR_NAMES.index(oc), d], dtype=np.int64)
 
 
 def classify_whatnow(answer: tuple) -> tuple:
     """A what-now answer -> ("pair", (colour, dest)) | ("done", None) |
-    ("none", None) | ("malformed", None)."""
+    ("none", None) | ("cannot", None) | ("malformed", None)."""
     answer = tuple(answer)
     if answer == (tasks.DONE,):
         return "done", None
     if answer == (tasks.NONE,):
         return "none", None
+    if answer == (tasks.CANNOT,):
+        return "cannot", None
     if len(answer) == 2 and _is_pair(*answer):
         return "pair", answer
     return "malformed", None
 
 
 def _is_pair(oc, dw) -> bool:
-    return oc in tasks.OBJ_COLOURS and (dw in tasks.TILE_COLOURS
-                                        or dw == PEDESTAL)
+    return oc in tasks.OBJ_COLOURS and (
+        dw in tasks.TILE_COLOURS or dw == PEDESTAL
+        or (dw in tasks.OBJ_COLOURS and dw != oc))
 
 
 def classify_grounding(answer: tuple) -> tuple:
     """A grounding answer -> ("pairs", [pair, ...]) for `<c> <d>` or
-    `<c> <d> then <c> <d>` | ("none", None) | ("malformed", None)."""
+    `<c> <d> then <c> <d>` | ("none", None) | ("cannot", None) |
+    ("malformed", None)."""
     answer = tuple(answer)
     if answer == (tasks.NONE,):
         return "none", None
+    if answer == (tasks.CANNOT,):
+        return "cannot", None
     if len(answer) == 2 and _is_pair(*answer):
         return "pairs", [answer]
     if len(answer) == 5 and answer[2] == tasks.THEN and _is_pair(
@@ -133,6 +149,8 @@ def true_pairs(scene) -> tuple:
         oc = OBJ_COLOR_NAMES[scene.objects[o].color_idx]
         if g == "ped":
             dw = PEDESTAL
+        elif g == "obj":
+            dw = OBJ_COLOR_NAMES[scene.objects[1 - o].color_idx]
         else:
             dw = TILE_COLOR_NAMES[scene.tile_colors[0 if g == "tile_a"
                                                     else 1]]
@@ -271,7 +289,8 @@ class TeacherLow:
     issued pair (bind_instruction, as collect binds a demo / suite scene),
     fed ObservableState with `goals` = the issued pair's goal. A fresh
     teacher per issued pair (teachers are stateless). A pair the scene
-    cannot bind (absent colour) leaves the effector still."""
+    cannot bind (absent colour, a stack on a ball) leaves the effector
+    still."""
 
     pixel = False
 
@@ -299,6 +318,11 @@ class TeacherLow:
                      if o.color_idx == cid), None)
         if dw == PEDESTAL:
             goal = "ped"
+        elif is_stack_dest(dw):
+            bid = OBJ_COLOR_NAMES.index(dw)
+            goal = "obj" if slot is not None and \
+                self.base.objects[1 - slot].color_idx == bid and \
+                stack_legal(self.base, slot) else None
         else:
             tid = TILE_COLOR_NAMES.index(dw)
             goal = next((GOAL_SLOT_OF_CODE[k] for k in (0, 1)
@@ -398,7 +422,7 @@ def run_episode(c, scene, low, s2, clauses: list, cadence: int,
                       and pair not in st["grounded"]})
         if kind == "done":
             st["term"] = TERM_DONE
-        elif kind in ("none", "malformed"):
+        elif kind in ("none", "cannot", "malformed"):
             st["term"], st["reason"] = TERM_REFUSED, f"whatnow_{kind}"
         else:
             switch = pair != st["pair"]
@@ -441,7 +465,8 @@ def run_episode(c, scene, low, s2, clauses: list, cadence: int,
         yes = tuple(ans) == ("yes",)
         st["consec"] = st["consec"] + 1 if yes else 0
         obj = next((o for o in f.objects if o.colour == oc), None)
-        dest_ok = dw == PEDESTAL or any(u.colour == dw for u in f.tiles)
+        dest_ok = dw == PEDESTAL or any(u.colour == dw for u in f.tiles) \
+            or any(o.colour == dw for o in f.objects)
         present = obj is not None and dest_ok
         truth = bool(present and finished(c, f, obj, dw))
         counted = st["consec"] >= K_DONE

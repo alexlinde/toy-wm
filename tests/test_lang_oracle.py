@@ -6,7 +6,10 @@ The oracle is written separately from toy_wm/lang/tasks.py: references
 are resolved by quantifiers over (object, destination) candidates rather
 than by sorting, the enumeration is rebuilt from raw state rows, and the
 done label is recomputed from positions, rest heights and the engine's
-latched body (recorded from the live engine, not replayed)."""
+latched body (recorded from the live engine, not replayed). R9 #44: the
+corpus also has 20 single and 6 two-instruction stack episodes (--bands
+stack); grounding is also asked with stack clauses (object destinations,
+the refusal `cannot`) and the questions include what_on / is_on."""
 
 import math
 
@@ -56,8 +59,12 @@ def corpus():
     eps = []
     s1, _ = demo_scenes("commanded", "lang_test/c1", 60, ["all"], frozenset())
     s2, _ = demo_scenes("commanded2", "lang_test/c2", 20, ["all"], frozenset())
-    for sc, pol in [(s, "teacher:auto4_v2") for s in s1] + \
-            [(s, "teacher:auto4x2_v2") for s in s2]:
+    s3, _ = demo_scenes("commanded", "lang_test/c3", 20, ["stack"],
+                        frozenset())
+    s4, _ = demo_scenes("commanded2", "lang_test/c4", 6, ["stack"],
+                        frozenset())
+    for sc, pol in [(s, "teacher:auto4_v2") for s in s1 + s3] + \
+            [(s, "teacher:auto4x2_v2") for s in s2 + s4]:
         priv, prop, lat, ok = _simulate(sc, pol)
         eps.append({"scene": scene4_to_dict(sc), "task": sc, "priv": priv,
                     "prop": prop, "latched": lat, "success": ok})
@@ -115,6 +122,8 @@ def oracle_dest(f, phrase):
     w = list(phrase[1:])
     if w == ["pedestal"]:
         return "pedestal"
+    if w[-1] != "tile" and w[0] != "tile":
+        return oracle_object(f, phrase)      # an object destination
     tiles = list(f.tiles)
     p = _ux(f.ped_x)
 
@@ -148,6 +157,24 @@ def oracle_enum(e, t):
     return out + ["pedestal", "at", str(_ux(sc["ped_x"])), "."]
 
 
+def oracle_on_other(e, t, slot):
+    """Resting on the other object (raw state): not held, the other a
+    block, centre within 4 u of its centre, height within 0.5 u of
+    resting on its top (and not resting on the floor or pedestal)."""
+    sc, row = e["scene"], e["priv"][t]
+    b = 1 - slot
+    if e["latched"][t] == slot or sc["objects"][b]["shape"] != "block":
+        return False
+    x, z = float(row[2 + 5 * slot]), float(row[3 + 5 * slot])
+    xb, zb = float(row[2 + 5 * b]), float(row[3 + 5 * b])
+    half = 4.0 if sc["objects"][slot]["shape"] == "block" else C.ball_radius
+    on_floor = z <= C.ground_z + half + 0.5
+    on_ped = abs(x - sc["ped_x"]) <= C.ped_half_w + half and abs(
+        z - (C.ground_z + C.ped_height + half)) <= 0.5
+    return not on_floor and not on_ped and abs(x - xb) <= 4.0 and \
+        abs(z - (zb + 4.0 + half)) <= 0.5
+
+
 def oracle_delivered(e, t, slot, dest):
     """Geometric delivery from raw positions and the engine-recorded
     latched body."""
@@ -156,6 +183,9 @@ def oracle_delivered(e, t, slot, dest):
     half = 4.0 if sc["objects"][slot]["shape"] == "block" else C.ball_radius
     if e["latched"][t] == slot:
         return False
+    if dest in OBJ_COLOR_NAMES:
+        return OBJ_COLOR_NAMES[sc["objects"][1 - slot]["color_idx"]] == \
+            dest and oracle_on_other(e, t, slot)
     if dest == "pedestal":
         top = C.ground_z + C.ped_height + half
         return abs(x - sc["ped_x"]) <= 5.0 and abs(z - top) <= 0.5
@@ -217,8 +247,9 @@ def test_success_frames_are_delivered(corpus):
         pairs = task.pairs if hasattr(task, "pairs") else (
             (task.obj_slot, task.goal_slot),)
         for slot, goal in pairs:
-            dest = "pedestal" if goal == "ped" else f.tiles[
-                0 if goal == "tile_a" else 1].colour
+            dest = ("pedestal" if goal == "ped" else
+                    f.objects[1 - slot].colour if goal == "obj" else
+                    f.tiles[0 if goal == "tile_a" else 1].colour)
             assert F.delivered(C, f, f.objects[slot], dest), (e["scene"],
                                                               slot, dest)
             n += 1
@@ -236,6 +267,23 @@ def _split_clauses(prompt):
     return parts + [tuple(cur)]
 
 
+def oracle_refusal(f, pairs):
+    """Stack legality written out by cases: the first stack clause that
+    names its own object, a ball base, or (two clauses) is not the second
+    clause on the first clause's object."""
+    shapes = {o.colour: o.shape for o in f.objects}
+    for k, (oc, dw) in enumerate(pairs):
+        if dw not in OBJ_COLOR_NAMES:
+            continue
+        if oc == dw:
+            return [oc, "twice", "."]
+        if shapes[dw] == "ball":
+            return [dw, "is", "a", "ball", "."]
+        if len(pairs) == 2 and not (k == 1 and pairs[0][0] == dw):
+            return [dw, "not", "first", "."]
+    return None
+
+
 def oracle_grounding(e, t, f, prompt):
     trace, pairs, ok = oracle_enum(e, t), [], True
     for words in _split_clauses(prompt):
@@ -248,24 +296,34 @@ def oracle_grounding(e, t, f, prompt):
         pairs.append((oc, dw))
     if not ok:
         return trace, ["none"], pairs
+    why = oracle_refusal(f, pairs)
+    if why is not None:
+        return trace + why, ["cannot"], pairs
     ans = list(pairs[0]) + (["then"] + list(pairs[1]) if len(pairs) > 1
                             else [])
     return trace, ans, pairs
 
 
 def test_grounding_matches_oracle(frames):
-    n_invalid = n = n_two = 0
+    n_invalid = n = n_two = n_stack = n_cannot = 0
     for k, (e, t, f) in enumerate(frames):
         for split in T.SPLITS:
-            s = T.gen_grounding(f, rng_for(f"lt/g/{split}/{k}"), split, 300)
+            s = T.gen_grounding(f, rng_for(f"lt/g/{split}/{k}"), split, 300,
+                                200, 300)
             tr, ans, pairs = oracle_grounding(e, t, f, s.prompt)
             assert list(s.answer) == ans, (s, f)
             assert list(s.trace) == tr, (s.trace, tr)
             assert len(s.answer) <= T.MAX_ANSWER_WORDS
             combos = [tuple(x.split("+")) for x in s.meta["combos"]]
             assert len(combos) == s.meta["n_clauses"] == len(pairs)
-            assert all((cb in T.HELDOUT_COMBOS) == (split == "heldout_refs")
+            held = T.HELDOUT_COMBOS + T.HELDOUT_STACK_COMBOS
+            assert all((cb in held) == (split == "heldout_refs")
                        for cb in combos)
+            n += 1
+            if s.meta["stack"]:
+                n_stack += 1
+                n_cannot += ans == ["cannot"]
+                continue
             if ans != ["none"]:
                 ids = [(OBJ_COLOR_NAMES.index(oc),
                         4 if dw == "pedestal" else TILE_COLOR_NAMES.index(dw))
@@ -277,19 +335,21 @@ def test_grounding_matches_oracle(frames):
                     assert pairs[0][1] != pairs[1][1]
             n_invalid += ans == ["none"]
             n_two += len(pairs) == 2
-            n += 1
-    assert 0.10 <= n_invalid / n <= 0.20, n_invalid / n
-    assert 0.22 <= n_two / n <= 0.38, n_two / n
+    n_place = n - n_stack
+    assert 0.10 <= n_invalid / n_place <= 0.20, n_invalid / n_place
+    assert 0.22 <= n_two / n_place <= 0.38, n_two / n_place
+    assert 0.14 <= n_stack / n <= 0.26 and n_cannot > 20, (n_stack, n_cannot)
 
 
 def test_language_holdout_never_in_train_split(frames):
     seen = set()
     for k, (_e, _t, f) in enumerate(frames):
         for j in range(5):
-            s = T.gen_grounding(f, rng_for(f"lt/h/{k}/{j}"), "train", 300)
+            s = T.gen_grounding(f, rng_for(f"lt/h/{k}/{j}"), "train", 300,
+                                300, 300)
             seen |= {tuple(x.split("+")) for x in s.meta["combos"]}
-    assert not seen & set(T.HELDOUT_COMBOS)
-    assert seen == set(T.TRAIN_COMBOS)
+    assert not seen & set(T.HELDOUT_COMBOS + T.HELDOUT_STACK_COMBOS)
+    assert seen == set(T.TRAIN_COMBOS + T.TRAIN_STACK_COMBOS)
 
 
 def test_done_matches_oracle(frames):
@@ -313,6 +373,8 @@ def test_done_matches_oracle(frames):
             n_contact += want_c == "contact"
             assert dist == pytest.approx(abs(
                 f.objects[slot].x - (f.ped_x if dest == "pedestal" else
+                                     f.objects[1 - slot].x
+                                     if dest in OBJ_COLOR_NAMES else
                                      next(u.x for u in f.tiles
                                           if u.colour == dest))))
             n_yes += label
@@ -350,8 +412,12 @@ def _oracle_question(e, t, f, p):
                 on = [d for d in [u.colour for u in tiles] + ["pedestal"]
                       if oracle_delivered(e, t, slot, d)]
                 half = 4.0
+                other = objs[1 - slot]
                 if on and on[0] != "pedestal":
                     st, a = ["on", on[0], "tile"], on[0]
+                elif oracle_on_other(e, t, slot):
+                    st, a = ["on", other.colour, other.shape], [
+                        other.colour, other.shape]
                 elif o.z <= C.ground_z + half + 0.5:
                     st, a = ["on", "floor"], "floor"
                 elif abs(o.x - f.ped_x) <= C.ped_half_w + half and abs(
@@ -359,7 +425,11 @@ def _oracle_question(e, t, f, p):
                     st, a = ["on", "pedestal"], "pedestal"
                 else:
                     st, a = ["in", "air"], "air"
-        return ["the", col, n, "is"] + st + ["."], [a]
+        return ["the", col, n, "is"] + st + ["."], (a if isinstance(a, list)
+                                                   else [a])
+    if p[:3] == ("what", "is", "on") or (p[:2] == ("is", "the")
+                                         and p[4] == "on"):
+        return _oracle_on_question(e, t, f, p)
     if p[-1] == "holding":
         h = int(e["latched"][t])
         if h < 0:
@@ -381,6 +451,55 @@ def _oracle_question(e, t, f, p):
     raise AssertionError(f"unparsed question {p}")
 
 
+def _oracle_rests_on(e, t, f, o):
+    """What object o rests on, from raw state: a tile colour, `pedestal`,
+    the other object's colour, or None (floor, held, air)."""
+    sc, row, slot = e["scene"], e["priv"][t], o.slot
+    if e["latched"][t] == slot:
+        return None
+    x, z = float(row[2 + 5 * slot]), float(row[3 + 5 * slot])
+    if z <= C.ground_z + 4.0 + 0.5:
+        return next((u.colour for u in f.tiles
+                     if abs(x - u.x) <= C.tol_success), None)
+    if abs(x - sc["ped_x"]) <= C.ped_half_w + 4.0 and abs(
+            z - (C.ground_z + C.ped_height + 4.0)) <= 0.5:
+        return "pedestal"
+    return f.objects[1 - slot].colour if oracle_on_other(e, t, slot) \
+        else None
+
+
+def _oracle_ref(f, ref):
+    """(present, key) of a pedestal / tile / object reference."""
+    if ref == ("the", "pedestal"):
+        return True, "pedestal"
+    if ref[2] == "tile":
+        return any(u.colour == ref[1] for u in f.tiles), ref[1]
+    return any(o.colour == ref[1] and _shape_ok(o, ref[2])
+               for o in f.objects), ref[1]
+
+
+def _oracle_on_question(e, t, f, p):
+    if p[0] == "what":
+        ref = p[3:]
+        present, key = _oracle_ref(f, ref)
+        if not present:
+            return list(ref) + ["is", "none", "."], ["none"]
+        on = [o for o in f.objects if _oracle_rests_on(e, t, f, o) == key]
+        a = (["nothing"] if not on else ["two"] if len(on) > 1
+             else [on[0].colour, on[0].shape])
+        return ["on"] + list(ref) + ["is"] + a + ["."], a
+    col, sw, ref = p[2], p[3], p[5:]
+    subj = [o for o in f.objects if o.colour == col and _shape_ok(o, sw)]
+    present, key = _oracle_ref(f, ref)
+    if not subj:
+        return ["the", col, sw, "is", "none", "."], ["none"]
+    if not present:
+        return list(ref) + ["is", "none", "."], ["none"]
+    where, _a = _oracle_question(e, t, f, ("where", "is", "the", col, sw))
+    return where, ["yes" if _oracle_rests_on(e, t, f, subj[0]) == key
+                   else "no"]
+
+
 def test_questions_match_oracle(frames):
     seen = set()
     for k, (e, t, f) in enumerate(frames):
@@ -395,8 +514,14 @@ def test_questions_match_oracle(frames):
     for want in [("exist_is", ("yes",)), ("exist_is", ("no",)),
                  ("count", ("0",)), ("count", ("1",)), ("count", ("2",)),
                  ("holding", ("nothing",)), ("where", ("held",)),
-                 ("where", ("floor",)), ("colour_of_shape", ("two",))]:
+                 ("where", ("floor",)), ("colour_of_shape", ("two",)),
+                 ("is_on", ("yes",)), ("is_on", ("no",)),
+                 ("is_on", ("none",)), ("what_on", ("nothing",)),
+                 ("what_on", ("none",))]:
         assert want in seen, want
+    # an object resting on the other object is asked about and answered
+    assert any(q == "where" and len(a) == 2 for q, a in seen)
+    assert any(q == "what_on" and len(a) == 2 for q, a in seen)
 
 
 def test_vocabulary_closure_and_lengths(frames):
@@ -405,9 +530,9 @@ def test_vocabulary_closure_and_lengths(frames):
     longest = 0
     for k, (_e, _t, f) in enumerate(frames):
         rng = rng_for(f"lt/v/{k}")
-        for s in (T.gen_grounding(f, rng, "train", 500),
-                  T.gen_grounding(f, rng, "heldout_refs", 500),
-                  T.gen_done(C, f, rng), T.gen_question(f, rng)):
+        for s in (T.gen_grounding(f, rng, "train", 500, 300, 300),
+                  T.gen_grounding(f, rng, "heldout_refs", 500, 300, 300),
+                  T.gen_done(C, f, rng), T.gen_question(f, rng, 300)):
             used = set(s.prompt) | set(s.answer) | set(s.trace or ())
             assert used <= words, used - words
             assert len(s.answer) <= T.MAX_ANSWER_WORDS
@@ -420,9 +545,9 @@ def test_vocabulary_closure_and_lengths(frames):
 
 def test_generators_are_deterministic(frames):
     _e, _t, f = frames[0]
-    for mk in (lambda r: T.gen_grounding(f, r, "train", 300),
+    for mk in (lambda r: T.gen_grounding(f, r, "train", 300, 300, 300),
                lambda r: T.gen_done(C, f, r),
-               lambda r: T.gen_question(f, r)):
+               lambda r: T.gen_question(f, r, 300)):
         assert mk(rng_for("lt/det")) == mk(rng_for("lt/det"))
 
 
@@ -437,8 +562,10 @@ def _own_pairs(e):
     out = []
     for o, g in slots:
         col = OBJ_COLOR_NAMES[sc["objects"][o]["color_idx"]]
-        dest = "pedestal" if g == "ped" else TILE_COLOR_NAMES[
-            sc["tile_colors"][0 if g == "tile_a" else 1]]
+        dest = ("pedestal" if g == "ped" else
+                OBJ_COLOR_NAMES[sc["objects"][1 - o]["color_idx"]]
+                if g == "obj" else TILE_COLOR_NAMES[
+                    sc["tile_colors"][0 if g == "tile_a" else 1]])
         out.append((col, dest))
     return out
 
@@ -457,6 +584,9 @@ def oracle_whatnow(e, t, f, prompt):
         for w in (cl[0], cl[2]):
             if w != "pedestal" and w not in objs and w not in tiles:
                 return trace + [w, "is", "none", "."], ["none"]
+    why = oracle_refusal(f, [(cl[0], cl[2]) for cl in clauses])
+    if why is not None:
+        return trace + why, ["cannot"]
     for oc, _on, dw in clauses:
         ok = oracle_delivered(e, t, objs.index(oc), dw)
         trace += [oc, "on", dw, "is"] + ([] if ok else ["not"]) + [
@@ -473,8 +603,9 @@ def _all_pairs(f):
 
 def test_whatnow_matches_oracle(frames):
     """>= 300 frames (two-instruction teacher frames included): the
-    episode's own instruction(s), random valid clause pairs, single
-    clauses and clauses naming an absent colour."""
+    episode's own instruction(s) (stack ones included), random valid clause
+    pairs, single clauses, clauses naming an absent colour, and allowed
+    stack prompts (single and the two-clause form)."""
     seen, n_x2 = {}, 0
     for k, (e, t, f) in enumerate(frames):
         own = _own_pairs(e)
@@ -486,6 +617,11 @@ def test_whatnow_matches_oracle(frames):
                 (cells[r.integers(len(cells))], -1),
                 (cells[r.integers(len(cells))], int(r.integers(2))),
                 ((allp[r.integers(len(allp))],), 0)]
+        sp, sc2 = T.stack_pairs(f), T.stack_cells(f)
+        if sp:
+            asks += [((sp[r.integers(len(sp))],), -1),
+                     (sc2[r.integers(len(sc2))], -1),
+                     (sc2[r.integers(len(sc2))], int(r.integers(2)))]
         for j, (targets, bad) in enumerate(asks):
             s = T.gen_whatnow(C, f, rng_for(f"lt/w/{k}/{j}"), targets, bad)
             tr, ans = oracle_whatnow(e, t, f, s.prompt)
@@ -514,7 +650,8 @@ def test_oracle_answerers_parse_back(frames):
     --lang-ckpt oracle) answer generated prompts as the generators
     labelled them."""
     for k, (e, _t, f) in enumerate(frames[:120]):
-        g = T.gen_grounding(f, rng_for(f"lt/gp/{k}"), "train", 500)
+        g = T.gen_grounding(f, rng_for(f"lt/gp/{k}"), "train", 500, 300,
+                            300)
         assert T.oracle_grounding(f, g.prompt) == g
         s = T.gen_whatnow(C, f, rng_for(f"lt/wp/{k}"), tuple(_own_pairs(e)),
                           -1)

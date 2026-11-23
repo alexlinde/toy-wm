@@ -23,6 +23,7 @@ from toy_wm.world.scenes import load_suite  # noqa: E402
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SUITE1 = os.path.join(REPO, "suites", "suite_f5_dev_v1.json")
 SUITE2 = os.path.join(REPO, "suites", "suite_f5x2_dev_v1.json")
+SUITE_STACK = os.path.join(REPO, "suites", "suite_f5_stack_v1.json")
 
 
 def _scene(path, i):
@@ -193,8 +194,10 @@ def test_refusals(row1):
     sc, clauses = row1
     truth = " ".join(L.true_pairs(sc)[0])
     for g, w, reason in (("none", "done", "grounding_none"),
+                         ("cannot", "done", "grounding_cannot"),
                          ("red", "done", "grounding_malformed"),
                          (truth, "none", "whatnow_none"),
+                         (truth, "cannot", "whatnow_cannot"),
                          (truth, "yellow red", "whatnow_malformed"),
                          (truth, "the blob", "whatnow_malformed")):
         rec, arr = _run(sc, clauses, FakeS2(g, [w], ["no"]), FakeLow(0.0))
@@ -362,6 +365,30 @@ def test_oracle_teacher_end_to_end(tmp_path):
                          60))
 
 
+def test_stack_rows_oracle_teacher(tmp_path):
+    """R9 #44: on stacking-census rows the words name the stack (an object
+    destination), the true pair maps to DEST_OBJ, and oracle System 2 +
+    the teacher stack the object (the loop's done truth and the still
+    period's StackTracker agree)."""
+    sc = _scene(SUITE_STACK, 0)
+    (oc, dw), = L.true_pairs(sc)
+    assert dw in T.OBJ_COLOURS and dw != oc
+    assert L.pair_ids((oc, dw))[1] == L.DEST_OBJ
+    clauses = L.instruction_clauses(C, sc, "train")
+    assert T.is_stack_clause(clauses[0])
+    out = str(tmp_path / "stk")
+    res = S.main(_sys_args(SUITE_STACK, "0:2", out, "teacher:auto4_v2",
+                           "oracle", 120))
+    agg = res["aggregate"]["overall"]
+    assert agg["n"] == 2 and agg["refused"] == 0
+    assert agg["successes"] == 2 and agg["false_done"] == 0
+    assert agg["done_false_yes"] == agg["done_false_no"] == 0
+    for row in res["rows"]:
+        assert row["true_pairs"][0][1] in T.OBJ_COLOURS
+        assert [tuple(i["pair"]) for i in row["issues"]][0] == tuple(
+            row["true_pairs"][0])
+
+
 def test_learned_plumbing(policy_ckpt, tmp_path):
     """A System 2 trained for a few steps driving a random-init policy:
     the plumbing runs end to end (outcomes are failures)."""
@@ -378,7 +405,12 @@ def test_learned_plumbing(policy_ckpt, tmp_path):
         "--whatnow-none-permille", "30", "--whatnow-x2-permille", "500",
         "--whatnow-x2-own-permille", "750", "--whatnow-s1-two-permille",
         "500", "--done-contact-weight", "4", "--grounding-two-permille",
-        "300", "--eval-every", "3", "--eval-samples", "2",
+        "300", "--whatnow-stack-permille", "0",
+        "--whatnow-stack-two-permille", "0", "--done-stack-permille", "0",
+        "--grounding-stack-permille", "250",
+        "--grounding-refusal-permille", "250", "--question-new-permille",
+        "300", "--question-stacked-permille", "0",
+        "--eval-every", "3", "--eval-samples", "2",
         "--done-pos-frac", "0.5", "--done-near-weight", "4",
         "--done-near-band", "2", "--perception-warmup-steps", "0",
         "--num-workers", "0", "--load-workers", "1", "--amp", "off"])
