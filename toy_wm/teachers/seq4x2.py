@@ -3,6 +3,8 @@
 Composes the existing sub-teachers, one per instruction pair, executed
 in the given order:
   pedestal goal -> PickPlaceTeacher(ped top)        ("place")
+  stack goal    -> StackTeacher (stack_v1)           ("stack"; R9 design
+                   #44: only as the second clause, "B on A", A a block)
   tile goal     -> PushTeacher(STOP_FRAC_V2)         ("push"), or a
                    PickPlaceTeacher(ground) carry    ("carry"): pair 1
                    by the single-instruction auto4 rule (other object's
@@ -54,6 +56,7 @@ from toy_wm.teachers.base import PHASE_RETREAT, Policy
 from toy_wm.teachers.pick_place import PickPlaceTeacher
 from toy_wm.teachers.push import (APPROACH_CLEAR, MIN_CMD, STOP_FRAC_V2,
                                   PushTeacher)
+from toy_wm.teachers.stack import StackTeacher
 from toy_wm.world.constants import PhysicsConstants
 from toy_wm.world.scenes import object_half_width
 from toy_wm.world.world import ObservableState
@@ -67,7 +70,7 @@ SETTLE_EST = 0.3       # u/ctrl: "still moving" (push2's v_est rule)
 SAFE_GAP = 2.0         # u effector bottom above an object top to cross it
 ENGAGE_RANGE = 3.0     # u past contact distance: effector engaged w/ pair 2
 
-METHODS = ("push", "carry", "place")
+METHODS = ("push", "carry", "place", "stack")
 
 
 AUTO4_CORRIDOR_PAD = 2.0   # u: the single-instruction (auto4) corridor pad
@@ -128,6 +131,10 @@ def plan_methods(scene, c: PhysicsConstants) -> tuple:
         if g == "ped":
             out.append("place")
             continue
+        if g == "obj":
+            # R9 design #44: "B on A" (always the second clause)
+            out.append("stack")
+            continue
         other = 1 - o
         if k == 0:
             blocked = auto4_corridor_blocked(
@@ -169,6 +176,8 @@ class Seq4x2Teacher(Policy):
                 self.subs.append(PushTeacher(c, STOP_FRAC_V2))
             elif m == "carry":
                 self.subs.append(PickPlaceTeacher(c, c.ground_z))
+            elif m == "stack":
+                self.subs.append(StackTeacher(c))
             else:
                 self.subs.append(PickPlaceTeacher(c,
                                                   c.ground_z + c.ped_height))
@@ -228,6 +237,10 @@ class Seq4x2Teacher(Policy):
             at = adv <= REOPEN_FRAC_V2 * c.tol_success or (
                 adv <= c.tol_success
                 and (jam or self._push_blocked(s, k, o, other)))
+        elif self.methods[k] == "stack":
+            # StackTeacher's own placed criterion (its RETREAT
+            # condition); the base is the other pair's object
+            at = self.subs[k].placed(o, other)
         else:
             # PickPlaceTeacher's own on_goal criterion (its RETREAT
             # condition): a stricter cut here would deadlock with a

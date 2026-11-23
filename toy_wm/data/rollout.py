@@ -151,7 +151,9 @@ class ArrangeSpec:
     centre of the tile that is not the destination; parked: the other
     resting on a place that is not the destination (a tile destination:
     the other tile or the pedestal top; a pedestal destination: either
-    tile)."""
+    tile). A stack instruction (R9 design #44) takes wall, onped and
+    parked only (parked: the base resting on a tile or on the pedestal
+    top); the other kinds are infeasible for it."""
     kind: str
 
     def validate(self) -> None:
@@ -168,8 +170,9 @@ def draw_arrangement(spec: ArrangeSpec, noise_seed_path: str) -> dict:
     randbelow(2) (0 = try the left wall first, 1 = the right wall first);
     kind parked draws ONE integer, randbelow(2) (tile destination: 0 = the
     other tile, 1 = the pedestal top; pedestal destination: 0 = tile a,
-    1 = tile b); the other kinds draw nothing (their placement is a
-    function of the scene alone)."""
+    1 = tile b; stack destination: 0 = a tile, 1 = the pedestal top);
+    the other kinds draw nothing (their placement is a function of the
+    scene alone)."""
     spec.validate()
     rng = rng_for("arrange/" + noise_seed_path)
     if spec.kind == "wall":
@@ -201,8 +204,29 @@ def _other_tile_x(scene) -> float:
     return scene.tile_xb if scene.goal_slot == "tile_a" else scene.tile_xa
 
 
+STACK_KINDS = ("wall", "onped", "parked")   # arrangements for a stack
+
+
 def _parked_place(scene, c: PhysicsConstants, pick: int) -> tuple:
-    """(x, surface z) of the parked kind's place for the drawn integer."""
+    """(x, surface z) of the parked kind's place for the drawn integer.
+    Stack destination, pick 0: the tile nearer the base's start (ties:
+    tile a), or the other tile when that one is within the instructed
+    object's clearance (a function of the scene)."""
+    if scene.goal_kind == "obj":
+        if pick == 1:
+            return scene.ped_x, c.ground_z + c.ped_height
+        from toy_wm.world.scenes import object_half_width
+        bx = scene.objects[scene.base_idx].x0
+        tx = scene.objects[scene.target_idx].x0
+        clear = object_half_width(scene.objects[scene.target_idx].shape, c) \
+            + object_half_width(scene.objects[scene.base_idx].shape, c) \
+            + ARRANGE_CLEARANCE
+        xa, xb = scene.tile_xa, scene.tile_xb
+        order = (xa, xb) if abs(xa - bx) <= abs(xb - bx) else (xb, xa)
+        for x in order:
+            if abs(x - tx) >= clear:
+                return x, c.ground_z
+        return order[0], c.ground_z
     if scene.goal_kind == "ped":
         return (scene.tile_xa, scene.tile_xb)[pick], c.ground_z
     if pick == 0:
@@ -247,6 +271,10 @@ def apply_arrangement(world: World, scene, c: PhysicsConstants,
     wo = object_half_width(scene.objects[oi].shape, c)
     T, O = eng.bodies[ti], eng.bodies[oi]
     placed_x = None
+    if scene.goal_kind == "obj" and spec.kind not in STACK_KINDS:
+        raise ArrangementInfeasible(
+            "infeasible", f"{spec.kind}: not an arrangement for a stack "
+                          "instruction")
     if spec.kind == "wall":
         lo = c.wall_x_lo + wt
         hi = c.wall_x_hi - wt
@@ -497,9 +525,9 @@ def rollout(scene, policy, c: PhysicsConstants, action_noise: float,
     if arrange is None:
         initial_dists = [abs(scene.objects[t_].x0 - gx) for t_, gx in goals]
     else:
-        # from the arranged, settled start, not the generated x0
-        initial_dists = [abs(world.engine.bodies[t_].x - gx)
-                         for t_, gx in goals]
+        # from the arranged, settled start, not the generated x0 (the
+        # tracker's own distance: a stack's is to the base where it is)
+        initial_dists = tracker.dists(world.priv_state())
     st = _run_steps(world, policy, tracker, t_max, record_obs, noise_rng,
                     action_noise, schedule, shk)
     res = _finish(world, tracker, c, st, record_obs, initial_dists,
