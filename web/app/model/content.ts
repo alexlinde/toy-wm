@@ -42,9 +42,12 @@ export const RECIPE = {
        `stack` / `stackAwkward`: stack demonstrations from fresh scenes
        and from awkward starts (`awkward`: the base parked on a tile or
        the pedestal, the object against a wall, the object on the
-       pedestal; R9 #44, #45); 100,000 steps (R9 #49) */
+       pedestal; R9 #44, #45); `unstack`: demonstrations that start with
+       the object to move resting on the other one and send it to a tile
+       or the pedestal (runs/r9t/set_top, R9 #48, #52); 100,000 steps
+       (R9 #49, #52) */
     stage2: { takeover: 1_200, pedStart: 400, stack: 1_200,
-              stackAwkward: 400,
+              stackAwkward: 400, unstack: 400,
               awkward: { parked: 134, wall: 133, onPed: 133 },
               steps: 100_000, lr: "5e-5", pedStartCost: "about 2" },
     batch: 64, warmup: 500, nearMissLo: 7, nearMissHi: 12,
@@ -64,15 +67,25 @@ export const RECIPE = {
     /* R9 #37, seed 0: the pedestal-start set with and without */
     pedStartWith: frac(689, 720),
     pedStartWithout: frac(482, 720),
-    /* R9 #48 / #49: stage 2 at 40,000 steps against 100,000, three seeds
-       pooled (`worstSeed`: the 40,000-step seed 0 and the same seed at
-       100,000) */
+    /* R9 #52 (runs/r9u/replace_rule.json): the recipe with the unstacking
+       demonstrations against the same recipe without them, both 100,000
+       steps, three seeds pooled; `with` is this recipe's three seeds */
+    unstack: {
+      top: { with: frac(3_172, 3_240), without: frac(2_706, 3_240) },
+      stackShoved: { with: frac(1_472, 1_800), without: frac(1_534, 1_800) },
+      under: { with: frac(2_826, 3_240), without: frac(2_880, 3_240) },
+      shoved: { with: frac(2_986, 3_240), without: frac(3_030, 3_240) },
+      stack: { with: frac(1_782, 1_800), without: frac(1_791, 1_800) },
+    },
+    /* R9 #50, #52 (runs/r9u/read_stk40.json, read_stk100.json): stage 2
+       at 40,000 steps against 100,000, both with the unstacking
+       demonstrations, three seeds pooled */
     longStage2: {
-      top: { short: frac(2_431, 3_240), long: frac(2_706, 3_240) },
-      topWorstSeed: { short: frac(668, 1_080), long: frac(878, 1_080) },
-      stackParked: { short: frac(1_290, 1_626), long: frac(1_577, 1_626) },
-      stackOnPed: { short: frac(1_470, 1_800), long: frac(1_614, 1_800) },
-      stack: { short: frac(1_761, 1_800), long: frac(1_791, 1_800) },
+      stackParked: { short: frac(1_236, 1_626), long: frac(1_563, 1_626) },
+      stackOnPed: { short: frac(1_337, 1_800), long: frac(1_633, 1_800) },
+      stackShoved: { short: frac(1_305, 1_800), long: frac(1_472, 1_800) },
+      stack: { short: frac(1_740, 1_800), long: frac(1_782, 1_800) },
+      top: { short: frac(3_089, 3_240), long: frac(3_172, 3_240) },
     },
   },
   lang: {
@@ -87,34 +100,34 @@ export const RECIPE = {
   },
   /* the predictor (`slots`, R9 #29's recipe, trained on R9 #47's corpus;
      its accuracy on the shipped policy's episodes and the look-ahead's
-     test with the shipped policy's three seeds and this predictor: R9 #51,
+     test with the shipped policy's three seeds and this predictor: R9 #53,
      runs/r9t/fin/read_disp.json, read_switch.json) */
   forecast: {
     params: 965_034, entities: 6, colours: 4, rounds: 2,
     episodes: 8_250, frames: 652_378, steps: 120_000,
-    within: 2, ordinaryPct: "93.9", arrangedPct: "62.6",
-    stackMoved: frac(3_328, 3_328),
+    within: 2, ordinaryPct: "94.9", arrangedPct: "68.4",
+    stackMoved: frac(3_300, 3_302),
     plans: 8, filesMB: 3.8,
     test: {
       policies: 3,
       // `own`: the page's policy seed alone (seed 0)
       disturbed: {
         scenes: 1_080,
-        learned: { points: 1.7, gained: 153, lost: 98 },
-        sim: { points: 4.3, gained: 185, lost: 45 },
-        sharePct: 39, own: { gained: 51, lost: 44 },
+        learned: { points: 2.8, gained: 188, lost: 96 },
+        sim: { points: 4.2, gained: 193, lost: 56 },
+        sharePct: 67, own: { gained: 62, lost: 47 },
       },
       stacked: {
         scenes: 1_080,
-        learned: { points: 5.9, gained: 378, lost: 187 },
-        sim: { points: 12.5, gained: 477, lost: 73 },
-        sharePct: 47, own: { gained: 141, lost: 61 },
+        learned: { points: 1.6, gained: 65, lost: 13 },
+        sim: { points: 1.7, gained: 67, lost: 12 },
+        sharePct: 95, own: { gained: 25, lost: 4 },
       },
       stackShoved: {
         scenes: 600,
-        learned: { points: 3.9, gained: 178, lost: 107 },
-        sim: { points: 5.3, gained: 193, lost: 97 },
-        sharePct: 74, own: { gained: 69, lost: 49 },
+        learned: { points: 5.6, gained: 219, lost: 118 },
+        sim: { points: 6.9, gained: 222, lost: 97 },
+        sharePct: 81, own: { gained: 89, lost: 52 },
       },
     },
   },
@@ -365,8 +378,9 @@ export const TRAINING = {
        + `${num(T.stage1.nearMiss)} that start from a near miss`,
        `stage 1’s data plus ${num(T.stage2.takeover)} takeover episodes, `
        + `${num(T.stage2.pedStart)} that start with the object on the pedestal, `
-       + `${num(T.stage2.stack)} stack demonstrations and `
-       + `${num(T.stage2.stackAwkward)} from awkward starts`],
+       + `${num(T.stage2.stack)} stack demonstrations, `
+       + `${num(T.stage2.stackAwkward)} stack demonstrations from awkward starts `
+       + `and ${num(T.stage2.unstack)} that take a stack apart`],
       ["Steps", num(T.stage1.steps), num(T.stage2.steps)],
       ["Batch", `${T.batch} frames`, `${T.batch} frames`],
       ["Learning rate", cos(T.stage1.lr), cos(T.stage2.lr)],
@@ -402,6 +416,12 @@ export const TRAINING = {
     + `wall and ${num(T.stage2.awkward.onPed)} with it on the pedestal. The `
     + "stage 1 model has no token for this destination; stage 2 adds one, "
     + "starting as a copy of the pedestal’s.",
+    `Unstacking demonstrations (${num(T.stage2.unstack)}) start with the `
+    + "object to move resting on top of the other one and send it to a tile "
+    + "or the pedestal. After “put A on B”, the next instruction on the main "
+    + "page often moves A again, and every stack demonstration ends with one "
+    + "object on the other; these episodes show the teacher taking the pile "
+    + "apart.",
   ],
   optimisedTitle: "What is optimised",
   optimised: [
@@ -446,20 +466,27 @@ export const TRAINING = {
     + "other one, the object against a wall, the other object parked on a "
     + "destination); the seed compared above shows no significant drop on "
     + "any test.",
-    `A long second stage, ${num(T.stage2.steps)} steps rather than ${num(40_000)}. `
-    + "With the object to move resting on top of the other one, the "
-    + `shorter training solves ${fmtFrac(E.longStage2.top.short)} scenes across `
-    + `three seeds, one seed only ${fmtFrac(E.longStage2.topWorstSeed.short)}: `
-    + "in its episodes the policy often leaves the stack alone or works at "
-    + "the wrong object. Every stack demonstration ends in that picture, and "
-    + `none shows a stack taken apart. At ${num(T.stage2.steps)} steps: `
-    + `${num(E.longStage2.top.long.k)} (that seed ${num(E.longStage2.topWorstSeed.long.k)}). `
-    + "Stacking from awkward starts gains too (block parked: "
-    + `${num(E.longStage2.stackParked.long.k)} against ${fmtFrac(E.longStage2.stackParked.short)}; `
-    + `object on the pedestal: ${num(E.longStage2.stackOnPed.long.k)} against `
-    + `${fmtFrac(E.longStage2.stackOnPed.short)}); on fresh stacking scenes the `
-    + `two are close (${num(E.longStage2.stack.long.k)} against `
-    + `${fmtFrac(E.longStage2.stack.short)}).`,
+    "Unstacking demonstrations: with the object to move resting on top of "
+    + "the other one, the policy succeeds on "
+    + `${fmtFrac(E.unstack.top.with)} scenes across three seeds; trained the `
+    + `same way without them, on ${num(E.unstack.top.without.k)}. They cost a `
+    + "little elsewhere: stacking while shoved "
+    + `${num(E.unstack.stackShoved.with.k)} against ${fmtFrac(E.unstack.stackShoved.without)}, `
+    + "starts with the other object on top "
+    + `${num(E.unstack.under.with.k)} against ${fmtFrac(E.unstack.under.without)}, `
+    + `shoved mid-episode (every pairing) ${num(E.unstack.shoved.with.k)} against `
+    + `${fmtFrac(E.unstack.shoved.without)}, fresh stacking `
+    + `${num(E.unstack.stack.with.k)} against ${fmtFrac(E.unstack.stack.without)}.`,
+    `A long second stage, ${num(T.stage2.steps)} steps rather than ${num(40_000)} `
+    + "(both with the unstacking demonstrations). Stacking from awkward "
+    + "starts gains most: the block parked on a tile or the pedestal "
+    + `${num(E.longStage2.stackParked.long.k)} against ${fmtFrac(E.longStage2.stackParked.short)}, `
+    + `the object on the pedestal ${num(E.longStage2.stackOnPed.long.k)} against `
+    + `${fmtFrac(E.longStage2.stackOnPed.short)}; stacking while shoved `
+    + `${num(E.longStage2.stackShoved.long.k)} against ${fmtFrac(E.longStage2.stackShoved.short)}; `
+    + `fresh stacking ${num(E.longStage2.stack.long.k)} against `
+    + `${fmtFrac(E.longStage2.stack.short)}; starts with the object on top of `
+    + `the other ${num(E.longStage2.top.long.k)} against ${fmtFrac(E.longStage2.top.short)}.`,
   ],
 };
 
@@ -563,8 +590,9 @@ export const FORECAST = {
       + `forecast within ${F.within} units ${F.ordinaryPct}% of the time (the world is `
       + `${R.world.units} units wide). In scenes that start awkwardly (one object on `
       + "top of the other, against a wall, or with the destination taken), "
-      + `${F.arrangedPct}%. In the policy’s stacking episodes every object that `
-      + `moved was forecast within ${F.within} units (${fmtFrac(F.stackMoved)}). `
+      + `${F.arrangedPct}%. In the policy’s stacking episodes an object that `
+      + `moved was forecast within ${F.within} units ${pct(F.stackMoved)} of the time `
+      + `(${fmtFrac(F.stackMoved)}). `
       + "With the “World model” switch on, the page draws, at each re-plan, "
       + "a hollow outline where the predictor expects each object after the "
       + `${R.denoiser.executed} steps about to run. The outline stays until the next re-plan, `
@@ -612,11 +640,11 @@ export const FORECAST = {
     + `${FT.stacked.sharePct}% from stacked starts and ${FT.stackShoved.sharePct}% when `
     + "stacking while disturbed. The look-ahead also loses scenes the plain "
     + "policy solves (the “lost” counts). With the one policy this page "
-    + `runs, it gained ${FT.disturbed.own.gained} and lost ${FT.disturbed.own.lost} on `
-    + `disturbed scenes and gained ${FT.stackShoved.own.gained} and lost `
-    + `${FT.stackShoved.own.lost} stacking while disturbed, neither a clear gain on `
-    + `one policy alone, and gained ${FT.stacked.own.gained} and lost `
-    + `${FT.stacked.own.lost} from stacked starts.`,
+    + `runs, it gained ${FT.stackShoved.own.gained} and lost ${FT.stackShoved.own.lost} `
+    + `stacking while disturbed and gained ${FT.stacked.own.gained} and lost `
+    + `${FT.stacked.own.lost} from stacked starts; on disturbed scenes it gained `
+    + `${FT.disturbed.own.gained} and lost ${FT.disturbed.own.lost}, not a clear gain `
+    + "on one policy alone.",
   browser: { lead: "In the browser.", text:
     `The predictor is two files, ${F.filesMB} MB together, fetched only when `
     + "the switch is first turned on. With it on, each re-plan "
@@ -764,6 +792,15 @@ export const LIMITS: string[] = [
   + `(${fmtFrac(LAB.stackDisturbed)}, against ${fmtFrac(LAB.stack)} `
   + "undisturbed) and when the object to move starts on the pedestal "
   + `(${fmtFrac(LAB.stackOnPed)}).`,
+  "Taking a stack apart is bought with small losses elsewhere. In "
+  + "comparison runs trained with and without the unstacking "
+  + "demonstrations (three seeds pooled), stacking while shoved succeeds "
+  + `on ${num(E.unstack.stackShoved.with.k)} against ${fmtFrac(E.unstack.stackShoved.without)}, `
+  + "starts with the other object on top of the one to move on "
+  + `${num(E.unstack.under.with.k)} against ${fmtFrac(E.unstack.under.without)}, `
+  + `shoved mid-episode (every pairing) on ${num(E.unstack.shoved.with.k)} against `
+  + `${fmtFrac(E.unstack.shoved.without)} and fresh stacking on `
+  + `${num(E.unstack.stack.with.k)} against ${fmtFrac(E.unstack.stack.without)}.`,
   "Only a block can be a base. Nothing rests on a ball, so an instruction "
   + "to put something on a ball is refused, and so is a two-step "
   + "instruction not in the form “A on a tile or the pedestal, then B on A”.",
