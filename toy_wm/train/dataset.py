@@ -22,19 +22,21 @@ import torch
 from toy_wm.data.rollout import _burst_at
 from toy_wm.data.schema import read_episode
 from toy_wm.world.raster import OBS_PX
-from toy_wm.world.scenes4 import (DEST_PED, GOALS4, INSTRUCTIONS4, N_DESTS,
-                                  N_OBJ_COLORS, N_TILE_COLORS)
+from toy_wm.world.scenes4 import (DEST_OBJ, DEST_PED, GOALS4, INSTRUCTIONS4,
+                                  INSTRUCTIONS4_STACK, N_DESTS, N_OBJ_COLORS,
+                                  N_TILE_COLORS)
 
 # Instruction token ids (world v5, R8 amendment #5; single instruction):
 # int64 [obj, dest] = (object colour id 0-3, destination id: the goal
-# tile's colour id 0-3 or DEST_PED 4 for the pedestal). NULL ids pad the
+# tile's colour id 0-3, DEST_PED 4 for the pedestal or DEST_OBJ 5 for "on
+# the other object", a stack, R9 design #44). NULL ids pad the
 # embedding tables (a NULL instruction is refused at deploy). The policy
 # takes ONE instruction; two-instruction scenes are driven one pair at a
 # time by the caller.
 OBJ_NULL = N_OBJ_COLORS       # 4
-DEST_NULL = N_DESTS           # 5
+DEST_NULL = N_DESTS           # 6
 N_OBJ_IDS = N_OBJ_COLORS + 1  # 5
-N_DEST_IDS = N_DESTS + 1      # 6
+N_DEST_IDS = N_DESTS + 1      # 7
 INSTR_LEN = 2
 NULL_INSTR = (OBJ_NULL, DEST_NULL)
 
@@ -74,6 +76,13 @@ def _colour_ids(sc: dict, who: str) -> tuple:
     return oc, tc
 
 
+def stack_legal_dict(sc: dict, obj_slot: int) -> bool:
+    """scenes4.stack_legal on a scene dict: "put object obj_slot on the
+    other object" is legal iff the other object is a block (a test pins
+    the two to each other)."""
+    return sc["objects"][1 - obj_slot]["shape"] == "block"
+
+
 def instr_ids(sc: dict) -> np.ndarray:
     """Instruction token ids int64 [2] = [object colour id, destination
     id] from a bound single-instruction scene dict (Task4Spec: obj_slot +
@@ -97,7 +106,12 @@ def instr_ids(sc: dict) -> np.ndarray:
     if goal not in GOALS4:
         raise ValueError(f"instr_ids: bad goal_slot {goal!r}")
     oc, tc = _colour_ids(sc, "instr_ids")
-    dest = {"tile_a": tc[0], "tile_b": tc[1], "ped": DEST_PED}[goal]
+    if goal == "obj" and not stack_legal_dict(sc, slot):
+        raise ValueError(f"instr_ids: illegal stack instruction "
+                         f"({slot}, obj): the other object is a "
+                         f"{sc['objects'][1 - slot]['shape']}, not a block")
+    dest = {"tile_a": tc[0], "tile_b": tc[1], "ped": DEST_PED,
+            "obj": DEST_OBJ}[goal]
     return np.array([oc[slot], dest], dtype=np.int64)
 
 
@@ -135,36 +149,60 @@ AUX_DIM_GROUND = 3
 _GOAL_X_KEY = {"tile_a": "tile_xa", "tile_b": "tile_xb", "ped": "ped_x"}
 
 
+def _dest_x0(sc: dict, obj_slot: int, goal: str) -> float:
+    """The destination's x in the static (frame-0) function: a tile's or
+    the pedestal's x, or for a stack the BASE (the other object)'s start
+    x (per frame the trainer replaces it, as for the commanded object)."""
+    if goal == "obj":
+        return sc["objects"][1 - obj_slot]["x0"]
+    return sc[_GOAL_X_KEY[goal]]
+
+
 def aux_targets_ground(sc: dict) -> np.ndarray:
     """Instruction-GROUNDED aux targets for instr == "filmg" models (the
     FiLM trunk sees the instruction, so its cond vector can be asked where
     the instruction points): 3-d = (present, commanded object's x0n,
-    commanded destination's xn). Static (frame-0) labels: the trainer
-    replaces the object-x entry per frame (R8 #38). Validates the scene
+    commanded destination's xn; for a stack the base object's x). Static
+    (frame-0) labels: the trainer replaces the object-x entry, and the
+    destination x of a stack, per frame (R8 #38, R9 #44). Validates the scene
     through instr_ids (two-instruction scenes raise)."""
     instr_ids(sc)
     return np.array([1.0,
                      sc["objects"][sc["obj_slot"]]["x0"] / 32.0 - 1.0,
-                     sc[_GOAL_X_KEY[sc["goal_slot"]]] / 32.0 - 1.0],
+                     _dest_x0(sc, sc["obj_slot"], sc["goal_slot"]) / 32.0
+                     - 1.0],
                     dtype=np.float32)
 
 
+ALT_INSTRUCTIONS = INSTRUCTIONS4 + INSTRUCTIONS4_STACK
+N_ALT = len(ALT_INSTRUCTIONS)                      # 8
+
+
 def alt_instr_tables(sc: dict) -> tuple:
-    """(ids int64 [6, 2], ground float32 [6, 3]): instr_ids and
-    aux_targets_ground of the scene under each of its six slot
-    instructions, in INSTRUCTIONS4 order. STATIC (frame-0) table: the
-    grounded object x is the START x; the trainer overwrites it per frame
-    (frame_object_labels, R8 design #38). Takes any bound
+    """(ids int64 [N_ALT, 2], ground float32 [N_ALT, 3], legal bool
+    [N_ALT]): instr_ids and aux_targets_ground of the scene under each of
+    ALT_INSTRUCTIONS = its six placement instructions (INSTRUCTIONS4
+    order) then its two stack instructions (R9 #44). A stack whose base
+    is a ball is ILLEGAL: legal False, ids all-NULL, ground zeros; the
+    trainer samples legal rows only. STATIC (frame-0) table: the grounded
+    object x (and a stack's base x) is the START x; the trainer
+    overwrites it per frame (frame_object_labels, R8 design #38). Takes any bound
     single-instruction scene dict (same validation as instr_ids). Both
     functions read only objects/colours/tile_x*/ped_x/obj_slot/goal_slot,
     so rebinding the two slot keys is exact (band, goal_x etc. unused)."""
     instr_ids(sc)
-    ids, ground = [], []
-    for o, g in INSTRUCTIONS4:
+    ids, ground, legal = [], [], []
+    for o, g in ALT_INSTRUCTIONS:
+        if g == "obj" and not stack_legal_dict(sc, o):
+            ids.append(np.array(NULL_INSTR, dtype=np.int64))
+            ground.append(np.zeros(AUX_DIM_GROUND, dtype=np.float32))
+            legal.append(False)
+            continue
         alt = {**sc, "obj_slot": o, "goal_slot": g}
         ids.append(instr_ids(alt))
         ground.append(aux_targets_ground(alt))
-    return np.stack(ids), np.stack(ground)
+        legal.append(True)
+    return np.stack(ids), np.stack(ground), np.array(legal, dtype=bool)
 
 
 def object_x_frames(arrays: dict, n_obj: int, T: int) -> np.ndarray:
@@ -188,11 +226,13 @@ def object_x_frames(arrays: dict, n_obj: int, T: int) -> np.ndarray:
 
 def frame_object_labels(sc: dict, obj_x: np.ndarray) -> tuple:
     """Per-frame aux labels of a bound scene: (aux_instr [T,22],
-    aux_ground [T,3], alt_instr [T,6,2], alt_ground [T,6,3]). The static
-    functions are tiled over T frames, then every object-x entry (the
-    per-colour object x, the commanded object's x, the x of the object
-    each alternative instruction names) is replaced by that object's x at
-    the frame (obj_x [T, 2], x/32 - 1). R8 design #38."""
+    aux_ground [T,3], alt_instr [T,N_ALT,2], alt_ground [T,N_ALT,3],
+    alt_legal [N_ALT] bool). The static functions are tiled over T frames,
+    then every object-x entry (the per-colour object x, the commanded
+    object's x, the x of the object each alternative instruction names)
+    and every stack destination x (the OTHER object's x) is replaced by
+    that object's x at the frame (obj_x [T, 2], x/32 - 1). R8 design #38,
+    R9 #44."""
     obj_x = np.asarray(obj_x, dtype=np.float32)
     T = obj_x.shape[0]
     if obj_x.ndim != 2 or obj_x.shape[1] != 2:
@@ -204,12 +244,18 @@ def frame_object_labels(sc: dict, obj_x: np.ndarray) -> tuple:
         auxi[:, 3 * c + 1] = xn[:, i]
     auxg = np.tile(aux_targets_ground(sc), (T, 1))
     auxg[:, 1] = xn[:, sc["obj_slot"]]
-    alt_i, alt_g = alt_instr_tables(sc)
+    if sc["goal_slot"] == "obj":
+        auxg[:, 2] = xn[:, 1 - sc["obj_slot"]]
+    alt_i, alt_g, alt_l = alt_instr_tables(sc)
     alti = np.tile(alt_i, (T, 1, 1))
     altg = np.tile(alt_g, (T, 1, 1))
-    for k, (o, _g) in enumerate(INSTRUCTIONS4):
+    for k, (o, g) in enumerate(ALT_INSTRUCTIONS):
+        if not alt_l[k]:
+            continue
         altg[:, k, 1] = xn[:, o]
-    return auxi, auxg, alti, altg
+        if g == "obj":
+            altg[:, k, 2] = xn[:, 1 - o]
+    return auxi, auxg, alti, altg, alt_l
 
 
 @dataclass
@@ -225,9 +271,11 @@ class ChunkDataset:
     aux_ground: torch.Tensor  # [S, 3] float32 instruction-grounded aux
     # targets (aux_targets_ground) for instr == "filmg" models
     instr: torch.Tensor      # [S, 2] int64 instruction ids (instr_ids)
-    alt_instr: torch.Tensor  # [S, 6, 2] int64 ids of the scene's six instructions
-    alt_ground: torch.Tensor  # [S, 6, 3] float32 grounded targets under each
-    # (INSTRUCTIONS4 order; object x per frame; grounding co-training)
+    alt_instr: torch.Tensor  # [S, 8, 2] int64 ids of the scene's six
+    # placement + two stack instructions (ALT_INSTRUCTIONS order)
+    alt_ground: torch.Tensor  # [S, 8, 3] float32 grounded targets under each
+    # (object and stack-base x per frame; grounding co-training)
+    alt_legal: torch.Tensor  # [S, 8] bool: the row is a legal instruction
     n_samples: int
 
     def batch(self, idx: torch.Tensor) -> dict:
@@ -242,6 +290,7 @@ class ChunkDataset:
             "instr": self.instr[idx],
             "alt_instr": self.alt_instr[idx],
             "alt_ground": self.alt_ground[idx],
+            "alt_legal": self.alt_legal[idx],
         }
 
 
@@ -373,7 +422,7 @@ def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
         frames_l, ft_l, ftm1_l, prop_l, ch_l, va_l = \
             [], [], [], [], [], []
         auxi_l, auxg_l, ins_l = [], [], []
-        alti_l, altg_l = [], []
+        alti_l, altg_l, altl_l = [], [], []
         offset = 0
         for r in split_rows:
             path = os.path.join(r["_dir"], f"{r['episode_id']}.npz")
@@ -389,12 +438,14 @@ def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
             masked[r["_dir"]] = masked.get(r["_dir"], 0) + nm
             obj_x = object_x_frames(arrays, len(meta["scene"]["objects"]),
                                     len(ft))
-            ai, ag, ali, alg = frame_object_labels(meta["scene"], obj_x)
+            ai, ag, ali, alg, all_ = frame_object_labels(meta["scene"],
+                                                          obj_x)
             auxi_l.append(ai)
             auxg_l.append(ag)
             ins_l.append(np.tile(instr_ids(meta["scene"]), (len(ft), 1)))
             alti_l.append(ali)
             altg_l.append(alg)
+            altl_l.append(np.tile(all_, (len(ft), 1)))
             frames_l.append(obs)
             ft_l.append(ft + offset)
             ftm1_l.append(ftm1 + offset)
@@ -414,6 +465,7 @@ def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
             instr=torch.from_numpy(np.concatenate(ins_l)).to(device),
             alt_instr=torch.from_numpy(np.concatenate(alti_l)).to(device),
             alt_ground=torch.from_numpy(np.concatenate(altg_l)).to(device),
+            alt_legal=torch.from_numpy(np.concatenate(altl_l)).to(device),
             n_samples=int(sum(len(x) for x in ft_l)),
         )
 

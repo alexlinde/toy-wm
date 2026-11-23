@@ -19,7 +19,7 @@ import time
 import torch
 
 from toy_wm.data.rollout import rollout
-from toy_wm.train.dataset import instr_ids, load_corpus_ext
+from toy_wm.train.dataset import N_ALT, instr_ids, load_corpus_ext
 from toy_wm.train.model import (ARM, AUX_W, PolicyModel, config_for,
                                 config_from_dict, config_to_dict)
 from toy_wm.train.policy import CheckpointPolicy
@@ -197,8 +197,11 @@ def main():
             b = train_ds.batch(idx)
             loss = model.loss(b, gen_loss)
             if k_alt > 0:
-                j = torch.randint(0, 6, (k_alt,), generator=gen_alt).to(
+                # a random LEGAL instruction of the scene (stack rows of a
+                # scene whose other object is a ball are never drawn)
+                u = torch.rand((k_alt, N_ALT), generator=gen_alt).to(
                     train_ds.frame_t.device)
+                j = u.masked_fill(~b["alt_legal"][:k_alt], -1.0).argmax(1)
                 ar = torch.arange(k_alt, device=j.device)
                 cg = model.cotrain_ground_loss(
                     b["obs_t"][:k_alt], b["obs_tm1"][:k_alt],

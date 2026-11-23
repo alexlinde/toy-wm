@@ -209,7 +209,9 @@ def _psum(ck):
 # additive FiLM generators (film_obj + film_dest) replaced the joint one
 # (different parameter set and init draws)
 # re-pinned 2026-11-16 (R8 #38): aux object-x labels are per-frame current positions
-GOLDEN_STEP = {"loss": 1.4951483011245728, "psum": 1654.794302091472}
+# re-pinned 2026-11-23 (R9 #44): 7-row destination table (the extra row
+# adds to psum; the step loss is unchanged)
+GOLDEN_STEP = {"loss": 1.4951483011245728, "psum": 1658.8333886782677}
 
 
 @pytest.fixture(scope="module")

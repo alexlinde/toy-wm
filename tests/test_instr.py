@@ -15,7 +15,8 @@ torch = pytest.importorskip("torch")
 from toy_wm.data.collect import (_POLICY_SCENE, any_scene_from_dict,  # noqa: E402
                                  collect_scene, make_policy, run_collection,
                                  scene_dict_of)
-from toy_wm.train.dataset import (NULL_INSTR, alt_instr_tables,  # noqa: E402
+from toy_wm.train.dataset import (ALT_INSTRUCTIONS, NULL_INSTR,  # noqa: E402
+                                  alt_instr_tables,
                                   aux_targets_ground, aux_targets_instr,
                                   frame_object_labels, instr_ids,
                                   load_corpus, object_x_frames)
@@ -24,8 +25,10 @@ from toy_wm.train.model import (INSTR_EMB, PolicyModel, config_for,  # noqa: E40
 from toy_wm.train.policy import CheckpointPolicy  # noqa: E402
 from toy_wm.world.constants import CONSTANTS as C  # noqa: E402
 from toy_wm.world.raster import OBS_PX  # noqa: E402
-from toy_wm.world.scenes4 import (DEST_PED, INSTRUCTIONS4, bind_instruction,  # noqa: E402
-                                  generate_scene4, scene4_to_dict)
+from toy_wm.world.scenes4 import (DEST_PED, INSTRUCTIONS4,  # noqa: E402
+                                  INSTRUCTIONS4_STACK, bind_instruction,
+                                  generate_scene4, scene4_to_dict,
+                                  stack_legal)
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -78,8 +81,8 @@ HAND = {"scene_id": "hand", "seed_path": "hand",
 
 def test_instr_ids_hand_built():
     """[object colour id, destination id]: objects 0-3 (+ NULL 4),
-    destinations = tile colour 0-3 or pedestal 4 (+ NULL 5)."""
-    assert NULL_INSTR == (4, 5)
+    destinations = tile colour 0-3, pedestal 4 or stack 5 (+ NULL 6)."""
+    assert NULL_INSTR == (4, 6)
     want = {(0, "tile_a"): [2, 3], (0, "tile_b"): [2, 0], (0, "ped"): [2, 4],
             (1, "tile_a"): [3, 3], (1, "tile_b"): [3, 0], (1, "ped"): [3, 4]}
     assert set(want) == set(INSTRUCTIONS4)
@@ -362,14 +365,24 @@ def test_alt_instr_tables_match_the_real_binder():
     for sp in ("test/alt/0", "test/alt/1", "test/alt/2"):
         sc = generate_scene4(sp, C)
         own = scene4_to_dict(bind_instruction(sc, 1, "ped"))
-        ids, gr = alt_instr_tables(own)
-        assert ids.dtype == np.int64 and ids.shape == (6, 2)
-        assert gr.dtype == np.float32 and gr.shape == (6, 3)
+        ids, gr, legal = alt_instr_tables(own)
+        assert ids.dtype == np.int64 and ids.shape == (8, 2)
+        assert gr.dtype == np.float32 and gr.shape == (8, 3)
+        assert legal.dtype == bool and legal.shape == (8,)
+        assert legal[:6].all()
         for k, (o, g) in enumerate(INSTRUCTIONS4):
             d = scene4_to_dict(bind_instruction(sc, o, g))
             assert ids[k].tolist() == instr_ids(d).tolist()
             assert np.array_equal(gr[k], aux_targets_ground(d))
-        assert len({tuple(r) for r in ids.tolist()}) == 6
+        for k, (o, g) in enumerate(INSTRUCTIONS4_STACK, start=6):
+            assert bool(legal[k]) == stack_legal(sc, o)
+            if legal[k]:
+                d = scene4_to_dict(bind_instruction(sc, o, g))
+                assert ids[k].tolist() == instr_ids(d).tolist()
+                assert np.array_equal(gr[k], aux_targets_ground(d))
+            else:
+                assert tuple(ids[k]) == NULL_INSTR and not gr[k].any()
+        assert len({tuple(r) for r in ids[legal].tolist()}) == legal.sum()
         k_own = INSTRUCTIONS4.index((1, "ped"))
         assert ids[k_own].tolist() == instr_ids(own).tolist()
         assert np.array_equal(gr[k_own], aux_targets_ground(own))
@@ -383,14 +396,16 @@ def test_frame_object_labels_per_frame_x():
         x = np.zeros((T, 2), dtype=np.float32)
         x[:, 0] = np.linspace(3.0, 20.0, T)        # object 0 moves
         x[:, 1] = 11.0                             # object 1 does not
-        ai, ag, ali, alg = frame_object_labels(d, x)
+        ai, ag, ali, alg, alL = frame_object_labels(d, x)
         assert ai.shape == (T, 22) and ag.shape == (T, 3)
-        assert ali.shape == (T, 6, 2) and alg.shape == (T, 6, 3)
+        assert ali.shape == (T, 8, 2) and alg.shape == (T, 8, 3)
+        assert alL.shape == (8,)
         xn = x / 32.0 - 1.0
         oc = [o["color_idx"] for o in d["objects"]]
         static_i = aux_targets_instr(d)
         static_g = aux_targets_ground(d)
-        st_ids, st_gr = alt_instr_tables(d)
+        st_ids, st_gr, st_l = alt_instr_tables(d)
+        assert np.array_equal(alL, st_l)
         obj_cols = {3 * c + 1 for c in oc}
         for t in range(T):
             for i, c in enumerate(oc):
@@ -401,10 +416,16 @@ def test_frame_object_labels_per_frame_x():
             assert ag[t, 1] == xn[t, slot]
             assert ag[t, 0] == static_g[0] and ag[t, 2] == static_g[2]
             assert np.array_equal(ali[t], st_ids)
-            for k, (o, _g) in enumerate(INSTRUCTIONS4):
+            for k, (o, g) in enumerate(ALT_INSTRUCTIONS):
+                if not alL[k]:
+                    assert np.array_equal(alg[t, k], st_gr[k])
+                    continue
                 assert alg[t, k, 1] == xn[t, o]
                 assert alg[t, k, 0] == st_gr[k, 0]
-                assert alg[t, k, 2] == st_gr[k, 2]
+                if g == "obj":      # the base is the OTHER object, per frame
+                    assert alg[t, k, 2] == xn[t, 1 - o]
+                else:
+                    assert alg[t, k, 2] == st_gr[k, 2]
 
 
 def test_object_x_frames_reads_and_refuses():
@@ -422,15 +443,19 @@ def test_object_x_frames_reads_and_refuses():
 
 def test_alt_tables_in_dataset_own_row_matches(instr_corpus):
     train_ds, _, _ = load_corpus([(0, instr_corpus)], 16, 1, "cpu")
-    assert train_ds.alt_instr.shape == (train_ds.n_samples, 6, 2)
-    assert train_ds.alt_ground.shape == (train_ds.n_samples, 6, 3)
+    assert train_ds.alt_instr.shape == (train_ds.n_samples, 8, 2)
+    assert train_ds.alt_ground.shape == (train_ds.n_samples, 8, 3)
+    assert train_ds.alt_legal.shape == (train_ds.n_samples, 8)
+    assert train_ds.alt_legal[:, :6].all()
     own = (train_ds.alt_instr == train_ds.instr[:, None, :]).all(-1)
+    own &= train_ds.alt_legal
     assert own.any(-1).all()
     k = own.int().argmax(-1)
     ar = torch.arange(train_ds.n_samples)
     assert torch.equal(train_ds.alt_ground[ar, k], train_ds.aux_ground)
     b = train_ds.batch(torch.arange(3))
-    assert b["alt_instr"].shape == (3, 6, 2) and b["alt_ground"].shape == (3, 6, 3)
+    assert b["alt_instr"].shape == (3, 8, 2) and b["alt_ground"].shape == (3, 8, 3)
+    assert b["alt_legal"].shape == (3, 8)
 
 
 def test_corpus_object_x_labels_are_per_frame(instr_corpus):

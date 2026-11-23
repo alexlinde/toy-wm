@@ -14,7 +14,7 @@ the surviving one, so a checkpoint of a retired variant fails loudly.
 
 Instruction tokens (world v5, single instruction): the ids [object
 colour, destination] are embedded (object table 5x32, destination table
-6x32, NULL rows included) into a 64-d vector that is concatenated to the
+N_DEST_IDS x32, NULL row last) into a 64-d vector that is concatenated to the
 trunk's cond before the diffusion head AND drives FiLM of the trunk's four
 conv blocks (zero-init). The aux head predicts the instruction-
 independent targets (aux_targets_instr) and the instruction-grounded ones
