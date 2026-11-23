@@ -250,12 +250,50 @@ disturbance (shake 3/16/60 + bursts) and one without; B follows that half-and-ha
 brief's wording: 400 plain (`--seed-namespace r9t/wm/stack_pol`) and 400 with r9m's play-style
 shake (`--shake-count 2 --shake-speed 16 --shake-window 150`, namespace
 `r9t/wm/stack_pol_shake`), both `--bands stack --policy ckpt:runs/r9t/pol/stk40_s0/train/ckpt_040000.pt`.
-**Size: decision needed.** Corpus D was 31.96 GB on the card against r9m's 34 GB limit (49,268
-bytes per frame). The additions are ~82k frames of teacher stack episodes (1,600 x ~51 frames,
-measured on the dry stand-ins) plus 800 policy episodes (~60-150 frames each, ~50-120k): about
-+6.5 to +10 GB, so ~38-42 GB, over 34 GB even after #28's fallback (`cov` halved saves 2.6 GB)
-and near or over a 40 GB card. B as written keeps r9m's `corpus` step (it refuses above the
-limit after the fallback). Options: (a) raise the limit for an 80 GB card if one is available;
-(b) a further pinned reduction (e.g. `play_a` halved, -3.7 GB, and `play_b` halved, -2.2 GB);
-(c) the stack additions capped. I will not choose; B takes the limit and any extra halving as
-keys at launch (`MAX_GB`, and a spec list), default nothing.
+**Size: decided in #47.** `MAX_GB=34` on a 40 GB card. Pinned corpus: `runs/r9t/corpus_f5@1000`,
+`cov@750` (#28's fallback from the start), the other corpus-D sources whole, `set_stack@800`,
+the three arranged stack sets whole, the policy's stack episodes 200 plain + 200 shaken. If still
+above 34 GB, the corpus step applies `play_a@750`, then `play_a@500`, then `set_stack@600`, one
+at a time until it fits, records them in `runs/r9t/state_wm/corpus_d.json`
+(`reductions_applied`) and refuses if all three are not enough (logic checked on the VM with the
+v5 sources as size proxies: 30.1 GB before the stack additions; limits 30 / 27 / 26 GB applied
+one, two, three reductions). Estimate with the stack additions: ~32-33 GB, likely no reduction.
+
+### Chain B start
+
+Jobs: 13 collections (host CPU, start at once: the eleven corpus-D sources with their recorded
+commands, embedded in `r9t_wm_jobs.py` and checked equal to the records on the VM; `stack_pol`
+and `stack_pol_shake`, 200 each, on `COLLECT_DEVICE`), the corpus step, the start gate (a host job
+polling `WAIT_FOR`), two trainings (r9m's `train_wm` command, `--variant slots`, 120,000 steps,
+batch 64, lr 1e-4, warmup 500, `--compile reduce-overhead --tf32 on`, only `--demos` different;
+seed 0 on the first of `CARDS`, seed 1 on the second; r9m's pace check kills a training projected
+past `PACE_MAX_H`). The display read is in chain C (it needs the adopted arm). State
+`runs/r9t/state_wm`, outputs `runs/r9t/wm/{src/*,slots_s0,slots_s1}`, sentinel `R9TW_DONE` /
+`R9TW_FAILED <what>`.
+
+```bash
+ssh -n $CM $B "cd ~/toy-wm && (nohup bash research/artifacts/r9t_wm_chain.sh \
+  ROOT=/home/ubuntu/toy-wm PY=python3 OUT=runs/r9t DATA_ROOT=runs/r9t CARDS=6,7 DEVICE_KIND=cuda \
+  WAIT_FOR=runs/r9t/state/CHAIN_DONE STACK_POL_CKPT=runs/r9t/pol/stk40_s0/train/ckpt_040000.pt \
+  COLLECT_DEVICE=cpu WM_STEPS=120000 WM_LOG_EVERY=2000 MAX_GB=34 PACE_MAX_H=2.5 \
+  DRY_SUBSET=0 HOST_SLOTS=16 MAX_PROCS=24 MIN_FREE_GB=50 POLL_S=10 \
+  < /dev/null > ~/r9t_wm_chain.nohup 2>&1 & exit 0) < /dev/null > /dev/null 2>&1"
+ssh $CM $B 'tail -n 8 ~/toy-wm/runs/r9t/state_wm/status.txt; cat ~/toy-wm/runs/r9t/state_wm/progress.txt'
+```
+
+`CARDS` is chosen at launch (two cards free of session 1 and of chain A). `COLLECT_DEVICE=cpu`
+keeps the 400 policy episodes off the cards session 1 still uses (~5 s per episode on one CPU
+thread, so ~17 min per half); `cuda:N` is allowed. First line:
+`STAGE a_checks done plan: 17 jobs {'b_collect': 13, 'c_corpus': 2, 'd_train': 2}`. Time: the
+collections ~15-30 min (largest `cov` 1,500 and `play_a` 1,000 episodes, one process each), the
+gate until session 1's `CHAIN_DONE`, then the trainings: r9m's `slots` took 64-66 min for 120,000
+steps on a 40 GB A100 with `reduce-overhead` (its pace limit 2.5 h), so ~70 min here with a
+slightly larger corpus. Pull `runs/r9t/wm` and `runs/r9t/state_wm`; verify with
+`r9t_wm_jobs.py verify --manifest runs/r9t/state_wm/MANIFEST.json --map '' --skip ''`.
+
+Dry run (VM CPU; WAIT_FOR an existing file, the dry stk40_s0 checkpoint):
+`bash research/artifacts/r9t_wm_chain.sh ROOT=$PWD PY=$PWD/.venv/bin/python OUT=runs/r9t_dry
+DATA_ROOT=runs/r9t_dry/data CARDS=0,1 DEVICE_KIND=cpu WAIT_FOR=runs/r9t_dry/state/CHAIN_DONE
+STACK_POL_CKPT=runs/r9t_dry/pol/stk40_s0/train/ckpt_000020.pt COLLECT_DEVICE=cpu WM_STEPS=20
+WM_LOG_EVERY=10 MAX_GB=34 PACE_MAX_H=100 DRY_SUBSET=12 HOST_SLOTS=6 MAX_PROCS=8 MIN_FREE_GB=5
+POLL_S=2` -> `R9TW_DONE`.

@@ -423,6 +423,8 @@ def input_paths(cmd: list) -> list:
     for i, x in enumerate(cmd[:-1]):
         if x in PATH_FLAGS:
             for part in cmd[i + 1].split(","):
+                if x == "--policy" and not part.startswith("ckpt:"):
+                    continue                     # a teacher or play policy names no file
                 out.append(part.split(":", 1)[1] if x in ("--demos", "--train-only-demos", "--policy")
                            else part)
     return out
