@@ -60,7 +60,7 @@ control = the policy before stacking):
   done 3 of 3,072 over three language seeds.
 - **The switch helps and stays** (three seeds pooled, learned
   forecast against none): disturbed +2.84 points, on top +1.60,
-  stacking while shoved +5.61; it recovers 67%, 94% and 81% of the
+  stacking while shoved +5.61; it recovers 67%, 95% and 81% of the
   simulator's gain.
 - **Predictor** on the shipped policy's episodes: moved objects
   within 2 u at 8 steps 94.9% ordinary, 68.4% arranged starts, 99.9%
