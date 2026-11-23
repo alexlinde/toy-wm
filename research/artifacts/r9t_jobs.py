@@ -132,7 +132,9 @@ def set_record_bad(idx: dict, spec: dict, cur_hash: str) -> list:
     """what is wrong with a training set's record (empty = it is the one #44 names)"""
     bad = []
     argv = idx.get("argv", [])
-    miss = [t for t in spec["tokens"] if t not in argv]
+    # a token "*tail" matches an element ending in tail (a path recorded relative or absolute)
+    miss = [t for t in spec["tokens"] if not any(
+        x.endswith(t[1:]) if t.startswith("*") else x == t for x in argv)]
     if miss:
         bad.append(f"recorded argv lacks {miss}")
     tk = idx.get("takeover")
@@ -212,14 +214,10 @@ def count_bad(d: str, idx: dict, n: int, all_succ: bool, dry: int) -> str:
     return ""
 
 
-def cmd_check(a) -> int:
+def check_set_specs(specs: dict, seeds: tuple, dry: int, cur: str) -> list:
+    """counts and records of every set in specs (train_sets' form) that the seeds need"""
     bad = []
-    seeds = parse_seeds(a.seeds)
-    print(f"seeds {seeds}")
-    from toy_wm.world.constants import CONSTANTS, WORLD_VERSION, constants_hash
-    cur = constants_hash(CONSTANTS)
-    print(f"world v{WORLD_VERSION}, constants hash {cur[:12]} (v5's {V5_HASH[:12]})")
-    for d, spec in train_sets(a.data_root).items():
+    for d, spec in specs.items():
         if spec["seed"] not in (-1, *seeds):
             continue
         p = os.path.join(d, "index.json")
@@ -228,7 +226,7 @@ def cmd_check(a) -> int:
             continue
         with open(p) as f:
             idx = json.load(f)
-        m = count_bad(d, idx, spec["n"], spec["all_succ"], a.dry_subset)
+        m = count_bad(d, idx, spec["n"], spec["all_succ"], dry)
         if m:
             bad.append(f"{d}: {m}")
         msgs = set_record_bad(idx, spec, cur)
@@ -236,6 +234,17 @@ def cmd_check(a) -> int:
         if not msgs:
             print(f"ok {d} record: constants {idx['constants_hash'][:12]}, argv has the "
                   f"registered elements" + (f", takeover {idx['takeover']}" if spec["takeover"] else ""))
+    return bad
+
+
+def cmd_check(a) -> int:
+    bad = []
+    seeds = parse_seeds(a.seeds)
+    print(f"seeds {seeds}")
+    from toy_wm.world.constants import CONSTANTS, WORLD_VERSION, constants_hash
+    cur = constants_hash(CONSTANTS)
+    print(f"world v{WORLD_VERSION}, constants hash {cur[:12]} (v5's {V5_HASH[:12]})")
+    bad += check_set_specs(train_sets(a.data_root), seeds, a.dry_subset, cur)
     for f in needed(FILES, seeds):
         if not os.path.isfile(f):
             bad.append(f"missing {f}")

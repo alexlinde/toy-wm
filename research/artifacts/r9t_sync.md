@@ -175,3 +175,87 @@ uv run python research/artifacts/r9t_read.py --root runs/r9t_dry --ctl-root runs
 
 `DRY_SUBSET` must exceed the trainer's 20 validation episodes (the dry copies of `corpus_f5`
 supply them), so every stand-in needs at least that many episodes.
+
+## 7. Chain A: the language layer (`r9t_lang_chain.sh`, jobs `r9t_lang_jobs.py`)
+
+Three trainings, seeds 0-2: R8 Phase 4's `lang_train` command (`r8_p4_jobs.py`) on the corpora of
+#46 (`--corpus` `runs/r9t/corpus_f5`, `runs/r8p4/corpus_f5rec`,
+`runs/r9t/lang/{corpus_f5x2,nt_f5,nt_f5rec,nt_f5x2}`, `runs/r9t/{tko,rtk}_s0..2`,
+`runs/r9t/set_stack{,_parked,_wall,_onped}`, `runs/r9t/lang/stack_x2`; `--eval-corpus`
+`runs/r9t/lang/{dev_f5,dev_f5x2,dev_stack,dev_stack_x2}`) with the grammar note's TRAIN values
+(`--grounding-stack-permille 250 --grounding-refusal-permille 250 --done-stack-permille 200
+--whatnow-stack-permille 250 --whatnow-stack-two-permille 300 --question-new-permille 300
+--question-stacked-permille 250`); all else R8 (40,000 steps, batch 64, lr 5e-4, R8's mix and
+sampling flags, two-clause 500, eval every 2,000 on 1,024, bf16 on cuda). Outputs
+`runs/r9t/lang_s<k>/` (`ckpt.pt`, done marker `TRAIN_DONE` written by the `mark` wrapper only
+after a clean exit, R8's convention); state `runs/r9t/state_lang`; sentinel `R9TL_DONE` /
+`R9TL_FAILED <what>`.
+
+Stage a checks every corpus: counts (lang sets: corpus_f5x2 2,400, nt_f5 800, nt_f5rec 160,
+nt_f5x2 600, stack_x2 800, dev_f5 144, dev_f5x2 144, dev_stack 200, dev_stack_x2 100; the
+session-1 sets as in section 1), recorded argv elements (R8's commands; the stack sets'
+`--bands stack`, namespaces, teachers), current constants hash (v5 only for `corpus_f5rec`,
+`rtk_s<k>`), stack episodes all stack instructions. Inputs must exist: wait for `LSETS_DONE` in
+`runs/r9t/lang/sets_status.txt` before the start.
+
+`CARDS` = the cuda indices to use (seed k on the k-th listed card; R8: one training ~51 min on a
+card for 40,000 steps, four validation sets now instead of two). Beside session 1 (stk100 on
+cards 3-5 to ~19:10Z, censuses light), e.g. `CARDS=0,1,2`:
+
+```bash
+ssh -n $CM $B "cd ~/toy-wm && (nohup bash research/artifacts/r9t_lang_chain.sh \
+  ROOT=/home/ubuntu/toy-wm PY=python3 OUT=runs/r9t SEEDS=0,1,2 CARDS=0,1,2 DEVICE_KIND=cuda \
+  LANG_STEPS=40000 DATA_ROOT=runs/r9t DRY_SUBSET=0 HOST_SLOTS=2 MAX_PROCS=8 MIN_FREE_GB=20 POLL_S=10 \
+  < /dev/null > ~/r9t_lang_chain.nohup 2>&1 & exit 0) < /dev/null > /dev/null 2>&1"
+ssh $CM $B 'tail -n 8 ~/toy-wm/runs/r9t/state_lang/status.txt; cat ~/toy-wm/runs/r9t/state_lang/progress.txt'
+```
+
+First line after start: `STAGE a_checks done plan: 3 jobs {'d_train': 3}`. Each trainer uses 8
+data workers + 8 load workers (R8's), so ~50 processes in all beside session 1's censuses: check
+`uptime` at the first audit. Time ~55-60 min on free cards (slower if a card is shared with a
+training). Pull `runs/r9t/lang_s*` and `runs/r9t/state_lang`; verify with
+`r9t_lang_jobs.py verify --manifest runs/r9t/state_lang/MANIFEST.json --map '' --skip ''`.
+
+Dry run (VM CPU; stand-ins `runs/r9t_dry/data/lang/*`, 14 episodes each, the dev censuses whole):
+`bash research/artifacts/r9t_lang_chain.sh ROOT=$PWD PY=$PWD/.venv/bin/python OUT=runs/r9t_dry
+SEEDS=0,1,2 CARDS=0,1,2 DEVICE_KIND=cpu LANG_STEPS=20 DATA_ROOT=runs/r9t_dry/data DRY_SUBSET=12
+HOST_SLOTS=4 MAX_PROCS=8 MIN_FREE_GB=5 POLL_S=2`.
+
+## 8. Chain B: the slot predictor (`r9t_wm_chain.sh`) — corpus D's sources (interim note)
+
+Corpus D of record (`runs/r9m/state/corpus_d.json`: 15 sources, 7,900 episodes, 648,765 frames,
+31.96 GB on the card of a 34 GB limit, no fallback applied, no filtering: the `arr_use`
+exclusions of #24 fed FT-ALL's policy training, not corpus D). Recorded commands
+(`index.json` `argv`) and what B does with each:
+
+| source of record | episodes | recorded command (collect `--mode demos --action-noise 0.0 --task commanded --bands trained` unless said) | driver | under v6 |
+|---|---|---|---|---|
+| `runs/r8p4/corpus_f5@1500` | first 1,500 | `--episodes 3000 demos/r8/f5 teacher:auto4_v2` | teacher | first 1,500 of `runs/r9t/corpus_f5` (session 1's v6 re-collection, same command) |
+| `runs/r9/cov` | 1,500 | `demos/r9/cov teacher:auto4_v2 --perturb-bursts 4 --perturb-len 6 --perturb-motion 1.0 --perturb-grip-prob 0.5 --perturb-window 60` | teacher | collect again, same argv |
+| `runs/r8p4/corpus_f5rec` | 600 | `--task commanded_rec demos/r8/f5rec teacher:auto4_v2` | teacher | reused (replay under v6 identical) |
+| `runs/r8p4/tko_s0` | 600 | `r8pert/tko teacher:auto4_v2 --takeover-driver ckpt:base_s0 (stage 1) lo 20 hi 100` + shake 3/16/60 + bursts | **policy: stage-1 base_s0** | `runs/r9t/tko_s0` (session 1's re-collection with `runs/r9t/init/base_s0_grown.pt`) |
+| `runs/r8p4/rtk_s0` | 600 | `--task commanded_rec r8pert/rtk teacher:auto4_v2 --takeover-driver ckpt:base_s0 lo 10 hi 60` | **policy: stage-1 base_s0** | `runs/r9t/rtk_s0` (the r8p4 set, identical under v6) |
+| `runs/r9/play_a` | 1,000 | `demos/r9/play_a play:v1 --shake-count 2 --shake-speed 16 --shake-window 150` | scripted play | collect again |
+| `runs/r9/play_b` | 600 | `demos/r9/play_b play:v1 --takeover-driver teacher:auto4_v2 lo 5 hi 45` | teacher | collect again |
+| `runs/r9/arr/{wall,top,under,occupied}_calm` | 300, 200, 200, 200 | `r9arr/<kind>_calm teacher:carry4_v2 --arrange <kind>` | teacher | collect again |
+| `runs/r9m/play_arr_{wall,top,under,occupied}` | 150 each | `demos/r9/play_arr_<kind> play:v1 --shake-count 2 --shake-speed 16 --shake-window 150 --arrange <kind>` | scripted play | collect again |
+
+Policy drivers: only `tko_s0` and `rtk_s0`, both the stage-1 checkpoint `base_s0`, whose grown
+copy exists (`runs/r9t/init/base_s0_grown.pt`). No `p4_take` or `ft_ped` driver appears in
+corpus D, so nothing has to be grown. Collected again by B: 11 sets (`cov`, `play_a`, `play_b`,
+four `*_calm`, four `play_arr_*`), 4,700 episodes, all teacher or scripted (CPU jobs); the other
+four sources are session 1's v6 sets. Plus (#46) the four teacher stack sets and 800 stack
+episodes by `stk40_s0`. Corpus D's policy-driven episodes are the two takeover sets, one with
+disturbance (shake 3/16/60 + bursts) and one without; B follows that half-and-half and the
+brief's wording: 400 plain (`--seed-namespace r9t/wm/stack_pol`) and 400 with r9m's play-style
+shake (`--shake-count 2 --shake-speed 16 --shake-window 150`, namespace
+`r9t/wm/stack_pol_shake`), both `--bands stack --policy ckpt:runs/r9t/pol/stk40_s0/train/ckpt_040000.pt`.
+**Size: decision needed.** Corpus D was 31.96 GB on the card against r9m's 34 GB limit (49,268
+bytes per frame). The additions are ~82k frames of teacher stack episodes (1,600 x ~51 frames,
+measured on the dry stand-ins) plus 800 policy episodes (~60-150 frames each, ~50-120k): about
++6.5 to +10 GB, so ~38-42 GB, over 34 GB even after #28's fallback (`cov` halved saves 2.6 GB)
+and near or over a 40 GB card. B as written keeps r9m's `corpus` step (it refuses above the
+limit after the fallback). Options: (a) raise the limit for an 80 GB card if one is available;
+(b) a further pinned reduction (e.g. `play_a` halved, -3.7 GB, and `play_b` halved, -2.2 GB);
+(c) the stack additions capped. I will not choose; B takes the limit and any extra halving as
+keys at launch (`MAX_GB`, and a spec list), default nothing.
