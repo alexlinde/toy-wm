@@ -116,11 +116,14 @@ export const TASK = {
     + "instruction; it names the next pair (the policy’s two instruction "
     + "tokens) and checks `is <colour> on <destination>` every 8 steps; "
     + "two yes answers in a row count, then it names the next pair or "
-    + "`done`. After `done` the gripper holds still; success = the lab’s "
+    + "`done` (or refuses: `none`, or `cannot` for a stack that is not "
+    + "allowed). After `done` the gripper holds still; success = the lab’s "
     + `tracker fires within ${2 * C.holdSteps} still steps (object within `
     + `${C.tolSuccess} u of the destination’s centre, settled, on top for `
-    + `the pedestal, held ${C.holdSteps} steps; both pairs for two `
-    + `clauses); budget ${C.tMax} steps (${C.tMaxTwoStage} for two)`,
+    + `the pedestal; on the other object: centre within ${C.blockHalf} u of `
+    + "the block’s, resting on its top, both horizontally settled; held "
+    + `${C.holdSteps} steps; both pairs for two clauses); budget ${C.tMax} `
+    + `steps (${C.tMaxTwoStage} for two)`,
 };
 
 /** A pair as the page writes it: `red → cyan`, `green → pedestal`, and a
@@ -390,7 +393,8 @@ export const DETAILS = {
     + "check (three short passes) is quick; understanding an instruction "
     + "writes out the whole scene first and takes longer.",
   tokens: "The instruction reaches the policy only as two token ids (the "
-    + "object’s colour; the destination, a tile colour or the pedestal). "
+    + "object’s colour; the destination, a tile colour, the pedestal or "
+    + "the other object). "
     + "They steer the image encoder and the action decoder; nothing about "
     + "the goal is drawn in the image.",
   compute: "Browser compute: the policy replans every 8 steps with 10 "

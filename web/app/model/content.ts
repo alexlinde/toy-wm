@@ -17,7 +17,7 @@ const frac = (k: number, n: number): Frac => ({ k, n });
 const num = (n: number): string => n.toLocaleString("en-US");
 
 export const RECIPE = {
-  world: { units: 64, px: 128, pxPerUnit: 2, pairings: 20, neverTrained: 4 },
+  world: { units: 64, px: 128, pxPerUnit: 2, pairings: 24, neverTrained: 4 },
   policyParams: {
     vision: 93_696,
     film: 124_032,
@@ -38,8 +38,12 @@ export const RECIPE = {
     /* `pedStart`: demonstrations that start with the object on the
        pedestal (R9 #36); `pedStartCost`: what adding them costs, three
        seeds pooled, in points, on starts with the object underneath the
-       other one, against a wall, and with the other object parked (#37) */
-    stage2: { takeover: 1_200, pedStart: 400, steps: 40_000, lr: "5e-5",
+       other one, against a wall, and with the other object parked (#37);
+       `stack` / `stackAwkward`: stack demonstrations from fresh scenes
+       and from awkward starts (the base parked on a tile or the pedestal,
+       the object against a wall or on the pedestal; R9 #44, #45) */
+    stage2: { takeover: 1_200, pedStart: 400, stack: 1_200,
+              stackAwkward: 400, steps: 40_000, lr: "5e-5",
               pedStartCost: "about 2" },
     batch: 64, warmup: 500, nearMissLo: 7, nearMissHi: 12,
     takeoverSteps: 100, groundBatch: 16, aux: 0.1,
@@ -57,7 +61,7 @@ export const RECIPE = {
     calmAfter: frac(3_063, 3_072),
   },
   lang: {
-    vocab: 143, words: 130, imageTokens: 64, grid: 8, layers: 6, heads: 4,
+    vocab: 146, words: 133, imageTokens: 64, grid: 8, layers: 6, heads: 4,
     width: 256, steps: 40_000, batch: 64, lr: "5e-4", twoInstr: 2_400,
     frames: "half a million",
     share: { grounding: 35, done: 30, questions: 15, whatNow: 20 },
@@ -190,10 +194,13 @@ export const WORLD = {
     + `${R.world.px} × ${R.world.px} pixels (${R.world.pxPerUnit} pixels per unit), `
     + "with gravity. Each scene has two objects (each red, green, blue or "
     + "pink; each a ball or a block), two coloured floor tiles (yellow, "
-    + "magenta, cyan or brown) and a raised grey pedestal. An instruction "
-    + "names one object colour and one destination, so a scene has six "
-    + `possible instructions and the whole world has ${R.world.pairings} `
-    + "colour-and-destination pairings.",
+    + "magenta, cyan or brown) and a raised grey pedestal. A block has a "
+    + "flat top, so an object can be stacked on a block; a ball cannot "
+    + "hold anything. An instruction names one object colour and one "
+    + "destination: a tile, the pedestal, or the other object (only when "
+    + "that object is a block). So a scene has six placing instructions "
+    + "and up to two stacking ones, and the whole world has "
+    + `${R.world.pairings} colour-and-destination pairings.`,
     "On the main page an instruction acts on the scene as it stands, and "
     + "you can drag the objects. So the robot can be asked to start from "
     + "arrangements a freshly generated scene never has: an object "
@@ -203,10 +210,12 @@ export const WORLD = {
     + "an object. Each control step it outputs three numbers: horizontal "
     + "motion, vertical motion and grip. To get an object onto a tile it "
     + "can push it along the floor or lift and carry it; onto the "
-    + "pedestal it must lift and place. An episode has a budget of "
-    + `${C.tMax} steps (${C.tMaxTwoStage} for two instructions). The lab counts a success when `
-    + `the object rests within ${C.tolSuccess} units of the destination’s centre, on `
-    + `top for the pedestal, and stays there for ${C.holdSteps} steps.`,
+    + "pedestal or the other object it must lift and place. An episode "
+    + `has a budget of ${C.tMax} steps (${C.tMaxTwoStage} for two instructions). The lab counts `
+    + `a success when the object rests within ${C.tolSuccess} units of the destination’s `
+    + "centre, on top for the pedestal, and stays there for "
+    + `${C.holdSteps} steps; on the other object, when it rests on top with `
+    + `its centre within ${C.blockHalf} units of the block’s and neither moves sideways.`,
     `${R.world.neverTrained} of the ${R.world.pairings} pairings are never demonstrated in training `
     + `(${NEVER_TRAINED_TEXT}). They test whether the policy can combine `
     + "an object and a destination it has only seen separately.",
@@ -238,7 +247,8 @@ export const POLICY = {
       + "whether it is holding something) are combined into a "
       + `${R.vision.summary}-number summary of the scene.` },
     { title: "Being told what to do", text:
-      "The instruction is two tokens: an object colour and a destination. "
+      "The instruction is two tokens: an object colour and a destination "
+      + "(a tile colour, the pedestal, or “on the other object”). "
       + `Each has a ${R.vision.embedDim}-number learned embedding. The embeddings modulate the `
       + "vision network directly: after every convolutional block, each "
       + "channel is scaled and shifted by amounts computed from the "
@@ -332,8 +342,10 @@ export const TRAINING = {
       ["Demonstrations",
        `${num(T.stage1.episodes)} standard episodes (${num(T.stage1.frames)} frames) and `
        + `${num(T.stage1.nearMiss)} that start from a near miss`,
-       `stage 1’s data plus ${num(T.stage2.takeover)} takeover episodes and `
-       + `${num(T.stage2.pedStart)} that start with the object on the pedestal`],
+       `stage 1’s data plus ${num(T.stage2.takeover)} takeover episodes, `
+       + `${num(T.stage2.pedStart)} that start with the object on the pedestal, `
+       + `${num(T.stage2.stack)} stack demonstrations and `
+       + `${num(T.stage2.stackAwkward)} from awkward starts`],
       ["Steps", num(T.stage1.steps), num(T.stage2.steps)],
       ["Batch", `${T.batch} frames`, `${T.batch} frames`],
       ["Learning rate", cos(T.stage1.lr), cos(T.stage2.lr)],
@@ -494,7 +506,8 @@ export const FORECAST = {
       + "instead of one: the same diffusion sampler, started from "
       + `${F.plans} different noise draws. The predictor forecasts the outcome of `
       + "each, and the plan whose forecast leaves the instructed object "
-      + "nearest its resting place at the destination is executed; ties go "
+      + "nearest its resting place at the destination (for a stack, on top "
+      + "of the other object where the forecast puts it) is executed; ties go "
       + "to the plan that ends with the gripper nearest the object. The page "
       + `draws the instructed object’s forecast under each of the ${F.plans} plans, `
       + "faint for the ones not chosen, and a line under the scene says "
@@ -652,7 +665,7 @@ export const BROWSER = {
 
 /* ---- 9. limits -------------------------------------------------------- */
 export const LIMITS: string[] = [
-  "The world is tiny: two objects, five kinds of destination, one "
+  "The world is tiny: two objects, six kinds of destination, one "
   + "camera, no clutter. Nothing here shows the recipe scales.",
   "Two instructions in one sentence work less often than one "
   + `(${fmtFrac(LAB.systemTwo)}, ${pct(LAB.systemTwo)}).`,
