@@ -12,7 +12,6 @@ import { Manifest, PolicyRunner } from "../lib/policy";
 import { C } from "../lib/scenes";
 import { Goal4, Scene4Spec, bindInstruction, generateScene4 } from "../lib/scenes4";
 import { PairsTracker } from "../lib/episode";
-import { POLICY_GATE, gated } from "./helpers";
 
 // The loop twin, exactly: real Python loop runs (loop.run_episode with the
 // torch System 2 and the auto4_v2 teacher; scripts/export_lang_web.py)
@@ -207,8 +206,7 @@ describe("loop twin vs Python transcripts (stub System 2 + stub low level)", () 
   }
 });
 
-describe.skipIf(POLICY_GATE !== null)(gated(
-    "end to end: real ONNX System 2 + the exported policy", POLICY_GATE), () => {
+describe("end to end: real ONNX System 2 + the exported policy", () => {
   it("runs a typed instruction to a valid end state", async () => {
     const lm: LangManifest = JSON.parse(
       readFileSync("public/model/lang/manifest.json", "utf8"));

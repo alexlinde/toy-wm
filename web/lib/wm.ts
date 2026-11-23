@@ -50,10 +50,10 @@ export interface WMManifest {
   pos_scale: number;
   pos_shift: number;
   roll_steps: number;
-  /** positions / dest_obj / stack_goal: written by the export from the
-   * stack note on (r9t_wm_stack.md); the graphs are unchanged by it */
+  /** positions / dest_obj / stack_goal: what the chooser reads and the
+   * stack destination it scores (r9t_wm_stack.md) */
   chooser: { k: number; cand_size: number; horizon: number;
-             positions?: string[]; dest_obj?: number; stack_goal?: string };
+             positions: string[]; dest_obj: number; stack_goal: string };
   ckpt: { path: string; sha256: string; step: number | null;
           seed: number | null };
   policy_ckpt: { path: string; sha256: string; step: number | null };
@@ -160,9 +160,8 @@ export class WorldModelRunner {
                       `${m.roll_steps})`);
     }
     const c = m.chooser;
-    if ((c.dest_obj !== undefined && c.dest_obj !== DEST_OBJ)
-        || (c.positions !== undefined
-            && c.positions.join(",") !== CHOOSER_POSITIONS.join(","))) {
+    if (c.dest_obj !== DEST_OBJ || !Array.isArray(c.positions)
+        || c.positions.join(",") !== CHOOSER_POSITIONS.join(",")) {
       throw new Error(`world-model chooser reads ${c.positions?.join(",")} `
                       + `with stack destination ${c.dest_obj}; this viewer `
                       + `reads ${CHOOSER_POSITIONS.join(",")} with ${DEST_OBJ}`);

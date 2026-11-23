@@ -7,12 +7,11 @@ import {
 import { SceneRandom } from "../lib/rng";
 import { Shape } from "../lib/scenes";
 import {
-  CAND_SIZE, ChooserPos, ForecastHook, ForecastView, GoalScene, WMManifest,
-  WorldModelRunner, binarisedSteps, chooseBest, chooserPositions, goalOf,
+  CAND_SIZE, CHOOSER_POSITIONS, ChooserPos, ForecastHook, ForecastView,
+  GoalScene, WMManifest, WorldModelRunner, binarisedSteps, chooseBest, chooserPositions, goalOf,
   planScorer, readingOf, roundHalfEven, scoreOf,
 } from "../lib/wm";
 import { DEST_OBJ, DEST_PED } from "../lib/scenes4";
-import { POLICY_GATE, gated } from "./helpers";
 import { DETAILS, UI } from "../app/content";
 
 // The exported world model (scripts/export_wm_web.py) against the lab:
@@ -50,13 +49,13 @@ interface Row {
   target_color: number; colors_in_scene: number[];
   /** the fixed goal of a tile / pedestal row (null for a stack row) */
   goal: [number, number] | null;
-  /** stack rows (r9t_wm_stack.md): the base colour, the goal kind and the
-   * point each candidate's score measured to */
-  base_color?: number; goal_kind?: "tile" | "ped" | "obj";
-  goals?: [number, number][];
+  /** the other object's colour (a stack row's base), the goal kind and
+   * the point each candidate's score measured to (r9t_wm_stack.md) */
+  base_color: number; goal_kind: "tile" | "ped" | "obj";
+  goals: [number, number][];
   z_b64: string; read: number[]; k: number; x_t_b64: string;
   chunks_b64: string; z8_b64: string; read8_b64: string;
-  /** [K, 4] before the stack export, [K, 6] (base_x, base_z) after */
+  /** [K, 6]: obj_x, obj_z, eff_x, eff_z, base_x, base_z */
   pos_lab: number[][];
   scores: [number, number][]; chosen: number;
   rec_actions: number[][]; rec_read8: number[]; rec_z8_b64: string;
@@ -68,13 +67,12 @@ const chunksOf = (r: Row) => {
   const n = all.length / r.k;
   return Array.from({ length: r.k }, (_, j) => all.slice(j * n, (j + 1) * n));
 };
-const baseOf = (r: Row): number => r.base_color
-  ?? (r.scene.objects.find((o) => o.color_idx !== r.target_color)
-    ?.color_idx as number);
-/** a row's lab positions as six numbers (a pre-stack row's base slot is
- * not used by its tile / pedestal score) */
-const pos6 = (p: number[]): ChooserPos =>
-  [p[0], p[1], p[2], p[3], p[4] ?? NaN, p[5] ?? NaN];
+const baseOf = (r: Row): number => r.base_color;
+/** a row's lab positions as the chooser's six numbers */
+const pos6 = (p: number[]): ChooserPos => {
+  expect(p).toHaveLength(6);
+  return [p[0], p[1], p[2], p[3], p[4], p[5]];
+};
 const goalScene = (r: Row): GoalScene => ({
   objects: r.scene.objects.map((o) => ({ shape: o.shape, colorIdx: o.color_idx })),
   tileXa: r.scene.tile_xa, tileXb: r.scene.tile_xb,
@@ -99,16 +97,21 @@ describe("world-model manifest and fixture", () => {
     expect(wmManifest.variant).toBe("slots");
     expect(wmManifest.latent).toBe(391);
     expect(wmManifest.roll_steps).toBe(8);
-    expect(wmManifest.chooser).toEqual({ k: 8, cand_size: CAND_SIZE, horizon: 8 });
+    expect(wmManifest.chooser).toMatchObject({
+      k: 8, cand_size: CAND_SIZE, horizon: 8,
+      positions: [...CHOOSER_POSITIONS], dest_obj: DEST_OBJ });
+    expect(wmManifest.chooser.stack_goal).toContain("forecast base");
     expect(wmManifest.layout.colour_presence).toEqual([385, 386, 387, 388]);
     expect(wmManifest.layout.ped_x).toBe(390);
     expect(wmManifest.ckpt.sha256).toMatch(/^[0-9a-f]{64}$/);
     // the chooser fixture's candidates were drawn by the policy the page runs
     expect(wmManifest.policy_ckpt.sha256).toBe(polManifest.ckpt.sha256);
     expect(fx.k).toBe(8);
-    // ordinary and every arranged start are covered
+    // ordinary and every arranged start are covered, and stacks
     expect(new Set(rows.map((r) => r.arrange))).toEqual(
       new Set([null, "wall", "top", "under", "occupied"]));
+    expect(new Set(rows.map((r) => r.goal_kind))).toEqual(
+      new Set(["tile", "ped", "obj"]));
   });
 });
 
@@ -179,7 +182,7 @@ describe("chooser vs the lab", () => {
         const sc = planScorer(goalScene(r), r.instr);
         expect(sc).not.toBeNull();
         r.pos_lab.forEach((p, j) => {
-          expect(sc?.(pos6(p)).goal).toEqual(r.goals?.[j]);
+          expect(sc?.(pos6(p)).goal).toEqual(r.goals[j]);
         });
         continue;
       }
@@ -407,8 +410,7 @@ describe("a failed load can be retried", () => {
   });
 });
 
-describe.skipIf(POLICY_GATE !== null)(
-  gated("the policy with a plan hook", POLICY_GATE), () => {
+describe("the policy with a plan hook", () => {
   it("batched DDIM-10 over the lab's K x_T matches the lab's candidates", async () => {
     const p = polRunner();
     await p.load();

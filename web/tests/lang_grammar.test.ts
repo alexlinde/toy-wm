@@ -14,7 +14,6 @@ import {
   destPhrasings, truthGrounding,
 } from "../lib/phrases";
 import { Shape } from "../lib/scenes";
-import { LANG_GATE, gated } from "./helpers";
 
 // The language-layer grammar twin against Python goldens
 // (web/scripts/export_lang_grammar_goldens.py; R9 amendment #44: stacking
@@ -195,8 +194,7 @@ describe("routing typed text", () => {
   });
 });
 
-describe.skipIf(LANG_GATE !== null)(gated("the shipped language model",
-                                          LANG_GATE), () => {
+describe("the shipped language model", () => {
   it("carries this vocabulary", () => {
     const m = JSON.parse(readFileSync("public/model/lang/manifest.json",
                                       "utf8"));

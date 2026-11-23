@@ -7,7 +7,6 @@ import {
   DEST_NAMES, DEST_NULL, INSTR_LEN, NEVER_TRAINED, OBJ_COLOR_NAMES, OBJ_NULL,
   pairLabel,
 } from "../lib/scenes4";
-import { POLICY_GATE, gated } from "./helpers";
 
 // The exported model (scripts/export_web.py): ORT cond + batched eps vs the
 // torch goldens, and the TS DDIM-10 loop on the lab's pinned noise vs the
@@ -35,7 +34,7 @@ const feedsOf = (r: PolicyRunner, row: Row) => r.feeds(
   u8(row.obs_t_b64), u8(row.obs_tm1_b64), Float32Array.from(row.proprio),
   row.instr) as unknown as Record<string, ort.Tensor>;
 
-describe.skipIf(POLICY_GATE !== null)(gated("manifest", POLICY_GATE), () => {
+describe("manifest", () => {
   it("one instruction arm, one task, DDIM-10, vocabulary as the twins", () => {
     expect(manifest.tasks).toEqual(["commanded"]);
     expect(manifest.instr_mode).toBe("filmg");
@@ -55,8 +54,7 @@ describe.skipIf(POLICY_GATE !== null)(gated("manifest", POLICY_GATE), () => {
   });
 });
 
-describe.skipIf(POLICY_GATE !== null)(
-  gated("ONNX parity (onnxruntime-node vs export goldens)", POLICY_GATE), () => {
+describe("ONNX parity (onnxruntime-node vs export goldens)", () => {
   it("cond (with 2-id instructions) + BATCHED eps within 1e-3", async () => {
     const r = runner();
     await r.load();
