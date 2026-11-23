@@ -1,7 +1,7 @@
 {
  "suite_name": "f5x2_heldout_v1",
- "world_version": 5,
- "constants_hash": "f10c4739845fde2d718f4dcb7b035423c994da5ef181b0ee241be3c69f9f00cd",
+ "world_version": 6,
+ "constants_hash": "5f4e48f92987ee9273b0af63395f5f6fb0675ecd1a452a9f9fd49954a17fc011",
  "task_family": "commanded2_v1",
  "n_scenes": 36,
  "never_trained": [

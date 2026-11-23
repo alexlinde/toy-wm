@@ -119,7 +119,13 @@ def test_generator_objects_clear_tiles_by_7():
 # --------------------------------------------------------------- pairings
 
 def test_pairings_and_never_trained():
-    assert len(PAIRINGS) == 20 and len(set(PAIR_LABELS)) == 20
+    # world v6 (R9 design #44): 4 tile colours + pedestal + "obj" (a
+    # stack) = 6 destinations, 24 pairings; the 4 stack pairings trained
+    assert len(PAIRINGS) == 24 and len(set(PAIR_LABELS)) == 24
+    assert s4.N_DESTS == 6 and s4.DEST_OBJ == 5 and s4.DEST_PED == 4
+    assert s4.DEST_NAMES[s4.DEST_OBJ] == "obj"
+    assert [pair_label((o, s4.DEST_OBJ)) for o in range(4)] == \
+        ["red-obj", "green-obj", "blue-obj", "pink-obj"]
     assert {pair_label(p) for p in NEVER_TRAINED} == \
         {"green-magenta", "red-cyan", "blue-ped", "pink-yellow"}
     # one per object colour, on four different destinations; brown (3)
@@ -130,10 +136,10 @@ def test_pairings_and_never_trained():
     assert 3 not in {d for _, d in NEVER_TRAINED}
     for o in range(4):
         assert sum(1 for p in PAIRINGS if p[0] == o and not is_heldout(p)) \
-            == 4
-    for d in range(5):
+            == 5
+    for d in range(6):
         assert sum(1 for p in PAIRINGS if p[1] == d and not is_heldout(p)) \
-            == (4 if d == 3 else 3)
+            == (4 if d in (3, s4.DEST_OBJ) else 3)
     for p in PAIRINGS:
         assert pair_from_label(pair_label(p)) == p
         assert all(ch.isalnum() or ch == "-" for ch in pair_label(p))
@@ -177,8 +183,14 @@ def test_bands_keyword_selection_over_500_indices(kw):
         i = int(sc.seed_path.rsplit("/", 1)[1])
         base = generate_scene4(sc.seed_path, C)
         allowed = [inst for inst, p in scene_pairings(base)
+                   + s4.scene_stack_pairings(base)
                    if is_heldout(p) is (kw == "heldout")]
         assert (sc.obj_slot, sc.goal_slot) == allowed[i % len(allowed)]
+    if kw == "trained":
+        # trained includes the scene's legal stack instructions
+        stacks = [sc for sc in scenes if sc.goal_slot == "obj"]
+        assert stacks and all(s4.stack_legal(sc, sc.obj_slot)
+                              for sc in stacks)
 
 
 def test_bands_explicit_labels_and_all():
@@ -277,3 +289,77 @@ def test_rendered_scene_uses_scene_colours():
         assert tuple(C.tile_colors[c]) in flat
     for c in set(range(4)) - set(t.tile_colors):
         assert tuple(C.tile_colors[c]) not in flat
+
+
+# ------------------------------------------------- stacking (R9 design #44)
+
+def test_stack_binding_legal_only_on_a_block():
+    seen = set()
+    for k in range(80):
+        base = generate_scene4(f"test/f5/stack/{k}", C)
+        legal = [inst for inst, _ in s4.scene_stack_pairings(base)]
+        for o in (0, 1):
+            ok = base.objects[1 - o].shape == "block"
+            assert s4.stack_legal(base, o) is ok
+            assert ((o, "obj") in legal) is ok
+            if ok:
+                t = bind_instruction(base, o, "obj")
+                assert t.goal_kind == "obj" and t.base_idx == 1 - o
+                assert t.goal_x == base.objects[1 - o].x0
+                assert t.pair == (base.objects[o].color_idx, s4.DEST_OBJ)
+                assert t.band.endswith("-obj") and t.heldout is False
+                # dict round trip keeps it; a dict naming an illegal
+                # stack is refused
+                d = s4.scene4_to_dict(t)
+                assert s4.scene4_from_dict(d) == t
+                seen.add(base.objects[o].shape)
+            else:
+                with pytest.raises(ValueError, match="illegal stack"):
+                    bind_instruction(base, o, "obj")
+                d = s4.scene4_to_dict(bind_instruction(base, o, "ped"))
+                d["goal_slot"] = "obj"
+                with pytest.raises(ValueError, match="illegal stack"):
+                    s4.scene4_from_dict(d)
+    assert seen == {"ball", "block"}
+    # the placement census is unchanged: six instructions a scene
+    assert len(INSTRUCTIONS4) == 6 and s4.GOALS4[-1] == "obj"
+
+
+def test_stack_cells_two_instruction_form():
+    n_legal = 0
+    for k in range(40):
+        base = generate_scene4(f"test/f5/stack2/{k}", C)
+        for pairs in s4.INSTRUCTIONS4X2_STACK:
+            a = pairs[0][0]
+            if base.objects[a].shape == "block":
+                t = s4.bind_instructions2(base, pairs)
+                n_legal += 1
+                assert t.pair_kind(1) == "obj"
+                assert t.pair_goal_x(1) == t.pair_goal_x(0)
+                assert t.band.endswith("-obj")
+            else:
+                with pytest.raises(ValueError, match="illegal stack"):
+                    s4.bind_instructions2(base, pairs)
+        # a stack clause first, or B on A with A a ball, is refused
+        with pytest.raises(ValueError, match="second"):
+            s4.bind_instructions2(base, ((0, "obj"), (1, "ped")))
+    assert n_legal > 0
+
+
+def test_bands_stack_labels_every_episode_a_legal_stack():
+    labels = ["red-obj", "green-obj", "blue-obj", "pink-obj"]
+    scenes, skipped = demo_scenes("commanded", "test/f5/stackbands", 80,
+                                  labels, frozenset())
+    assert len(scenes) == 80 and skipped["no_allowed"] > 0
+    assert all(sc.goal_slot == "obj" and s4.stack_legal(sc, sc.obj_slot)
+               for sc in scenes)
+    assert {sc.band for sc in scenes} == set(labels)
+    with pytest.raises(ValueError):
+        check_bands("commanded_rec", ["red-obj"])
+    with pytest.raises(ValueError):
+        check_bands("commanded2", ["red-obj+green-ped"])
+    check_bands("commanded2", ["red-ped+green-obj"])
+    sc2, _ = demo_scenes("commanded2", "test/f5/stackbands2", 20,
+                         ["red-ped+green-obj", "green-yellow+red-obj"],
+                         frozenset())
+    assert all(sc.pairs[1][1] == "obj" for sc in sc2)

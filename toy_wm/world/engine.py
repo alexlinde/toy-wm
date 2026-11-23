@@ -320,13 +320,21 @@ class Engine:
             b.vx = b.vx + dvn * nx
             b.vz = b.vz + dvn * nz
 
+    @staticmethod
+    def _ball_over_block(a: Body, b: Body) -> bool:
+        """Mixed pair with the ball's centre at or above the block's top
+        face (world v6)."""
+        ball, blk = (a, b) if a.shape == "ball" else (b, a)
+        return ball.z >= blk.z + blk.half
+
     def _pair(self, i: int, j: int) -> None:
         """Dynamic-dynamic contact: mass-weighted positional split +
         inelastic normal impulse + tangential damping."""
         c = self.c
         a = self.bodies[i]
         b = self.bodies[j]
-        # circle approximation for mixed pairs; AABB-AABB via axis overlap
+        # AABB-AABB via axis overlap; a ball over a block's top face meets
+        # the face (v6); every other mixed or ball-ball pair as two circles
         if a.shape == "block" and b.shape == "block":
             ox = (a.half + b.half) - abs(b.x - a.x)
             oz = (a.half + b.half) - abs(b.z - a.z)
@@ -340,6 +348,38 @@ class Engine:
                 nx = 0.0
                 nz = 1.0 if b.z > a.z else -1.0
                 pen = oz
+        elif a.shape != b.shape and self._ball_over_block(a, b):
+            # world v6 (R9 design #44): a ball whose centre is at or above
+            # a block's top face meets that face (and its corners), so a
+            # block has a flat top. Closest point of the face to the
+            # ball's centre; normal from it to the centre.
+            ball, blk = (a, b) if a.shape == "ball" else (b, a)
+            lo = blk.x - blk.half
+            hi = blk.x + blk.half
+            cx = ball.x
+            if cx < lo:
+                cx = lo
+            elif cx > hi:
+                cx = hi
+            fx = ball.x - cx
+            fz = ball.z - (blk.z + blk.half)
+            d = (fx * fx + fz * fz) ** 0.5
+            if d >= ball.half:
+                return
+            if d == 0.0:
+                fx = 0.0
+                fz = 1.0
+            else:
+                fx = fx / d
+                fz = fz / d
+            pen = ball.half - d
+            # (fx, fz) points block -> ball; the pair normal points a -> b
+            if a is blk:
+                nx = fx
+                nz = fz
+            else:
+                nx = -fx
+                nz = -fz
         else:
             dx = b.x - a.x
             dz = b.z - a.z

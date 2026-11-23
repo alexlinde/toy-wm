@@ -12,6 +12,15 @@ Modes:
           allowed[i % len(allowed)] among that scene's allowed ones; an
           index with none (or, for commanded_rec, an infeasible
           near-miss) is skipped and counted.
+          Stacking (R9 design #44): a scene's allowed instructions are
+          its six placements plus its LEGAL stack instructions (the base
+          a block; 0-2 per scene), labelled <colour>-obj; `trained` and
+          `all` include them. commanded2's stack cells ("A on a tile or
+          the pedestal, then B on A", A a block) are labelled e.g.
+          red-ped+green-obj. Every episode a legal stack instruction:
+          --task commanded --bands red-obj,green-obj,blue-obj,pink-obj
+          (scenes without one are skipped and counted). commanded_rec
+          has no stack instructions.
 
 Failures are recorded, never dropped: success-only filtering is a named
 downstream choice (LEARNINGS A9).
@@ -35,14 +44,15 @@ from toy_wm.teachers.seq4x2 import auto4_corridor_blocked
 from toy_wm.util import dep_versions, git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION
 from toy_wm.world.scenes import load_suite
-from toy_wm.world.scenes4 import (INSTRUCTIONS4X2, SCENE_DICT_V, RecoveryInfeasible,
-                                  bind_instruction, bind_instructions2,
-                                  cell2_label, cell2_pairings,
-                                  demo_recovery4, demo_scene4, is_heldout,
-                                  pair_from_label, pair_label,
-                                  scene4_from_dict,
-                                  scene4_hash, scene4_to_dict,
-                                  scene_pairings)
+from toy_wm.world.scenes4 import (DEST_OBJ, INSTRUCTIONS4X2,
+                                  INSTRUCTIONS4X2_STACK, SCENE_DICT_V,
+                                  RecoveryInfeasible, bind_instruction,
+                                  bind_instructions2, cell2_label,
+                                  cell2_pairings, demo_recovery4,
+                                  demo_scene4, is_heldout, pair_from_label,
+                                  pair_label, scene4_from_dict, scene4_hash,
+                                  scene4_to_dict, scene_pairings,
+                                  scene_stack_pairings, stack2_legal)
 
 # demos-mode --bands keywords (each used alone)
 BAND_KEYWORDS = ("trained", "heldout", "all")
@@ -72,6 +82,11 @@ def check_bands(task: str, bands: list) -> None:
                                 or pairs[0][1] == pairs[1][1]):
             raise ValueError(f"band {b!r}: objects and destinations must "
                              "be distinct")
+        if len(pairs) == 2 and pairs[0][1] == DEST_OBJ:
+            raise ValueError(f"band {b!r}: a stack clause comes second")
+        if task == "commanded_rec" and pairs[0][1] == DEST_OBJ:
+            raise ValueError(f"band {b!r}: commanded_rec has no stack "
+                             "instructions")
 
 
 def _band_allows(bands: list, label: str, heldout: bool) -> bool:
@@ -84,18 +99,25 @@ def _band_allows(bands: list, label: str, heldout: bool) -> bool:
     return label in bands
 
 
-def allowed_instructions(scene, bands: list) -> list:
-    """The scene's six slot-instructions (INSTRUCTIONS4 order) whose
-    pairing --bands allows."""
-    return [inst for inst, pair in scene_pairings(scene)
+def allowed_instructions(scene, bands: list, with_stack: bool) -> list:
+    """The scene's six placement slot-instructions (INSTRUCTIONS4 order)
+    then, with_stack, its legal stack instructions (INSTRUCTIONS4_STACK
+    order), whose pairing --bands allows."""
+    cand = list(scene_pairings(scene))
+    if with_stack:
+        cand += list(scene_stack_pairings(scene))
+    return [inst for inst, pair in cand
             if _band_allows(bands, pair_label(pair), is_heldout(pair))]
 
 
 def allowed_cells(scene, bands: list) -> list:
-    """The scene's twelve ordered slot cells (INSTRUCTIONS4X2 order) whose
-    two pairings --bands allows (held out iff either pairing is)."""
+    """The scene's twelve ordered placement cells (INSTRUCTIONS4X2 order)
+    then its legal stack cells (INSTRUCTIONS4X2_STACK order) whose two
+    pairings --bands allows (held out iff either pairing is)."""
     out = []
-    for pairs in INSTRUCTIONS4X2:
+    cells = list(INSTRUCTIONS4X2) + [p for p in INSTRUCTIONS4X2_STACK
+                                     if stack2_legal(scene, p)]
+    for pairs in cells:
         prs = cell2_pairings(scene, pairs)
         if _band_allows(bands, cell2_label(prs),
                         any(is_heldout(p) for p in prs)):
@@ -136,6 +158,9 @@ def _auto4_policy(stop_frac: float):
     scene = _POLICY_SCENE.get("scene")
     if scene is None or not hasattr(scene, "goal_kind"):
         raise ValueError("teacher:auto4[_v2] requires a bound F4 scene")
+    if scene.goal_kind == "obj":
+        from toy_wm.teachers.stack import StackTeacher
+        return StackTeacher(CONSTANTS)
     if scene.goal_kind == "ped":
         return PickPlaceTeacher(CONSTANTS,
                                 CONSTANTS.ground_z + CONSTANTS.ped_height)
@@ -177,15 +202,27 @@ def make_policy(name: str, seed_path: str, device: str):
         # R9 amendment #34: push-or-carry re-derived every step from what
         # is observed, plus the push from the pedestal top
         # (toy_wm/teachers/auto4.py)
+        # A stack instruction (R9 design #44) is served by stack_v1.
         from toy_wm.teachers.auto4 import Auto4V3Teacher
         scene = _POLICY_SCENE.get("scene")
         if scene is None or not hasattr(scene, "goal_kind"):
             raise ValueError("teacher:auto4_v3 requires a bound F4 scene")
+        if scene.goal_kind == "obj":
+            from toy_wm.teachers.stack import StackTeacher
+            return StackTeacher(CONSTANTS)
         return Auto4V3Teacher(CONSTANTS, CONSTANTS.ground_z
                               + (CONSTANTS.ped_height
                                  if scene.goal_kind == "ped" else 0.0))
     if name == "teacher:auto4x2_v2":
         return _auto4x2_policy()
+    if name == "teacher:stack_v1":
+        # R9 design #44: stack instructions only
+        from toy_wm.teachers.stack import StackTeacher
+        scene = _POLICY_SCENE.get("scene")
+        if scene is None or getattr(scene, "goal_kind", None) != "obj":
+            raise ValueError("teacher:stack_v1 requires a bound stack "
+                             "scene")
+        return StackTeacher(CONSTANTS)
     if name == "teacher:carry4_v2":
         # R9 amendment #22: carry for every destination, plus the
         # clear-the-stack rule (toy_wm/teachers/carry4.py)
@@ -330,7 +367,7 @@ def demo_scenes(task: str, namespace: str, n_scenes: int, bands: list,
                 f"{cap} indices of {namespace} (bands {bands})")
         base = demo_scene4(namespace, i, CONSTANTS, suite_hashes)
         allowed = allowed_cells(base, bands) if task == "commanded2" \
-            else allowed_instructions(base, bands)
+            else allowed_instructions(base, bands, task == "commanded")
         if not allowed:
             skipped["no_allowed"] += 1
             i += 1

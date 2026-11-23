@@ -9,8 +9,11 @@ Colours (world v5): each scene draws two DISTINCT object colours of 4
 tile colours of 4 (0 yellow, 1 magenta, 2 cyan, 3 brown;
 Scene4Spec.tile_colors, for tile_a then tile_b). A bound instruction's
 PAIRING is (object colour id, destination id), destination id = the goal
-tile's colour id (0-3) or DEST_PED (4) for the pedestal: 20 pairings, of
-which NEVER_TRAINED (4) never enter training data.
+tile's colour id (0-3), DEST_PED (4) for the pedestal or DEST_OBJ (5) for
+"on the other object" (a stack, R9 design #44, world v6; legal only when
+the other object is a block): 24 pairings, of which NEVER_TRAINED (4)
+never enter training data. Stack instructions are bound on the scene a
+seed already gives: generation and its draw order do not change.
 
 CONTRACT DRAW ORDER (generate_scene4; web twin), from rng_for(seed_path):
   per attempt (<= GEN4_MAX_ATTEMPTS): shape0, shape1, side, ped_x,
@@ -38,8 +41,16 @@ from toy_wm.world.constants import PhysicsConstants
 from toy_wm.world.rng import grid_uniform, rng_for
 from toy_wm.world.scenes import SHAPES, ObjectSpec, object_half_width
 
-GOALS4 = ("tile_a", "tile_b", "ped")      # goal-slot order
-INSTRUCTIONS4 = tuple((o, g) for o in (0, 1) for g in GOALS4)
+PLACE_GOALS4 = ("tile_a", "tile_b", "ped")   # placement goal slots
+# goal-slot order; "obj" (R9 design #44, world v6) = "on the other
+# object", a stack: legal only when the other object is a block
+GOALS4 = PLACE_GOALS4 + ("obj",)
+# the six PLACEMENT slot-instructions of every scene (the commanded
+# census, scene_pairings and the grounding tables keep exactly these);
+# a scene's stack instructions (at most two) are INSTRUCTIONS4_STACK
+# where stack_legal allows
+INSTRUCTIONS4 = tuple((o, g) for o in (0, 1) for g in PLACE_GOALS4)
+INSTRUCTIONS4_STACK = ((0, "obj"), (1, "obj"))
 
 # ---- colours and pairings (world v5, R8 amendment #5) --------------------
 OBJ_COLOR_NAMES = ("red", "green", "blue", "pink")       # object colour ids
@@ -47,11 +58,13 @@ TILE_COLOR_NAMES = ("yellow", "magenta", "cyan", "brown")  # tile colour ids
 N_OBJ_COLORS = len(OBJ_COLOR_NAMES)
 N_TILE_COLORS = len(TILE_COLOR_NAMES)
 DEST_PED = N_TILE_COLORS                  # destination id of the pedestal
-DEST_NAMES = TILE_COLOR_NAMES + ("ped",)  # by destination id
+DEST_OBJ = DEST_PED + 1                   # "on the other object" (#44)
+DEST_NAMES = TILE_COLOR_NAMES + ("ped", "obj")  # by destination id
 N_DESTS = len(DEST_NAMES)
 PAIRINGS = tuple((o, d) for o in range(N_OBJ_COLORS) for d in range(N_DESTS))
 # never-trained pairings: one per object colour, on four different
-# destinations (green -> magenta is R7c's held-out pairing, kept)
+# destinations (green -> magenta is R7c's held-out pairing, kept); the
+# four stack pairings (<colour>-obj, R9 design #44) are all trained
 NEVER_TRAINED = ((1, 1), (0, 2), (2, DEST_PED), (3, 0))
 
 
@@ -94,7 +107,30 @@ def _dest_id(tile_colors: tuple, goal_slot: str) -> int:
         return tile_colors[1]
     if goal_slot == "ped":
         return DEST_PED
+    if goal_slot == "obj":
+        return DEST_OBJ
     raise ValueError(f"bad goal slot {goal_slot!r}")
+
+
+def stack_legal(s, obj_slot: int) -> bool:
+    """A stack instruction ("put object obj_slot on the other object") is
+    legal iff the other object (the base) is a block (R9 design #44: in
+    world v6 a ball rests on a block's flat top, nothing rests on a
+    ball)."""
+    if isinstance(obj_slot, bool) or obj_slot not in (0, 1):
+        raise ValueError(f"bad object slot {obj_slot!r}")
+    return s.objects[1 - obj_slot].shape == "block"
+
+
+def _check_instruction(s, obj_slot, goal_slot) -> None:
+    """One bound instruction: slot and goal valid, a stack legal."""
+    if isinstance(obj_slot, bool) or obj_slot not in (0, 1) \
+            or goal_slot not in GOALS4:
+        raise ValueError(f"bad instruction ({obj_slot!r}, {goal_slot!r})")
+    if goal_slot == "obj" and not stack_legal(s, obj_slot):
+        raise ValueError(f"scene {s.scene_id}: illegal stack instruction "
+                         f"({obj_slot}, obj): the base is a "
+                         f"{s.objects[1 - obj_slot].shape}, not a block")
 
 
 def _check_colors(s) -> None:
@@ -154,22 +190,41 @@ class Task4Spec:
     eff_x0: float
     eff_z0: float
     obj_slot: int             # 0 | 1
-    goal_slot: str            # tile_a | tile_b | ped
+    goal_slot: str            # tile_a | tile_b | ped | obj
+
+    def __post_init__(self):
+        # every construction path (bind, from_dict, replace) refuses a bad
+        # slot or an illegal stack loudly
+        _check_instruction(self, self.obj_slot, self.goal_slot)
 
     @property
     def target_idx(self) -> int:
         return self.obj_slot
 
     @property
+    def base_idx(self) -> int:
+        """The other object (the base of a stack instruction)."""
+        return 1 - self.obj_slot
+
+    @property
     def goal_kind(self) -> str:
-        return "ped" if self.goal_slot == "ped" else "tile"
+        """'tile' | 'ped' | 'obj' (a stack: on the other object)."""
+        if self.goal_slot in ("ped", "obj"):
+            return self.goal_slot
+        return "tile"
 
     @property
     def goal_x(self) -> float:
+        """The destination's x. A stack's destination moves with the
+        base: this is the base's START x (initial distance, observed
+        goal); truth (StackTracker) and the teacher use the base's
+        current x."""
         if self.goal_slot == "tile_a":
             return self.tile_xa
         if self.goal_slot == "tile_b":
             return self.tile_xb
+        if self.goal_slot == "obj":
+            return self.objects[1 - self.obj_slot].x0
         return self.ped_x
 
     @property
@@ -195,8 +250,9 @@ class Task4Spec:
 
 def bind_instruction(s: Scene4Spec, obj_slot: int,
                      goal_slot: str) -> Task4Spec:
-    if obj_slot not in (0, 1) or goal_slot not in GOALS4:
-        raise ValueError(f"bad instruction ({obj_slot}, {goal_slot})")
+    """Bind one instruction to a scene; a bad slot or an illegal stack
+    (stack_legal) raises ValueError."""
+    _check_instruction(s, obj_slot, goal_slot)
     return Task4Spec(
         scene_id=f"{s.scene_id}__{obj_slot}_{goal_slot}",
         seed_path=s.seed_path, objects=s.objects, tile_xa=s.tile_xa,
@@ -206,10 +262,17 @@ def bind_instruction(s: Scene4Spec, obj_slot: int,
 
 
 def scene_pairings(s) -> tuple:
-    """The scene's six slot-instructions in INSTRUCTIONS4 order, each as
-    ((obj_slot, goal_slot), pairing)."""
+    """The scene's six placement slot-instructions in INSTRUCTIONS4
+    order, each as ((obj_slot, goal_slot), pairing)."""
     return tuple(((o, g), (s.objects[o].color_idx, _dest_id(s.tile_colors, g)))
                  for o, g in INSTRUCTIONS4)
+
+
+def scene_stack_pairings(s) -> tuple:
+    """The scene's LEGAL stack slot-instructions (INSTRUCTIONS4_STACK
+    order, 0 to 2 of them), each as ((obj_slot, "obj"), pairing)."""
+    return tuple(((o, g), (s.objects[o].color_idx, DEST_OBJ))
+                 for o, g in INSTRUCTIONS4_STACK if stack_legal(s, o))
 
 
 # ---- F4x2: two bound instructions ("put X on Y, then Z on W") ----------
@@ -217,7 +280,19 @@ def scene_pairings(s) -> tuple:
 # 2 first-objects x 3 x 2 = 12; same Scene4 scenes, no new draws. A cell
 # is held out in a scene iff either of its two pairings is never-trained.
 INSTRUCTIONS4X2 = tuple(((o, ga), (1 - o, gb)) for o in (0, 1)
-                        for ga in GOALS4 for gb in GOALS4 if gb != ga)
+                        for ga in PLACE_GOALS4 for gb in PLACE_GOALS4
+                        if gb != ga)
+# Stack cells (R9 design #44): "A on a tile or the pedestal, then B on
+# A" -- the only legal two-instruction form with a stack clause; legal
+# iff A (the base) is a block. 2 x 3 = 6 cells, at most 3 legal a scene.
+INSTRUCTIONS4X2_STACK = tuple(((o, ga), (1 - o, "obj")) for o in (0, 1)
+                              for ga in PLACE_GOALS4)
+
+
+def stack2_legal(s, pairs) -> bool:
+    """A stack cell ((A, place goal), (B, obj)) is legal iff A is a
+    block."""
+    return s.objects[pairs[0][0]].shape == "block"
 
 
 def cell2_pairings(s, pairs) -> tuple:
@@ -247,17 +322,28 @@ class Task4x2Spec:
     eff_z0: float
     pairs: tuple              # ((obj_slot, goal_slot), (obj_slot, goal_slot))
 
+    def __post_init__(self):
+        _check_pairs2(self, self.pairs)
+
     def pair_goal_x(self, k: int) -> float:
+        """A stack clause's (always clause 2) destination moves with the
+        base A: its static goal x is where clause 1 puts A."""
         g = self.pairs[k][1]
         if g == "tile_a":
             return self.tile_xa
         if g == "tile_b":
             return self.tile_xb
+        if g == "obj":
+            return self.pair_goal_x(0)
         return self.ped_x
 
     def pair_kind(self, k: int) -> str:
-        """'ped' (place on the pedestal) | 'tile' (ground tile)."""
-        return "ped" if self.pairs[k][1] == "ped" else "tile"
+        """'ped' (place on the pedestal) | 'tile' (ground tile) | 'obj'
+        (on the other object)."""
+        g = self.pairs[k][1]
+        if g in ("ped", "obj"):
+            return g
+        return "tile"
 
     @property
     def goals(self) -> tuple:
@@ -278,8 +364,9 @@ class Task4x2Spec:
         return any(is_heldout(p) for p in self.pairings)
 
 
-def bind_instructions2(s: Scene4Spec, pairs) -> Task4x2Spec:
-    pairs = tuple(tuple(p) for p in pairs)
+def _check_pairs2(s, pairs) -> None:
+    """Two (obj, goal) clauses: valid slots, distinct objects and
+    destinations; a stack clause only as clause 2 on a block A."""
     if len(pairs) != 2 or any(len(p) != 2 for p in pairs):
         raise ValueError(f"F4x2 needs exactly two (obj, goal) pairs: {pairs}")
     for o, g in pairs:
@@ -289,6 +376,17 @@ def bind_instructions2(s: Scene4Spec, pairs) -> Task4x2Spec:
         raise ValueError(f"F4x2 objects must be distinct: {pairs}")
     if pairs[0][1] == pairs[1][1]:
         raise ValueError(f"F4x2 destinations must be distinct: {pairs}")
+    if pairs[0][1] == "obj":
+        raise ValueError(f"F4x2: a stack clause must come second: {pairs}")
+    if pairs[1][1] == "obj" and not stack2_legal(s, pairs):
+        raise ValueError(f"scene {s.scene_id}: illegal stack cell {pairs}: "
+                         f"the base is a {s.objects[pairs[0][0]].shape}, "
+                         "not a block")
+
+
+def bind_instructions2(s: Scene4Spec, pairs) -> Task4x2Spec:
+    pairs = tuple(tuple(p) for p in pairs)
+    _check_pairs2(s, pairs)
     sid = s.scene_id + "".join(f"__{o}_{g}" for o, g in pairs)
     return Task4x2Spec(
         scene_id=sid, seed_path=s.seed_path, objects=s.objects,
@@ -298,7 +396,8 @@ def bind_instructions2(s: Scene4Spec, pairs) -> Task4x2Spec:
                (int(pairs[1][0]), pairs[1][1])))
 
 
-SCENE_DICT_V = 5             # scene-dict format (world v5: colour fields)
+SCENE_DICT_V = 5             # scene-dict format (world v5: colour fields;
+# world v6 adds the goal slot value "obj", the format is unchanged)
 
 
 def scene4_to_dict(s) -> dict:
@@ -474,6 +573,40 @@ def build_suite4_rec(name: str, n_scenes: int, c: PhysicsConstants) -> dict:
     return {**_suite_header(name, n_scenes, "commanded_v1"),
             "recovery": True, "n_rows": len(rows),
             "instructions": [[o, g] for o, g in INSTRUCTIONS4],
+            "scenes": rows, "suite_hash": _suite_hash(rows)}
+
+
+def build_suite4_stack(name: str, n_rows: int, c: PhysicsConstants) -> dict:
+    """Stacking census (R9 design #44): n_rows fresh scenes, one LEGAL
+    stack instruction each, pairings balanced over the four <colour>-obj
+    labels as far as legality allows. Index i of suite/<name>/<i> in
+    order; among the scene's legal stack instructions (INSTRUCTIONS4_STACK
+    order) the one whose label has the fewest rows so far is taken (ties:
+    the first) if that label is under its quota (n_rows / 4, rounded
+    up); a scene with none under quota is skipped. Scene generation is
+    untouched (the instruction is bound on the scene the seed gives)."""
+    quota = -(-n_rows // N_OBJ_COLORS)
+    counts = {pair_label((o, DEST_OBJ)): 0 for o in range(N_OBJ_COLORS)}
+    rows = []
+    i = 0
+    cap = 20 * n_rows + 100
+    while len(rows) < n_rows:
+        if i >= cap:
+            raise RuntimeError(f"build_suite4_stack: only {len(rows)}/"
+                               f"{n_rows} rows from {cap} indices")
+        base = generate_scene4(f"suite/{name}/{i}", c)
+        i += 1
+        cand = [(counts[pair_label(p)], k, inst)
+                for k, (inst, p) in enumerate(scene_stack_pairings(base))
+                if counts[pair_label(p)] < quota]
+        if not cand:
+            continue
+        _n, _k, (o, g) = min(cand)
+        t = bind_instruction(base, o, g)
+        counts[t.band] += 1
+        rows.append(_row(t))
+    return {**_suite_header(name, n_rows, "commanded_v1"),
+            "stack": True, "n_indices": i, "label_counts": counts,
             "scenes": rows, "suite_hash": _suite_hash(rows)}
 
 

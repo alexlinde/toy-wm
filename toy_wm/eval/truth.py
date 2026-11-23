@@ -59,21 +59,88 @@ class PlaceTracker(SuccessTracker):
         return self.hold >= self.c.hold_steps
 
 
+def stack_ok(c: PhysicsConstants, priv: np.ndarray, target_idx: int,
+             base_idx: int, half_target: float, half_base: float) -> bool:
+    """THE stack predicate (R9 design #44), one step: the target's centre
+    over the base (|x_t - x_b| <= block_half), resting on it (|z_t -
+    (z_b + half_b + half_t)| <= 0.5, make_tracker's slack) and both
+    bodies horizontally settled (|vx| <= v_settle). Vertical speed is
+    NOT used: a body resting on another reads 0.7-1.0 u/s at the instant
+    the state is read (one substep of gravity)."""
+    it, ib = 2 + 5 * target_idx, 2 + 5 * base_idx
+    return abs(float(priv[it]) - float(priv[ib])) <= c.block_half \
+        and abs(float(priv[it + 1]) - (float(priv[ib + 1]) + half_base
+                                       + half_target)) <= 0.5 \
+        and abs(float(priv[it + 3])) <= c.v_settle \
+        and abs(float(priv[ib + 3])) <= c.v_settle
+
+
+def stack_dist(priv: np.ndarray, target_idx: int, base_idx: int) -> float:
+    """A stack's distance: |x_target - x_base| (current positions)."""
+    return abs(float(priv[2 + 5 * target_idx])
+               - float(priv[2 + 5 * base_idx]))
+
+
+class StackTracker:
+    """Stack goal ("on the other object"): stack_ok for hold_steps
+    consecutive steps. Like the pedestal rule it does not ask that the
+    gripper has let go."""
+
+    def __init__(self, c: PhysicsConstants, target_idx: int, base_idx: int,
+                 half_target: float, half_base: float):
+        if target_idx == base_idx:
+            raise ValueError("StackTracker: target and base must differ")
+        self.c = c
+        self.target_idx = target_idx
+        self.base_idx = base_idx
+        self.half_target = half_target
+        self.half_base = half_base
+        self.hold = 0
+
+    def dist(self, priv: np.ndarray) -> float:
+        return stack_dist(priv, self.target_idx, self.base_idx)
+
+    def dists(self, priv: np.ndarray) -> list:
+        return [self.dist(priv)]
+
+    def update(self, priv: np.ndarray) -> bool:
+        ok = stack_ok(self.c, priv, self.target_idx, self.base_idx,
+                      self.half_target, self.half_base)
+        self.hold = self.hold + 1 if ok else 0
+        return self.hold >= self.c.hold_steps
+
+
 class Commanded2Tracker:
     """F4x2 truth ("put X on Y, then Z on W"): BOTH pairs' conditions hold
     simultaneously for hold_steps. A tile pair is the SuccessTracker rule
     (|x - goal_x| <= tol, speed <= v_settle); a pedestal pair is the
-    PlaceTracker rule (plus z >= min_z: resting ON the pedestal). Order of
+    PlaceTracker rule (plus z >= min_z: resting ON the pedestal); a stack
+    pair (stacks[k] = (base_idx, half_target, half_base)) is stack_ok on
+    the CURRENT base and its distance |x_t - x_base|. Order of
     completion is NOT enforced. stage_done_t[k]: first step pair k's own
     condition had held hold_steps, in instruction order. dist is the worst
     pair's x-distance."""
 
-    def __init__(self, c: PhysicsConstants, goals: tuple, min_zs: tuple):
+    def __init__(self, c: PhysicsConstants, goals: tuple, min_zs: tuple,
+                 stacks: tuple):
         self.c = c
         self.goals = tuple(goals)          # ((target_idx, goal_x), ...)
-        if len(min_zs) != len(self.goals):
-            raise ValueError("Commanded2Tracker: one min_z (or None) per goal")
+        if len(min_zs) != len(self.goals) or len(stacks) != len(self.goals):
+            raise ValueError("Commanded2Tracker: one min_z (or None) and "
+                             "one stack (or None) per goal")
         self.min_zs = tuple(min_zs)       # None = ground tile pair
+        self.stacks = tuple(stacks)       # None = not a stack pair
+        for mz, st in zip(self.min_zs, self.stacks):
+            if mz is not None and st is not None:
+                raise ValueError("Commanded2Tracker: a pair is a pedestal "
+                                 "pair or a stack pair, not both")
+        # a pair whose object is the BASE of the other (stack) pair tests
+        # |vx| only, for the stack rule's reason: a body with another
+        # resting on it reads vz 0.7-1.0 u/s at the instant the state is
+        # read (VM probe, world v6)
+        self.vx_only = tuple(
+            any(st is not None and st[0] == t for st in self.stacks)
+            for t, _ in self.goals)
         self.slices = [target_slice(t) for t, _ in self.goals]
         self.hold = 0
         self.goal_hold = [0] * len(self.goals)
@@ -81,19 +148,30 @@ class Commanded2Tracker:
         self._t = 0
 
     def dists(self, priv: np.ndarray) -> list:
-        return [abs(float(priv[ix]) - gx)
-                for (ix, _, _), (_, gx) in zip(self.slices, self.goals)]
+        out = []
+        for (ix, _, _), (t, gx), st in zip(self.slices, self.goals,
+                                          self.stacks):
+            if st is not None:
+                out.append(stack_dist(priv, t, st[0]))
+            else:
+                out.append(abs(float(priv[ix]) - gx))
+        return out
 
     def dist(self, priv: np.ndarray) -> float:
         return max(self.dists(priv))
 
     def update(self, priv: np.ndarray) -> bool:
         all_ok = True
-        for k, ((ix, ivx, ivz), (_, gx)) in enumerate(
+        for k, ((ix, ivx, ivz), (t, gx)) in enumerate(
                 zip(self.slices, self.goals)):
-            speed = float(np.hypot(priv[ivx], priv[ivz]))
-            ok = abs(float(priv[ix]) - gx) <= self.c.tol_success \
-                and speed <= self.c.v_settle
+            st = self.stacks[k]
+            if st is not None:
+                ok = stack_ok(self.c, priv, t, st[0], st[1], st[2])
+            else:
+                speed = abs(float(priv[ivx])) if self.vx_only[k] \
+                    else float(np.hypot(priv[ivx], priv[ivz]))
+                ok = abs(float(priv[ix]) - gx) <= self.c.tol_success \
+                    and speed <= self.c.v_settle
             if self.min_zs[k] is not None:
                 ok = ok and float(priv[ix + 1]) >= self.min_zs[k]
             self.goal_hold[k] = self.goal_hold[k] + 1 if ok else 0
@@ -108,19 +186,30 @@ class Commanded2Tracker:
 
 def make_tracker(c: PhysicsConstants, scene):
     """The one truth factory for bound instructions: a tile goal gets
-    SuccessTracker, a pedestal goal PlaceTracker, and an F4x2 two-pair
-    scene Commanded2Tracker. Anything else is refused."""
+    SuccessTracker, a pedestal goal PlaceTracker, a stack goal ("obj")
+    StackTracker, and an F4x2 two-pair scene Commanded2Tracker (a stack
+    clause's base is the other clause's object). Anything else is
+    refused."""
     from toy_wm.world.scenes import object_half_width
     # F4x2 (two bound instructions): per-pair rule, both simultaneously.
     if hasattr(scene, "pairs"):
         min_zs = []
+        stacks = []
         for k, (tidx, _gx) in enumerate(scene.goals):
-            if scene.pair_kind(k) == "ped":
-                half = object_half_width(scene.objects[tidx].shape, c)
+            half = object_half_width(scene.objects[tidx].shape, c)
+            kind = scene.pair_kind(k)
+            if kind == "ped":
                 min_zs.append(c.ground_z + c.ped_height + half - 0.5)
             else:
                 min_zs.append(None)
-        return Commanded2Tracker(c, scene.goals, tuple(min_zs))
+            if kind == "obj":
+                bidx = 1 - tidx
+                stacks.append((bidx, half, object_half_width(
+                    scene.objects[bidx].shape, c)))
+            else:
+                stacks.append(None)
+        return Commanded2Tracker(c, scene.goals, tuple(min_zs),
+                                 tuple(stacks))
     # F4 scenes always have a pedestal, so dispatch follows the
     # INSTRUCTION's goal kind, not the scene.
     kind = getattr(scene, "goal_kind", None)
@@ -130,6 +219,11 @@ def make_tracker(c: PhysicsConstants, scene):
         half = object_half_width(scene.objects[scene.target_idx].shape, c)
         min_z = c.ground_z + c.ped_height + half - 0.5
         return PlaceTracker(c, scene.target_idx, scene.ped_x, min_z)
+    if kind == "obj":
+        ti, bi = scene.target_idx, scene.base_idx
+        return StackTracker(c, ti, bi,
+                            object_half_width(scene.objects[ti].shape, c),
+                            object_half_width(scene.objects[bi].shape, c))
     raise ValueError(f"make_tracker: {type(scene).__name__} has no bound "
                      "instruction")
 

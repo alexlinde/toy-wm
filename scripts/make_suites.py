@@ -1,5 +1,5 @@
-"""Generate ALL committed suites (the world-v5 F4 / F4x2 censuses,
-named suite_f5*).
+"""Generate ALL committed suites (the F4 / F4x2 censuses, named
+suite_f5*; world v6 since R9 design #44, which adds the stacking census).
 Deterministic; gates and the test suite verify regeneration reproduces
 the committed files byte for byte."""
 
@@ -9,7 +9,7 @@ import os
 
 from toy_wm.world.constants import CONSTANTS
 from toy_wm.world.scenes4 import (build_suite4, build_suite4_rec,
-                                  build_suite4x2)
+                                  build_suite4_stack, build_suite4x2)
 
 
 def main():
@@ -36,6 +36,10 @@ def main():
         ("f5x2_dev_v1", lambda: build_suite4x2("f5x2_dev_v1", 12,
                                                CONSTANTS)),
         ("f5x2_heldout_v1", lambda: build_suite4x2("f5x2_heldout_v1", 36,
+                                                   CONSTANTS)),
+        # stacking census (R9 design #44, world v6): 600 fresh scenes,
+        # one legal stack instruction each, balanced over <colour>-obj
+        ("f5_stack_v1", lambda: build_suite4_stack("f5_stack_v1", 600,
                                                    CONSTANTS)),
     ]
     for fname, fn in builds:

@@ -17,7 +17,7 @@ from dataclasses import asdict, dataclass
 # (= tile_half_w: the object's centre is over the tile); tile palette of
 # 4 colours (scenes draw two distinct per scene; object palette of 4 in
 # raster.OBJECT_COLORS).
-WORLD_VERSION = 5
+WORLD_VERSION = 6
 
 
 @dataclass(frozen=True)
