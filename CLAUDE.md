@@ -1,11 +1,15 @@
 # toy-wm — entry point
 
-**Phase: WORLD MODEL (reopened 2026-11-17, SPEC §11).** The VLA phase
-is closed and tagged `vla-v1`; the user counts its frontier parity as
-a success. The open question is whether a world model can be built
-here. Active design: `research/2026-11-17_r9_design.md` (step 1:
-build it and measure it as a model; signed 2026-11-17, see its
-amendment log for the current phase). Occlusion and any control use wait for step 1.
+**Phase: WORLD MODEL (reopened 2026-11-17, SPEC §11); final system
+tagged `wm-v2` on 2026-11-23.** The VLA phase is closed and tagged
+`vla-v1`; the user counts its frontier parity as a success. The
+world-model question was worked in R9: design
+`research/2026-11-17_r9_design.md` (amendments #1 to #54; the next is
+#55), headline results in RESULTS.md. What stands: a pixel predictor
+that picks among the policy's own plans (the page's "World model"
+switch), stacking under world v6, and the live system `stku100_s0` +
+`r9t_lang_s2` + `r9t_slots_s0`. No rung is open; new work starts with
+an amendment there or a new design. Occlusion has not been started.
 
 Orientation order (every session): this file → SPEC.md §11 and the
 "in force" list at its top → LEARNINGS.md (A6 on world models;

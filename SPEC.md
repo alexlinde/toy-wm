@@ -3,7 +3,7 @@
 > **How to read this file (2026-11-17).** §1–§10 are the contract and
 > history of the VLA phase, closed and tagged `vla-v1`. In force for
 > the world-model phase: §4 (discipline), §5 (compute posture, with
-> the $500 program cap), §9 (`priv_state` is never a model input;
+> the program cap: $500, raised to $600 on 2026-11-19), §9 (`priv_state` is never a model input;
 > labels only for what a single frame shows), §11 (this phase), and
 > the iron rules in CLAUDE.md. Code comments that cite "SPEC §N" or
 > "SPEC A7" mean this file.
