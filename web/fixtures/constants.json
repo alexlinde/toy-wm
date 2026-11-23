@@ -1,5 +1,5 @@
 {
- "world_version": 5,
+ "world_version": 6,
  "constants_hash": "f10c4739845fde2d718f4dcb7b035423c994da5ef181b0ee241be3c69f9f00cd",
  "physics": {
   "gravity": 120.0,

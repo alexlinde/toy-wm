@@ -271,6 +271,14 @@ export class Engine {
     }
   }
 
+  /** Mixed pair with the ball's centre at or above the block's top face
+   * (world v6). */
+  private static ballOverBlock(a: EBody, b: EBody): boolean {
+    const ball = a.shape === "ball" ? a : b;
+    const blk = a.shape === "ball" ? b : a;
+    return ball.z >= blk.z + blk.half;
+  }
+
   private pair(i: number, j: number): void {
     const a = this.bodies[i];
     const b = this.bodies[j];
@@ -287,6 +295,38 @@ export class Engine {
         nx = 0.0;
         nz = b.z > a.z ? 1.0 : -1.0;
         pen = oz;
+      }
+    } else if (a.shape !== b.shape && Engine.ballOverBlock(a, b)) {
+      // world v6 (R9 design #44): a ball whose centre is at or above a
+      // block's top face meets that face (and its corners), so a block
+      // has a flat top. Closest point of the face to the ball's centre;
+      // normal from it to the centre.
+      const ball = a.shape === "ball" ? a : b;
+      const blk = a.shape === "ball" ? b : a;
+      const lo = blk.x - blk.half;
+      const hi = blk.x + blk.half;
+      let cx = ball.x;
+      if (cx < lo) cx = lo;
+      else if (cx > hi) cx = hi;
+      let fx = ball.x - cx;
+      let fz = ball.z - (blk.z + blk.half);
+      const d = Math.sqrt(fx * fx + fz * fz);
+      if (d >= ball.half) return;
+      if (d === 0.0) {
+        fx = 0.0;
+        fz = 1.0;
+      } else {
+        fx = fx / d;
+        fz = fz / d;
+      }
+      pen = ball.half - d;
+      // (fx, fz) points block -> ball; the pair normal points a -> b
+      if (a === blk) {
+        nx = fx;
+        nz = fz;
+      } else {
+        nx = -fx;
+        nz = -fz;
       }
     } else {
       const dx = b.x - a.x;

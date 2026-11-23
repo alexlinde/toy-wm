@@ -7,7 +7,7 @@
  */
 
 /** constants.WORLD_VERSION this twin implements. */
-export const WORLD_VERSION = 5;
+export const WORLD_VERSION = 6;
 
 export const SHAPES = ["ball", "block"] as const;
 export type Shape = (typeof SHAPES)[number];
