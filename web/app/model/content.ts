@@ -22,11 +22,11 @@ export const RECIPE = {
     vision: 93_696,
     film: 124_032,
     keypointsAndSummary: 77_408,
-    embeddings: 352,
+    embeddings: 384,
     locationHead: 9_881,
     denoiser: 1_601_027,
   },
-  policyParamsTotal: 1_906_396,
+  policyParamsTotal: 1_906_428,
   langParamsM: 5.2,
   vision: { blocks: 4, channels: "32, 64, 64 and 64", halving: "first three",
             map: 16, keypoints: 32, summary: 128, embedDim: 32 },
@@ -40,11 +40,13 @@ export const RECIPE = {
        seeds pooled, in points, on starts with the object underneath the
        other one, against a wall, and with the other object parked (#37);
        `stack` / `stackAwkward`: stack demonstrations from fresh scenes
-       and from awkward starts (the base parked on a tile or the pedestal,
-       the object against a wall or on the pedestal; R9 #44, #45) */
+       and from awkward starts (`awkward`: the base parked on a tile or
+       the pedestal, the object against a wall, the object on the
+       pedestal; R9 #44, #45); 100,000 steps (R9 #49) */
     stage2: { takeover: 1_200, pedStart: 400, stack: 1_200,
-              stackAwkward: 400, steps: 40_000, lr: "5e-5",
-              pedStartCost: "about 2" },
+              stackAwkward: 400,
+              awkward: { parked: 134, wall: 133, onPed: 133 },
+              steps: 100_000, lr: "5e-5", pedStartCost: "about 2" },
     batch: 64, warmup: 500, nearMissLo: 7, nearMissHi: 12,
     takeoverSteps: 100, groundBatch: 16, aux: 0.1,
   },
@@ -59,42 +61,60 @@ export const RECIPE = {
     shovedAfter: frac(2_386, 2_550),
     calmBefore: frac(3_055, 3_072),
     calmAfter: frac(3_063, 3_072),
+    /* R9 #37, seed 0: the pedestal-start set with and without */
+    pedStartWith: frac(689, 720),
+    pedStartWithout: frac(482, 720),
+    /* R9 #48 / #49: stage 2 at 40,000 steps against 100,000, three seeds
+       pooled (`worstSeed`: the 40,000-step seed 0 and the same seed at
+       100,000) */
+    longStage2: {
+      top: { short: frac(2_431, 3_240), long: frac(2_706, 3_240) },
+      topWorstSeed: { short: frac(668, 1_080), long: frac(878, 1_080) },
+      stackParked: { short: frac(1_290, 1_626), long: frac(1_577, 1_626) },
+      stackOnPed: { short: frac(1_470, 1_800), long: frac(1_614, 1_800) },
+      stack: { short: frac(1_761, 1_800), long: frac(1_791, 1_800) },
+    },
   },
   lang: {
     vocab: 146, words: 133, imageTokens: 64, grid: 8, layers: 6, heads: 4,
-    width: 256, steps: 40_000, batch: 64, lr: "5e-4", twoInstr: 2_400,
-    frames: "half a million",
+    width: 256, steps: 40_000, batch: 64, lr: "5e-4",
+    /* runs/r9t/lang_s2/composition.json: 13,559 episodes, 784,507 frames;
+       two-instruction sets 2,400 + 600 (never-demonstrated pairings) +
+       800 stacking ("A somewhere, then B on A"); stack episodes 2,400 */
+    episodes: 13_559, twoInstr: 3_800, stackTwo: 800, stackEpisodes: 2_400,
+    frames: "more than three quarters of a million",
     share: { grounding: 35, done: 30, questions: 15, whatNow: 20 },
   },
-  /* the predictor (R9 #29; its accuracy on the shipped policy's
-     episodes: R9 #41) and the look-ahead (R9 #30's test, measured
-     with the shipped policy's three seeds: R9 #38, #39) */
+  /* the predictor (`slots`, R9 #29's recipe, trained on R9 #47's corpus;
+     its accuracy on the shipped policy's episodes and the look-ahead's
+     test with the shipped policy's three seeds and this predictor: R9 #51,
+     runs/r9t/fin/read_disp.json, read_switch.json) */
   forecast: {
     params: 965_034, entities: 6, colours: 4, rounds: 2,
-    episodes: 7_900, frames: 648_765, steps: 120_000,
-    within: 2, ordinaryPct: 94, arrangedPct: 56,
+    episodes: 8_250, frames: 652_378, steps: 120_000,
+    within: 2, ordinaryPct: "93.9", arrangedPct: "62.6",
+    stackMoved: frac(3_328, 3_328),
     plans: 8, filesMB: 3.8,
     test: {
-      policies: 3, scenes: 1_080, kinds: 2, runsPerRow: 3_240,
+      policies: 3,
+      // `own`: the page's policy seed alone (seed 0)
       disturbed: {
-        learned: { points: 1.4, gained: 151, lost: 105 },
-        sim: { points: 4.2, gained: 178, lost: 41 },
-        sharePct: 34,
-        // policy seed 0 (the page's) with the test's predictor
-        closest: { gained: 47, lost: 45 },
+        scenes: 1_080,
+        learned: { points: 1.7, gained: 153, lost: 98 },
+        sim: { points: 4.3, gained: 185, lost: 45 },
+        sharePct: 39, own: { gained: 51, lost: 44 },
       },
       stacked: {
-        learned: { points: 5.4, gained: 332, lost: 156 },
-        sim: { points: 9.5, gained: 388, lost: 81 },
-        sharePct: 57,
+        scenes: 1_080,
+        learned: { points: 5.9, gained: 378, lost: 187 },
+        sim: { points: 12.5, gained: 477, lost: 73 },
+        sharePct: 47, own: { gained: 141, lost: 61 },
       },
-      // the copy the page ships (slots seed 0), same scenes and policies;
-      // `own`: with the page's policy alone (seed 0)
-      pageCopy: {
-        disturbed: { points: 1.5, gained: 151, lost: 103,
-                     own: { gained: 44, lost: 40 } },
-        stacked: { points: 5.5, gained: 335, lost: 156,
-                   own: { gained: 108, lost: 54 } },
+      stackShoved: {
+        scenes: 600,
+        learned: { points: 3.9, gained: 178, lost: 107 },
+        sim: { points: 5.3, gained: 193, lost: 97 },
+        sharePct: 74, own: { gained: 69, lost: 49 },
       },
     },
   },
@@ -336,9 +356,10 @@ export const TRAINING = {
     + "from pixels.",
   stageTable: {
     caption: "The two training stages",
-    head: ["", "Stage 1: from scratch", "Stage 2: learning to recover"],
+    head: ["", "Stage 1: from scratch", "Stage 2: recovery and stacking"],
     rows: [
-      ["Starts from", "random weights", "the stage 1 model"],
+      ["Starts from", "random weights",
+     "the stage 1 model, with a token added for “on the other object”"],
       ["Demonstrations",
        `${num(T.stage1.episodes)} standard episodes (${num(T.stage1.frames)} frames) and `
        + `${num(T.stage1.nearMiss)} that start from a near miss`,
@@ -371,6 +392,16 @@ export const TRAINING = {
     + "pedestal, or a visitor drags it there. The teacher pushes the "
     + "object off the pedestal toward the tiles and on to its tile, or "
     + "lifts and carries it when the other object is in the way.",
+    "Stack demonstrations teach the third kind of destination, the other "
+    + "object. The teacher lifts the object, carries it high enough to "
+    + "clear the block wherever the block stands, and lets go only with it "
+    + `within 1 unit of the block’s centre. ${num(T.stage2.stack)} start from `
+    + `fresh scenes and ${num(T.stage2.stackAwkward)} from awkward starts: `
+    + `${num(T.stage2.awkward.parked)} with the block parked on a tile or the `
+    + `pedestal, ${num(T.stage2.awkward.wall)} with the object against a side `
+    + `wall and ${num(T.stage2.awkward.onPed)} with it on the pedestal. The `
+    + "stage 1 model has no token for this destination; stage 2 adds one, "
+    + "starting as a copy of the pedestal’s.",
   ],
   optimisedTitle: "What is optimised",
   optimised: [
@@ -409,12 +440,26 @@ export const TRAINING = {
     + `mid-episode, trained tasks succeed on ${num(E.shovedAfter.k)} of ${num(E.shovedAfter.n)} with them and ${num(E.shovedBefore.k)} without, across three seeds; `
     + `left alone, ${num(E.calmAfter.k)} against ${num(E.calmBefore.k)} of ${num(E.calmAfter.n)}, which is within noise.`,
     "Pedestal-start episodes: on scenes that start with the object on "
-    + `the pedestal the policy succeeds on ${fmtFrac(LAB.pedStart)}; trained `
-    + `the same way without them, on ${num(LAB.pedStartWithout.k)}. Across three seeds they cost ${T.stage2.pedStartCost} `
+    + `the pedestal a policy trained with them succeeds on ${fmtFrac(E.pedStartWith)}; trained `
+    + `the same way without them, on ${num(E.pedStartWithout.k)}. Across three seeds they cost ${T.stage2.pedStartCost} `
     + "points on three other awkward starts (the object underneath the "
     + "other one, the object against a wall, the other object parked on a "
-    + "destination); the shipped seed shows no significant drop on any "
-    + "test.",
+    + "destination); the seed compared above shows no significant drop on "
+    + "any test.",
+    `A long second stage, ${num(T.stage2.steps)} steps rather than ${num(40_000)}. `
+    + "With the object to move resting on top of the other one, the "
+    + `shorter training solves ${fmtFrac(E.longStage2.top.short)} scenes across `
+    + `three seeds, one seed only ${fmtFrac(E.longStage2.topWorstSeed.short)}: `
+    + "in its episodes the policy often leaves the stack alone or works at "
+    + "the wrong object. Every stack demonstration ends in that picture, and "
+    + `none shows a stack taken apart. At ${num(T.stage2.steps)} steps: `
+    + `${num(E.longStage2.top.long.k)} (that seed ${num(E.longStage2.topWorstSeed.long.k)}). `
+    + "Stacking from awkward starts gains too (block parked: "
+    + `${num(E.longStage2.stackParked.long.k)} against ${fmtFrac(E.longStage2.stackParked.short)}; `
+    + `object on the pedestal: ${num(E.longStage2.stackOnPed.long.k)} against `
+    + `${fmtFrac(E.longStage2.stackOnPed.short)}); on fresh stacking scenes the `
+    + `two are close (${num(E.longStage2.stack.long.k)} against `
+    + `${fmtFrac(E.longStage2.stack.short)}).`,
   ],
 };
 
@@ -448,11 +493,32 @@ export const LANGUAGE = {
     ],
     numeric: [3],
   } as Table,
+  stackingTitle: "Stacking in words",
+  stacking: [
+    "A destination can name the other object: “move the green ball onto "
+    + "the red one” gives green red. When the words ask for something the "
+    + "world does not allow, the answer is cannot, and the working ends in "
+    + "one reason step: the base is a ball (“put the red one on the green "
+    + "ball”: green is a ball), the same object twice, or two steps not in "
+    + "the form “A on a tile or the pedestal, then B on A”. The page shows "
+    + "that reason.",
+    "“Where is” answers with the object something rests on (for a green "
+    + "ball on the red block: red block). Two kinds of question are about "
+    + "what rests where: “what is on the pedestal / the cyan tile / the red "
+    + "block” (an object, nothing, or none when the thing named is not in "
+    + "the scene) and “is the green ball on the red block” (yes or no).",
+    "In training, a quarter of the instructions it reads have a stack in "
+    + "them (a quarter of those must be refused), a fifth of the done "
+    + "checks and a quarter of the what-now prompts are about a stack, and "
+    + "three in ten questions are of the two kinds above.",
+  ],
   training: [
     `Training: ${num(L.steps)} steps, batch ${L.batch}, learning rate ${L.lr} with cosine `
-    + "decay, on frames from the teacher’s demonstrations (including "
-    + `${num(L.twoInstr)} two-instruction episodes) and from the policy’s takeover `
-    + `episodes, more than ${L.frames} frames in all. The loss is next-token `
+    + `decay, on ${num(L.episodes)} episodes: the teacher’s demonstrations `
+    + `(including ${num(L.stackEpisodes)} stacking episodes and ${num(L.twoInstr)} `
+    + `two-instruction episodes, ${num(L.stackTwo)} of them “A somewhere, then `
+    + "B on A”) and the policy’s takeover episodes, "
+    + `${L.frames} frames in all. The loss is next-token `
     + "prediction on the working and the answer, plus a small auxiliary "
     + "loss on which colours are present. The done check is trained with "
     + "extra weight on frames where the object is close to the "
@@ -486,7 +552,8 @@ export const FORECAST = {
     + `${R.denoiser.executed} actions the policy is about to execute. It was trained for `
     + `${num(F.steps)} steps on ${num(F.episodes)} recorded episodes (${num(F.frames)} frames): `
     + "the teacher’s demonstrations, random play including shaken scenes, "
-    + "and scenes that start stacked or against a wall. Its training "
+    + "scenes that start stacked, against a wall or with a destination "
+    + "taken, and stacking episodes by the teacher and by a policy. Its training "
     + "targets are the positions of the gripper and the objects, which a "
     + "camera frame shows.",
   detail: [
@@ -494,9 +561,10 @@ export const FORECAST = {
       `Measured ${R.denoiser.executed} steps ahead on the policy’s own episodes, which it `
       + "was not trained on. In ordinary scenes an object that moved is "
       + `forecast within ${F.within} units ${F.ordinaryPct}% of the time (the world is `
-      + `${R.world.units} units wide). In scenes that start stacked or against a wall, `
-      + `${F.arrangedPct}%. Its usual mistake there: with two objects stacked or `
-      + "touching, it has the wrong one of the pair move with the gripper. "
+      + `${R.world.units} units wide). In scenes that start awkwardly (one object on `
+      + "top of the other, against a wall, or with the destination taken), "
+      + `${F.arrangedPct}%. In the policy’s stacking episodes every object that `
+      + `moved was forecast within ${F.within} units (${fmtFrac(F.stackMoved)}). `
       + "With the “World model” switch on, the page draws, at each re-plan, "
       + "a hollow outline where the predictor expects each object after the "
       + `${R.denoiser.executed} steps about to run. The outline stays until the next re-plan, `
@@ -514,22 +582,24 @@ export const FORECAST = {
       + "which plan was chosen and how far from the destination the "
       + "predictor expects it to end." },
     { lead: "What it gains.", text:
-      "The look-ahead was measured by a test whose pass rule was written "
-      + `down before it was run: ${WORD[FT.policies]} independently trained `
-      + `policies, ${num(FT.scenes)} scenes each, on ${WORD[FT.kinds]} kinds of scene, with the `
-      + "look-ahead on and off on the same scenes. The table gives the change "
-      + "in the share of scenes solved, in percentage points (“points”), "
-      + "and how many scene runs the look-ahead gained and lost against the "
-      + "plain policy." },
+      "The look-ahead was measured by a test whose rule was written down "
+      + `before it was run: ${WORD[FT.policies]} independently trained policies (the `
+      + "page’s and two other seeds of the same recipe), with the look-ahead "
+      + "on and off on the same scenes, using the predictor the page runs. "
+      + "The table gives the change in the share of scenes solved, in "
+      + "percentage points (“points”), and how many scene runs the "
+      + "look-ahead gained and lost against the plain policy." },
   ],
   table: {
-    caption: `Look-ahead against the plain policy, ${num(FT.runsPerRow)} scene runs per row`,
+    caption: `Look-ahead against the plain policy, ${WORD[FT.policies]} policies pooled`,
     head: ["Scenes", "Learned forecast", "The simulator as forecaster"],
     rows: [
-      ["Disturbed mid-episode", gain(FT.disturbed.learned),
-       gain(FT.disturbed.sim)],
-      ["Instructed object starts on top of the other",
+      [`Disturbed mid-episode (${num(FT.policies * FT.disturbed.scenes)} runs)`,
+       gain(FT.disturbed.learned), gain(FT.disturbed.sim)],
+      [`Instructed object starts on top of the other (${num(FT.policies * FT.stacked.scenes)} runs)`,
        gain(FT.stacked.learned), gain(FT.stacked.sim)],
+      [`Stacking, disturbed mid-episode (${num(FT.policies * FT.stackShoved.scenes)} runs)`,
+       gain(FT.stackShoved.learned), gain(FT.stackShoved.sim)],
     ],
     numeric: [],
     fit: true,
@@ -538,22 +608,15 @@ export const FORECAST = {
     "The second column is the same look-ahead with the real simulator "
     + "doing the forecasting, which the browser page does not offer; it is "
     + "the ceiling for a perfect forecast. The learned predictor gets "
-    + `about a third of that gain on disturbed scenes (${FT.disturbed.sharePct}%) and `
-    + `a little over half on stacked starts (${FT.stacked.sharePct}%). The look-ahead also loses `
-    + "scenes the plain policy solves (the “lost” counts), and on "
-    + `disturbed scenes one of the ${WORD[FT.policies]} policies was close to a tie `
-    + `(${num(FT.disturbed.closest.gained)} gained, ${num(FT.disturbed.closest.lost)} lost). The predictor used in `
-    + "this test was a second copy, trained from a different random seed "
-    + "than the one the page ships. The page’s own copy, run on the same "
-    + `scenes, gains ${FT.pageCopy.disturbed.points} points on disturbed scenes `
-    + `(${FT.pageCopy.disturbed.gained} gained, ${FT.pageCopy.disturbed.lost} lost) `
-    + `and ${FT.pageCopy.stacked.points} from stacked starts `
-    + `(${FT.pageCopy.stacked.gained} gained, ${FT.pageCopy.stacked.lost} lost). `
-    + "With the one policy this page runs, it gained "
-    + `${FT.pageCopy.disturbed.own.gained} and lost ${FT.pageCopy.disturbed.own.lost} `
-    + "on disturbed scenes, which is no gain, and gained "
-    + `${FT.pageCopy.stacked.own.gained} and lost ${FT.pageCopy.stacked.own.lost} `
-    + "from stacked starts.",
+    + `${FT.disturbed.sharePct}% of that gain on disturbed scenes, `
+    + `${FT.stacked.sharePct}% from stacked starts and ${FT.stackShoved.sharePct}% when `
+    + "stacking while disturbed. The look-ahead also loses scenes the plain "
+    + "policy solves (the “lost” counts). With the one policy this page "
+    + `runs, it gained ${FT.disturbed.own.gained} and lost ${FT.disturbed.own.lost} on `
+    + `disturbed scenes and gained ${FT.stackShoved.own.gained} and lost `
+    + `${FT.stackShoved.own.lost} stacking while disturbed, neither a clear gain on `
+    + `one policy alone, and gained ${FT.stacked.own.gained} and lost `
+    + `${FT.stacked.own.lost} from stacked starts.`,
   browser: { lead: "In the browser.", text:
     `The predictor is two files, ${F.filesMB} MB together, fetched only when `
     + "the switch is first turned on. With it on, each re-plan "
@@ -611,13 +674,27 @@ export function resultsTable(): Table {
           LAB.pooledNeverTile),
       row("Never-demonstrated blue → pedestal", LAB.neverBluePed,
           LAB.pooledNeverBluePed),
-      row("Shoved mid-episode", LAB.disturbedTrained),
+      row("Shoved mid-episode", LAB.disturbedTrained, LAB.pooledDisturbed),
       row("Object starts on the pedestal", LAB.pedStart, LAB.pooledPedStart),
+      row("Stacking, fresh scenes", LAB.stack, LAB.pooledStack),
+      row("Stacking, shoved mid-episode", LAB.stackDisturbed,
+          LAB.pooledStackDisturbed),
+      row("Stacking, the block parked on a tile or the pedestal",
+          LAB.stackParked, LAB.pooledStackParked),
+      row("Stacking, the object against a wall", LAB.stackWall,
+          LAB.pooledStackWall),
+      row("Stacking, the object on the pedestal", LAB.stackOnPed,
+          LAB.pooledStackOnPed),
+      row("Object starts on top of the other (unstacking)", LAB.stackedStart,
+          LAB.pooledStackedStart),
       row("Whole system: typed instruction", LAB.systemSingle,
           LAB.pooledSystem),
       row("Whole system: two instructions in one sentence", LAB.systemTwo,
           LAB.pooledTwo),
-      row("Whole system: unfamiliar phrasings", LAB.systemNewPhrasing),
+      row("Whole system: unfamiliar phrasings", LAB.systemNewPhrasing,
+          LAB.pooledNewPhrasing),
+      row("Whole system: typed stack instruction", LAB.systemStack,
+          LAB.pooledSystemStack),
       row("Language layer: words to object and destination",
           LAB.groundingTrained),
       row("Language layer: same, unfamiliar phrasings",
@@ -625,6 +702,13 @@ export function resultsTable(): Table {
       row("Language layer: “is it done?”",
           `${LAB.doneAcc} of ${num(LAB.doneN)} frames`),
       row("Language layer: questions", LAB.questionAcc),
+      row("Language layer: stacking instructions", LAB.stackGroundTrained),
+      row("Language layer: stacking, unfamiliar phrasings",
+          LAB.stackGroundHeldout),
+      row("Language layer: refuses what cannot be done", LAB.refusals),
+      row("Language layer: “is it done?” for a stack", LAB.stackDone),
+      row("Language layer: “what is on …?”", LAB.whatOn),
+      row("Language layer: “is the … on …?”", LAB.isOn),
     ],
   };
 }
@@ -635,6 +719,8 @@ export const MEASURED_DETAIL: { lead: string; text: string }[] = [
   { lead: DETAILS.heldoutTitle, text: DETAILS.heldoutResults },
   { lead: DETAILS.pedStartTitle, text: DETAILS.pedStart },
   { lead: DETAILS.robustTitle, text: DETAILS.robust },
+  { lead: DETAILS.stackTitle, text: DETAILS.stack },
+  { lead: DETAILS.unstackTitle, text: DETAILS.unstack },
   { lead: DETAILS.langResultsTitle, text: DETAILS.langResults },
   { lead: DETAILS.systemTitle, text: DETAILS.system },
   { lead: DETAILS.seedTitle, text: `${DETAILS.seed} ${DETAILS.langModel}` },
@@ -671,8 +757,16 @@ export const LIMITS: string[] = [
   + `(${fmtFrac(LAB.systemTwo)}, ${pct(LAB.systemTwo)}).`,
   "Awkward starts fail more often: the policy succeeds on "
   + `${fmtFrac(LAB.wallStart)} scenes that start with the object against a `
-  + `side wall and on ${fmtFrac(LAB.stackedStart)} that start with it on top `
-  + "of the other object.",
+  + `side wall, on ${fmtFrac(LAB.stackedStart)} that start with it on top `
+  + "of the other object (taking a stack apart), and on "
+  + `${fmtFrac(LAB.underStart)} that start with the other object on top of it.`,
+  "Stacking is weaker when the robot is shoved mid-episode "
+  + `(${fmtFrac(LAB.stackDisturbed)}, against ${fmtFrac(LAB.stack)} `
+  + "undisturbed) and when the object to move starts on the pedestal "
+  + `(${fmtFrac(LAB.stackOnPed)}).`,
+  "Only a block can be a base. Nothing rests on a ball, so an instruction "
+  + "to put something on a ball is refused, and so is a two-step "
+  + "instruction not in the form “A on a tile or the pedestal, then B on A”.",
   "The language model only knows this world’s words and fixed sentence "
   + "forms.",
   "All training data comes from a scripted teacher. No human "
@@ -684,7 +778,10 @@ export const LIMITS: string[] = [
   "The four never-demonstrated tasks are never shown as actions, but the "
   + "policy is asked to locate their objects and destinations during "
   + "training, so they are not unseen in every sense.",
-  "The forecast is unreliable when objects are stacked or touching, and "
-  + "the look-ahead built on it recovers between a third and a little "
-  + "over half of what a perfect forecast would.",
+  "The forecast is less reliable in scenes that start awkwardly "
+  + `(${F.arrangedPct}% of moved objects within ${F.within} units, against `
+  + `${F.ordinaryPct}% in ordinary scenes), and the look-ahead built on it recovers `
+  + `between ${Math.min(FT.disturbed.sharePct, FT.stacked.sharePct, FT.stackShoved.sharePct)}% `
+  + `and ${Math.max(FT.disturbed.sharePct, FT.stacked.sharePct, FT.stackShoved.sharePct)}% `
+  + "of what a perfect forecast would.",
 ];

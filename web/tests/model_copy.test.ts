@@ -7,12 +7,12 @@ import {
 
 describe("the /model write-up copy", () => {
   it("the policy parameter parts sum to the stated total", () => {
-    expect(policyParamsSum).toBe(1_906_396);
+    expect(policyParamsSum).toBe(1_906_428);
     expect(RECIPE.policyParamsTotal).toBe(policyParamsSum);
     const rows = PARAM_TABLE.rows;
     const parts = rows.slice(0, -1).map((r) => Number(r[1].replace(/,/g, "")));
     expect(parts.reduce((a, b) => a + b, 0)).toBe(policyParamsSum);
-    expect(rows[rows.length - 1][1]).toBe("1,906,396");
+    expect(rows[rows.length - 1][1]).toBe("1,906,428");
   });
 
   it("the results rows are the LAB values, formatted", () => {
@@ -25,15 +25,27 @@ describe("the /model write-up copy", () => {
     expect(cell("Never-demonstrated blue → pedestal").slice(1)).toEqual(
       [fmtFrac(LAB.neverBluePed), fmtFrac(LAB.pooledNeverBluePed)]);
     expect(cell("Shoved mid-episode").slice(1)).toEqual(
-      [fmtFrac(LAB.disturbedTrained), ""]);
+      ["789 of 850", "2,394 of 2,550"]);
     expect(cell("Object starts on the pedestal").slice(1)).toEqual(
-      ["689 of 720", "2,071 of 2,160"]);
+      ["695 of 720", "2,096 of 2,160"]);
+    expect(cell("Stacking, fresh scenes").slice(1)).toEqual(
+      ["597 of 600", "1,791 of 1,800"]);
+    expect(cell("Stacking, shoved mid-episode").slice(1)).toEqual(
+      ["487 of 600", "1,534 of 1,800"]);
+    expect(cell("Object starts on top of the other (unstacking)").slice(1))
+      .toEqual(["878 of 1,080", "2,706 of 3,240"]);
+    expect(cell("Whole system: typed instruction").slice(1)).toEqual(
+      ["1,021 of 1,024", "3,063 of 3,072"]);
+    expect(cell("Language layer: refuses what cannot be done")[1])
+      .toBe("831 of 855");
     expect(cell("Whole system: two instructions in one sentence")[2])
       .toBe(fmtFrac(LAB.pooledTwo));
     expect(cell("Language layer: questions")[1]).toBe(fmtFrac(LAB.questionAcc));
     expect(cell("Language layer: “is it done?”")[1])
       .toBe(`${LAB.doneAcc} of 8,000 frames`);
-    expect(resultsTable().rows).toHaveLength(13);
+    const labels = resultsTable().rows.map((r) => r[0]);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(labels).toHaveLength(26);
   });
 
   it("the limits quote the whole-system two-instruction figure", () => {
@@ -50,28 +62,27 @@ describe("the /model write-up copy", () => {
 
   it("the look-ahead figures agree with their gained and lost counts", () => {
     const t = RECIPE.forecast.test;
-    expect(t.runsPerRow).toBe(t.policies * t.scenes);
-    const net = (g: { gained: number; lost: number }) =>
-      (100 * (g.gained - g.lost)) / t.runsPerRow;
-    for (const kind of [t.disturbed, t.stacked]) {
+    for (const kind of [t.disturbed, t.stacked, t.stackShoved]) {
+      const runs = t.policies * kind.scenes;
+      const net = (g: { gained: number; lost: number }) =>
+        (100 * (g.gained - g.lost)) / runs;
       for (const g of [kind.learned, kind.sim]) {
         expect(net(g).toFixed(1)).toBe(g.points.toFixed(1));
       }
       expect(Math.round((100 * net(kind.learned)) / net(kind.sim)))
         .toBe(kind.sharePct);
     }
-    for (const g of [t.pageCopy.disturbed, t.pageCopy.stacked]) {
-      expect(net(g).toFixed(1)).toBe(g.points.toFixed(1));
-    }
-    expect(FORECAST.table.rows[0][1]).toBe("+1.4 points (151 gained, 105 lost)");
-    expect(FORECAST.table.rows[1][2]).toBe("+9.5 points (388 gained, 81 lost)");
+    expect(FORECAST.table.rows).toHaveLength(3);
+    expect(FORECAST.table.rows[0][1]).toBe("+1.7 points (153 gained, 98 lost)");
+    expect(FORECAST.table.rows[1][2]).toBe("+12.5 points (477 gained, 73 lost)");
+    expect(FORECAST.table.rows[2][1]).toBe("+3.9 points (178 gained, 107 lost)");
   });
 
   it("the write-up names the one World model switch, not two", () => {
     const text = JSON.stringify([FORECAST.detail, FORECAST.browser, FORECAST.after]);
     expect(text).toContain("World model");
     expect(text).not.toMatch(/Show forecast|Look ahead|either switch/);
-    expect(FORECAST.after).toContain("gained 44 and lost 40");
+    expect(FORECAST.after).toContain("gained 51 and lost 44");
   });
 
   it("the figures' labels carry the RECIPE numbers", () => {

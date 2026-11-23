@@ -12,15 +12,16 @@ import {
 } from "../lib/scenes4";
 
 /* =========================================================================
- * LAB NUMBERS — the shipped pair: policy `ft_ped_s0` (seed 0 of 3, the
- * median; R8 Phase 4's stage 1, then the take-over stage with the
- * pedestal-start set, R9 design amendments #36, #37) and
- * System 2 `p4_lang_s0` (R8 Phase 4, language seed 0, the median by
- * SYS-2 trained rows). 128 px world. Every figure below is the lab's
- * measurement (policy alone: R9 #37, #39, run on the GPU boxes;
- * language layer alone: R9 #43; the whole-system block and its direct-ids
- * comparison: R9 #40, run on the lab's CPU machine); the sentences in
- * DETAILS quote them. Nothing here is computed by the page.
+ * LAB NUMBERS — the shipped models: policy `stk100_s0` (seed 0 of 3, the
+ * median by trained rows; R8 Phase 4's stage 1, then a 100,000-step
+ * stage 2 with the takeover, pedestal-start and stack sets: R9 design
+ * amendments #44, #45, #49), language layer `r9t_lang_s2` (seed 2 of 3,
+ * the only seed meeting every bar of #44: R9 #46, #50) and predictor
+ * `r9t_slots_s0` (R9 #46, #47). 128 px world v6. Every figure below is
+ * the lab's measurement (policy alone: R9 #49, runs/r9t/census; language
+ * layer alone: R9 #50, runs/r9t/fin/read_lang.json; whole system: R9 #51,
+ * runs/r9t/fin/read_system.json); the sentences in DETAILS quote them.
+ * Nothing here is computed by the page.
  * ======================================================================= */
 export interface Frac { k: number; n: number }
 export const fmtFrac = (f: Frac): string =>
@@ -29,65 +30,106 @@ export const pct = (f: Frac): string => `${(100 * f.k / f.n).toFixed(1)}%`;
 export const LAB = {
   // ---- the policy alone, instruction ids given directly ----------------
   /** this seed: trained instructions, 850 fresh scenes */
-  singleTrained: { k: 846, n: 850 } as Frac,
+  singleTrained: { k: 849, n: 850 } as Frac,
   /** this seed: near-miss starts, trained instructions */
   nearMissTrained: { k: 173, n: 174 } as Frac,
   /** this seed: a tile colour never paired with that object in training */
-  neverTile: { k: 127, n: 129 } as Frac,
+  neverTile: { k: 126, n: 129 } as Frac,
   /** this seed: blue to the pedestal (never demonstrated; located in co-training) */
   neverBluePed: { k: 101, n: 101 } as Frac,
   /** this seed: shoved mid-episode, trained instructions */
-  disturbedTrained: { k: 791, n: 850 } as Frac,
+  disturbedTrained: { k: 789, n: 850 } as Frac,
   /** three policy seeds pooled */
-  pooledTrained: { k: 2537, n: 2550 } as Frac,
+  pooledTrained: { k: 2543, n: 2550 } as Frac,
   pooledNearMiss: { k: 520, n: 522 } as Frac,
-  pooledNeverTile: { k: 383, n: 387 } as Frac,
-  pooledNeverBluePed: { k: 301, n: 303 } as Frac,
+  pooledNeverTile: { k: 381, n: 387 } as Frac,
+  pooledNeverBluePed: { k: 302, n: 303 } as Frac,
+  pooledDisturbed: { k: 2394, n: 2550 } as Frac,
   /** this seed: the instructed object starts on top of the pedestal, a
    * tile as destination (every pairing, trained or not) */
-  pedStart: { k: 689, n: 720 } as Frac,
-  /** the same scenes, this seed trained the same way without the
-   * pedestal-start demonstrations (the control of R9 #37) */
-  pedStartWithout: { k: 482, n: 720 } as Frac,
-  pooledPedStart: { k: 2071, n: 2160 } as Frac,
+  pedStart: { k: 695, n: 720 } as Frac,
+  pooledPedStart: { k: 2096, n: 2160 } as Frac,
+  // ---- stacking, the policy alone (R9 #49, this seed) -------------------
+  /** put the object on the other one (a block), 600 fresh scenes */
+  stack: { k: 597, n: 600 } as Frac,
+  /** the same instructions, shoved mid-episode */
+  stackDisturbed: { k: 487, n: 600 } as Frac,
+  /** stacking with the base parked on a tile or the pedestal */
+  stackParked: { k: 527, n: 542 } as Frac,
+  /** stacking with the object to move against a side wall */
+  stackWall: { k: 338, n: 348 } as Frac,
+  /** stacking with the object to move on the pedestal */
+  stackOnPed: { k: 519, n: 600 } as Frac,
+  pooledStack: { k: 1791, n: 1800 } as Frac,
+  pooledStackDisturbed: { k: 1534, n: 1800 } as Frac,
+  pooledStackParked: { k: 1577, n: 1626 } as Frac,
+  pooledStackWall: { k: 1018, n: 1044 } as Frac,
+  pooledStackOnPed: { k: 1614, n: 1800 } as Frac,
   // ---- the whole system (typed words -> System 2 -> policy) ------------
-  // R9 #40 (runs/r9r), all on one CPU machine.
-  /** shipped pair: trained instructions, fresh scenes + near-miss starts */
-  systemSingle: { k: 1020, n: 1024 } as Frac,
-  /** the same rows on the same machine, the policy given the instruction
-   * ids directly */
-  systemTok: { k: 1021, n: 1024 } as Frac,
-  /** the same rows and direct ids on the GPU boxes (singleTrained +
-   * nearMissTrained above) */
-  systemTokGpu: { k: 1019, n: 1024 } as Frac,
-  /** shipped pair, the same rows: said done when the lab's rule did not hold */
+  // runs/r9t/fin/read_system.json (R9 #51), both sides on the GPU box;
+  // this pair = language seed 2 with policy seed 0.
+  /** this pair: trained instructions, fresh scenes + near-miss starts */
+  systemSingle: { k: 1021, n: 1024 } as Frac,
+  /** the same rows, the policy given the instruction ids directly
+   * (singleTrained + nearMissTrained above) */
+  systemTok: { k: 1022, n: 1024 } as Frac,
+  /** this pair, the same rows: said done when the lab's rule did not hold */
   systemFalseDone: { k: 1, n: 1024 } as Frac,
   /** two instructions in one sentence */
-  systemTwo: { k: 252, n: 272 } as Frac,
+  systemTwo: { k: 257, n: 272 } as Frac,
   /** phrasings built from reference combinations never seen in training */
-  systemNewPhrasing: { k: 692, n: 694 } as Frac,
+  systemNewPhrasing: { k: 689, n: 694 } as Frac,
+  /** a stack instruction typed, 600 fresh stack scenes (the policy given
+   * the ids directly: the same 597) */
+  systemStack: { k: 597, n: 600 } as Frac,
+  /** the same, phrasings never seen in training */
+  systemStackNewPhrasing: { k: 597, n: 600 } as Frac,
   /** three language seeds pooled */
-  pooledSystem: { k: 3060, n: 3072 } as Frac,
-  pooledSystemTok: { k: 3063, n: 3072 } as Frac,
+  pooledSystem: { k: 3063, n: 3072 } as Frac,
+  pooledSystemTok: { k: 3066, n: 3072 } as Frac,
   pooledFalseDone: { k: 3, n: 3072 } as Frac,
-  pooledTwo: { k: 759, n: 816 } as Frac,
-  // ---- harder starts, the policy alone (R9 #37, this seed) --------------
+  pooledTwo: { k: 773, n: 816 } as Frac,
+  pooledNewPhrasing: { k: 2061, n: 2082 } as Frac,
+  pooledSystemStack: { k: 1791, n: 1800 } as Frac,
+  // ---- harder starts, the policy alone (R9 #49, this seed) --------------
   /** the instructed object starts against a side wall */
-  wallStart: { k: 578, n: 606 } as Frac,
-  /** the instructed object starts on top of the other one */
-  stackedStart: { k: 931, n: 1080 } as Frac,
-  // ---- the language layer alone (shipped seed; R9 #43, frames from the
-  //      shipped policy seeds' own census episodes) ------------------------
+  wallStart: { k: 582, n: 606 } as Frac,
+  /** unstacking: the instructed object starts resting on top of the other
+   * one, a tile or the pedestal as destination */
+  stackedStart: { k: 878, n: 1080 } as Frac,
+  pooledStackedStart: { k: 2706, n: 3240 } as Frac,
+  /** the other object starts resting on top of the instructed one */
+  underStart: { k: 932, n: 1080 } as Frac,
+  // ---- the language layer alone (shipped seed; runs/r9t/fin/read_lang:
+  //      frames from the census episodes of the shipped policy's three
+  //      seeds and two teacher test sets of two-instruction episodes) ----
   groundingTrained: { k: 2000, n: 2000 } as Frac,
-  groundingHeldout: { k: 1988, n: 2000 } as Frac,
-  /** done checks: 7,925 of 8,000 frames */
+  groundingHeldout: { k: 1986, n: 2000 } as Frac,
+  /** done checks: 7,929 of 8,000 frames */
   doneAcc: "99.1%",
   doneN: 8000,
-  questionAcc: { k: 2991, n: 3000 } as Frac,
-  whatNow: { k: 2986, n: 3000 } as Frac,
-  // ---- the forecast (R9 #29: world model `slots` seed 0, from pixels) ---
+  questionAcc: { k: 2977, n: 3000 } as Frac,
+  whatNow: { k: 2990, n: 3000 } as Frac,
+  /** instructions whose destination is the other object (some of them
+   * must be refused, some name something absent): trained phrasings */
+  stackGroundTrained: { k: 1946, n: 2000 } as Frac,
+  /** the same, combinations of phrasings never trained */
+  stackGroundHeldout: { k: 1956, n: 2000 } as Frac,
+  /** of those, the ones that must be refused: said `cannot` */
+  refusals: { k: 831, n: 855 } as Frac,
+  /** "is it done?" for a stack */
+  stackDone: { k: 3997, n: 4000 } as Frac,
+  /** "what now?" with stack instructions */
+  stackWhatNow: { k: 3000, n: 3000 } as Frac,
+  /** "where is" asked of an object resting on the other one */
+  whereOnObject: { k: 1000, n: 1000 } as Frac,
+  /** "what is on the pedestal / the tile / the object" */
+  whatOn: { k: 1501, n: 1503 } as Frac,
+  /** "is the … on …" */
+  isOn: { k: 1496, n: 1497 } as Frac,
+  // ---- the forecast (R9 #46, #47: world model `slots` seed 0, from pixels)
   /** the predictor the page runs (its manifest id) */
-  wmId: "slots_s0",
+  wmId: "r9t_slots_s0",
 };
 
 export const SITE = {
@@ -342,8 +384,26 @@ export const DETAILS = {
   robust: "Shoved mid-episode (objects shaken and the gripper’s actions "
     + "briefly overridden), trained instructions: "
     + `${fmtFrac(LAB.disturbedTrained)}, against ${fmtFrac(LAB.singleTrained)} `
-    + "undisturbed. Dragging an object on the main page while the robot "
-    + "works is a hands-on version of the same test.",
+    + `undisturbed (three seeds pooled: ${fmtFrac(LAB.pooledDisturbed)}). `
+    + "Dragging an object on the main page while the robot works is a "
+    + "hands-on version of the same test.",
+  stackTitle: "Stacking.",
+  stack: "Putting the object on the other one (a block), on "
+    + `${LAB.stack.n} fresh scenes: ${fmtFrac(LAB.stack)} (three seeds pooled: `
+    + `${fmtFrac(LAB.pooledStack)}). It is weaker when shoved mid-episode, `
+    + `${fmtFrac(LAB.stackDisturbed)} (pooled ${fmtFrac(LAB.pooledStackDisturbed)}), `
+    + "and from awkward starts: with the block it goes on parked on a tile "
+    + `or the pedestal ${fmtFrac(LAB.stackParked)} (pooled `
+    + `${fmtFrac(LAB.pooledStackParked)}), with the object against a side `
+    + `wall ${fmtFrac(LAB.stackWall)} (pooled ${fmtFrac(LAB.pooledStackWall)}), `
+    + `with the object on the pedestal ${fmtFrac(LAB.stackOnPed)} (pooled `
+    + `${fmtFrac(LAB.pooledStackOnPed)}).`,
+  unstackTitle: "Taking a stack apart.",
+  unstack: "With the object to move resting on top of the other one and a "
+    + `tile or the pedestal as its destination: ${fmtFrac(LAB.stackedStart)} `
+    + `(three seeds pooled: ${fmtFrac(LAB.pooledStackedStart)}). With the `
+    + "other object resting on top of the one to move: "
+    + `${fmtFrac(LAB.underStart)}.`,
   seedTitle: "This page’s model.",
   seed: "The policy is the median of three training seeds, on "
     + "128-pixel observations; the numbers above are that seed’s.",
@@ -354,8 +414,8 @@ export const DETAILS = {
     + "pedestal it sees, with positions in whole units) and then an "
     + "answer. It knows only this world’s words. It is asked four kinds "
     + "of thing: which object and destination your words mean (once, at "
-    + "the start), what to do next, whether an object is on its "
-    + "destination yet, and your questions.",
+    + "the start; or that what they ask cannot be done), what to do next, "
+    + "whether an object is on its destination yet, and your questions.",
   langResultsTitle: "How often it is right.",
   langResults: "On frames from the policy’s own evaluation episodes "
     + "(shipped language seed): words to object and destination "
@@ -364,30 +424,44 @@ export const DETAILS = {
     + `trained); “is it done?” correct on ${LAB.doneAcc} of `
     + `${LAB.doneN.toLocaleString("en-US")} frames; questions about the `
     + `scene ${fmtFrac(LAB.questionAcc)}; “what now?” `
-    + `${fmtFrac(LAB.whatNow)}.`,
+    + `${fmtFrac(LAB.whatNow)}. Instructions that put one object on the `
+    + "other (including ones it must refuse and ones that name something "
+    + `the scene lacks): ${fmtFrac(LAB.stackGroundTrained)} (trained `
+    + `phrasings), ${fmtFrac(LAB.stackGroundHeldout)} (combinations never `
+    + "trained); of the ones that must be refused (a ball as the base, the "
+    + "same object twice, two steps not in the form “A somewhere, then B "
+    + `on A”), refused ${fmtFrac(LAB.refusals)}. For stacks: “is it done?” `
+    + `${fmtFrac(LAB.stackDone)}, “what now?” ${fmtFrac(LAB.stackWhatNow)}. `
+    + `“What is on …?” ${fmtFrac(LAB.whatOn)}; “is the … on …?” `
+    + `${fmtFrac(LAB.isOn)}; “where is” for an object resting on the other `
+    + `${fmtFrac(LAB.whereOnObject)}.`,
   systemTitle: "The two together.",
   system: "The shipped pair, typed instruction to language layer to "
     + "policy, with the language layer also deciding when to stop. "
     + `Trained instructions, fresh scenes plus near-miss starts: `
     + `${fmtFrac(LAB.systemSingle)}, against ${fmtFrac(LAB.systemTok)} `
-    + "when the policy is fed the instruction ids directly on the same "
-    + "machine; the one scene of difference is a false done. (The "
-    + "policy-alone figures above were run on a different machine, where "
-    + `the same rows give ${fmtFrac(LAB.systemTokGpu)}: a few borderline `
-    + "scenes go either way with the hardware’s arithmetic.) Said done when "
+    + "when the policy is fed the instruction ids directly (the "
+    + "policy-alone figures above); the one scene of difference is a false "
+    + "done. Said done when "
     + `the lab’s rule did not hold: ${fmtFrac(LAB.systemFalseDone)}; never said done when it held: 0; `
     + "wrong object or destination: 0. Two instructions in one sentence "
     + `(“… then …”): ${fmtFrac(LAB.systemTwo)} (${pct(LAB.systemTwo)}). `
     + "Phrasings built from reference combinations never seen in training: "
-    + `${fmtFrac(LAB.systemNewPhrasing)}. Pooled over three language `
-    + `seeds: ${fmtFrac(LAB.pooledSystem)} against `
+    + `${fmtFrac(LAB.systemNewPhrasing)}. A typed stack instruction: `
+    + `${fmtFrac(LAB.systemStack)}, the same as with direct ids, and `
+    + `${fmtFrac(LAB.systemStackNewPhrasing)} with unfamiliar phrasings; no `
+    + "false done, wrong pair or refusal on those scenes. Pooled over three "
+    + `language seeds: ${fmtFrac(LAB.pooledSystem)} against `
     + `${fmtFrac(LAB.pooledSystemTok)} for direct instruction ids; false `
     + `done ${fmtFrac(LAB.pooledFalseDone)}, missed done 0 of `
     + `${LAB.pooledFalseDone.n.toLocaleString("en-US")}, wrong pair 0 of `
     + `${LAB.pooledFalseDone.n.toLocaleString("en-US")}; two instructions `
-    + `${fmtFrac(LAB.pooledTwo)} (${pct(LAB.pooledTwo)}).`,
-  langModel: "The language layer is the median of three language seeds "
-    + "by trained rows of the whole-system test, final checkpoint.",
+    + `${fmtFrac(LAB.pooledTwo)} (${pct(LAB.pooledTwo)}); unfamiliar `
+    + `phrasings ${fmtFrac(LAB.pooledNewPhrasing)}; stacking `
+    + `${fmtFrac(LAB.pooledSystemStack)}.`,
+  langModel: "The language layer is one of three language seeds, the "
+    + "only one that met every accuracy bar the lab set before testing "
+    + "(final checkpoint).",
   langCompute: "Browser compute: the language model writes one word per "
     + "pass and keeps what it has already read in a cache, so a done "
     + "check (three short passes) is quick; understanding an instruction "

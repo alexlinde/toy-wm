@@ -80,6 +80,8 @@ export default function ModelPage() {
         <p>{LANGUAGE.architecture}</p>
         <DataTable t={LANGUAGE.taskTable} />
         <Paragraphs items={LANGUAGE.training} />
+        <h3 className={styles.h3}>{LANGUAGE.stackingTitle}</h3>
+        <Paragraphs items={LANGUAGE.stacking} />
       </section>
 
       <section className={styles.section} aria-labelledby={S6.id}>
