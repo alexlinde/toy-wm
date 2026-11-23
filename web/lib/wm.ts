@@ -10,10 +10,13 @@
  *
  *  - WorldModelRunner: the two graphs (encode, 8-step roll; dynamic batch
  *    over candidates) and forecast().
- *  - The chooser of R9 #20 / #27 (scoreOf, chooseBest, goalOf): each
- *    candidate scored by its 8-step forecast, instructed object nearest
- *    its destination (rounded to 0.25 u, Python's round-half-even), tie to
- *    the gripper nearest the object, then the lowest index.
+ *  - The chooser of R9 #20 / #27 (planScorer, scoreOf, chooseBest,
+ *    goalOf): each candidate scored by its 8-step forecast, instructed
+ *    object nearest its destination (rounded to 0.25 u, Python's
+ *    round-half-even), tie to the gripper nearest the object, then the
+ *    lowest index. The rule is selected by destination kind (planScorer):
+ *    a stack's resting point is on the plan's forecast base
+ *    (research/artifacts/r9t_wm_stack.md).
  *  - ForecastHook: a PlanHook (lib/policy.ts) that forecasts each re-plan
  *    for the page and, with k > 1, chooses. The page attaches it only
  *    while its "World model" switch is on, with k = the manifest's
@@ -24,7 +27,7 @@ import * as ort from "onnxruntime-web";
 import type { PlanContext, PlanHook } from "./policy";
 import { OBS_PX } from "./raster";
 import { C, Shape, WORLD_VERSION, objectHalfWidth } from "./scenes";
-import { DEST_PED, N_OBJ_COLORS } from "./scenes4";
+import { DEST_OBJ, DEST_PED, N_OBJ_COLORS } from "./scenes4";
 
 export const WM_LATENT = 391;
 export const WM_STATE_DIM = 11;
@@ -47,7 +50,10 @@ export interface WMManifest {
   pos_scale: number;
   pos_shift: number;
   roll_steps: number;
-  chooser: { k: number; cand_size: number; horizon: number };
+  /** positions / dest_obj / stack_goal: written by the export from the
+   * stack note on (r9t_wm_stack.md); the graphs are unchanged by it */
+  chooser: { k: number; cand_size: number; horizon: number;
+             positions?: string[]; dest_obj?: number; stack_goal?: string };
   ckpt: { path: string; sha256: string; step: number | null;
           seed: number | null };
   policy_ckpt: { path: string; sha256: string; step: number | null };
@@ -153,6 +159,14 @@ export class WorldModelRunner {
                       `(${m.variant}, latent ${m.latent}, roll ` +
                       `${m.roll_steps})`);
     }
+    const c = m.chooser;
+    if ((c.dest_obj !== undefined && c.dest_obj !== DEST_OBJ)
+        || (c.positions !== undefined
+            && c.positions.join(",") !== CHOOSER_POSITIONS.join(","))) {
+      throw new Error(`world-model chooser reads ${c.positions?.join(",")} `
+                      + `with stack destination ${c.dest_obj}; this viewer `
+                      + `reads ${CHOOSER_POSITIONS.join(",")} with ${DEST_OBJ}`);
+    }
     this.manifest = m;
     this.baseUrl = baseUrl;
   }
@@ -252,22 +266,37 @@ export interface GoalScene {
 
 /** r9h_chooser.goal_of: the delivered resting point (x, z) of the
  * instructed object's centre, for instruction ids [object colour,
- * destination]; null when the scene has no such object or destination. */
+ * destination: a tile colour id or DEST_PED]; null when the scene has no
+ * such object or destination. A stack's resting point moves with the
+ * base and is read from the forecast (planScorer), not from the scene. */
 export function goalOf(s: GoalScene, instr: number[]):
     [number, number] | null {
   const obj = s.objects.find((o) => o.colorIdx === instr[0]);
   if (!obj) return null;
   const half = objectHalfWidth(obj.shape);
   const dest = instr[1];
+  if (dest === DEST_OBJ) {
+    throw new Error("goalOf: a stack's resting point is on the forecast "
+                    + "base (planScorer)");
+  }
   if (dest === DEST_PED) return [s.pedX, C.groundZ + C.pedHeight + half];
   const x = dest === s.tileColors[0] ? s.tileXa
     : dest === s.tileColors[1] ? s.tileXb : null;
   return x === null ? null : [x, C.groundZ + half];
 }
 
-/** r9h_chooser.score_of on pos = (obj_x, obj_z, eff_x, eff_z): (object
- * to resting point, rounded to CAND_SIZE; gripper to object). */
-export function scoreOf(pos: [number, number, number, number],
+/** The names of ChooserPos's fields (the manifest's chooser.positions). */
+export const CHOOSER_POSITIONS = ["obj_x", "obj_z", "eff_x", "eff_z",
+                                  "base_x", "base_z"];
+
+/** One plan's positions as the chooser reads them (r9h_chooser
+ * wm_positions): (obj_x, obj_z, eff_x, eff_z, base_x, base_z), base =
+ * the other object (a stack's base). */
+export type ChooserPos = [number, number, number, number, number, number];
+
+/** r9h_chooser.score_of on pos = (obj_x, obj_z, eff_x, eff_z, ...):
+ * (object to resting point, rounded to CAND_SIZE; gripper to object). */
+export function scoreOf(pos: readonly number[],
                         goal: [number, number]): [number, number] {
   const d = Math.hypot(pos[0] - goal[0], pos[1] - goal[1]);
   const g = Math.hypot(pos[2] - pos[0], pos[3] - pos[1]);
@@ -279,9 +308,62 @@ export function scoreOf(pos: [number, number, number, number],
  * measure as the distance in the read-out (so forecast and outcome
  * can be compared), not rounded. scoreOf ranks plans by the rounded
  * distance to the resting point, which also counts height. */
-export function goalDistance(pos: [number, number, number, number],
+export function goalDistance(pos: readonly number[],
                              goal: [number, number]): number {
   return Math.abs(pos[0] - goal[0]);
+}
+
+/** The kind of destination an instruction names: a tile, the pedestal,
+ * or the other object (a stack, R9 #44). */
+export type DestKind = "tile" | "ped" | "obj";
+
+export function destKindOf(dest: number): DestKind {
+  return dest === DEST_OBJ ? "obj" : dest === DEST_PED ? "ped" : "tile";
+}
+
+/** One plan's chooser score and the live line's distance. */
+export interface PlanScore {
+  score: [number, number];
+  /** the point the score measured to (fixed for a tile or the pedestal;
+   * on this plan's forecast base for a stack) */
+  goal: [number, number];
+  /** the instructed object's predicted horizontal distance to its
+   * destination, u (|obj_x - goal_x|; the read-out's measure) */
+  distance: number;
+}
+
+/** A plan's positions -> its score. */
+export type PlanScorer = (pos: ChooserPos) => PlanScore;
+
+/** The chooser's scoring rule for an instruction [object colour,
+ * destination] in a scene, selected by destination kind; null when the
+ * scene has no such object or destination (the hook then executes plan
+ * 0). Tile and pedestal: r9h_chooser.score_of against goalOf's fixed
+ * resting point. Stack (research/artifacts/r9t_wm_stack.md): the same
+ * score against the resting point on the plan's forecast base
+ * (stackGoal). */
+export function planScorer(s: GoalScene, instr: number[]): PlanScorer | null {
+  const at = (goal: [number, number], pos: ChooserPos): PlanScore =>
+    ({ score: scoreOf(pos, goal), goal, distance: goalDistance(pos, goal) });
+  switch (destKindOf(instr[1])) {
+    case "obj": {
+      const tgt = s.objects.find((o) => o.colorIdx === instr[0]);
+      if (!tgt) return null;
+      return (pos) => at(stackGoal(pos, tgt.shape), pos);
+    }
+    case "tile":
+    case "ped": {
+      const goal = goalOf(s, instr);
+      if (goal === null) return null;
+      return (pos) => at(goal, pos);
+    }
+  }
+}
+
+/** The other object's colour id (a stack's base; read for every
+ * instruction, used only by a stack's score), or null. */
+export function baseColourOf(s: GoalScene, colour: number): number | null {
+  return s.objects.find((o) => o.colorIdx !== colour)?.colorIdx ?? null;
 }
 
 /** min over (rounded object distance, gripper distance, index). */
@@ -294,12 +376,28 @@ export function chooseBest(scores: [number, number][]): number {
   return best;
 }
 
-/** The instructed object's forecast and the gripper's, per plan:
- * (obj_x, obj_z, eff_x, eff_z) as wm_positions returns them. */
-export function chooserPositions(f: Forecast, colour: number):
-    [number, number, number, number][] {
-  return f.after.map((r) => [r.slots[colour][0], r.slots[colour][1],
-                             r.eff[0], r.eff[1]]);
+/** One forecast read-out -> ChooserPos for the instructed colour and
+ * the base colour. */
+export function positionsOf(r: WMReading, colour: number, base: number):
+    ChooserPos {
+  return [r.slots[colour][0], r.slots[colour][1], r.eff[0], r.eff[1],
+          r.slots[base][0], r.slots[base][1]];
+}
+
+/** The instructed object's forecast, the gripper's and the base's, per
+ * plan, as wm_positions returns them. */
+export function chooserPositions(f: Forecast, colour: number, base: number):
+    ChooserPos[] {
+  return f.after.map((r) => positionsOf(r, colour, base));
+}
+
+/** r9h_chooser.stack_goal: the resting point of the target on top of the
+ * FORECAST base (truth.rests_on's geometry): (base_x, base_z +
+ * blockHalf + the target's half width). The base of a legal stack is a
+ * block. */
+export function stackGoal(pos: ChooserPos, targetShape: Shape):
+    [number, number] {
+  return [pos[4], pos[5] + C.blockHalf + objectHalfWidth(targetShape)];
 }
 
 // ---- the hook the page attaches ----------------------------------------------
@@ -323,9 +421,11 @@ export interface ForecastView {
   /** the chosen plan's predicted x-distance of the instructed object to
    * its destination (k > 1 with a goal), else null */
   distance: number | null;
-  /** the instruction's destination id (tile colour id, or DEST_PED), same
-   * condition as `distance`, else null */
+  /** the instruction's destination id (tile colour id, DEST_PED or
+   * DEST_OBJ), same condition as `distance`, else null */
   dest: number | null;
+  /** a stack's base (dest DEST_OBJ): its colour id and shape, else null */
+  base: { colour: number; shape: Shape } | null;
   /** wall-clock ms of the forecast (and choice) */
   ms: number;
 }
@@ -357,22 +457,30 @@ export class ForecastHook implements PlanHook {
     let candidates: [number, number][] | null = null;
     let distance: number | null = null;
     let dest: number | null = null;
+    let base: { colour: number; shape: Shape } | null = null;
     const s = this.scene();
-    const goal = s ? goalOf(s, ctx.instr) : null;
-    if (ctx.chunks.length > 1 && goal !== null) {
-      const pos = chooserPositions(f, ctx.instr[0]);
-      scores = pos.map((p) => scoreOf(p, goal));
+    const scorer = s && ctx.chunks.length > 1 ? planScorer(s, ctx.instr)
+      : null;
+    const bc = s ? baseColourOf(s, ctx.instr[0]) : null;
+    if (s && scorer !== null && bc !== null) {
+      const pos = chooserPositions(f, ctx.instr[0], bc);
+      const ps = pos.map(scorer);
+      scores = ps.map((p) => p.score);
       chosen = chooseBest(scores);
       instructed = ctx.instr[0];
       candidates = pos.map((p) => [p[0], p[1]]);
-      distance = goalDistance(pos[chosen], goal);
+      distance = ps[chosen].distance;
       dest = ctx.instr[1];
+      if (dest === DEST_OBJ) {
+        const b = s.objects.find((o) => o.colorIdx === bc);
+        base = b ? { colour: bc, shape: b.shape } : null;
+      }
     }
     const t1 = typeof performance !== "undefined" ? performance.now()
       : Date.now();
     this.onForecast({ presence: f.presence, after: f.after[chosen], chosen,
                       k: ctx.chunks.length, scores, instructed, candidates,
-                      distance, dest, ms: t1 - t0 });
+                      distance, dest, base, ms: t1 - t0 });
     return chosen;
   }
 }

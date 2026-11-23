@@ -7,11 +7,12 @@ import {
 import { SceneRandom } from "../lib/rng";
 import { Shape } from "../lib/scenes";
 import {
-  CAND_SIZE, ForecastHook, ForecastView, GoalScene, WMManifest,
+  CAND_SIZE, ChooserPos, ForecastHook, ForecastView, GoalScene, WMManifest,
   WorldModelRunner, binarisedSteps, chooseBest, chooserPositions, goalOf,
-  readingOf, roundHalfEven, scoreOf,
+  planScorer, readingOf, roundHalfEven, scoreOf,
 } from "../lib/wm";
-import { DEST_PED } from "../lib/scenes4";
+import { DEST_OBJ, DEST_PED } from "../lib/scenes4";
+import { POLICY_GATE, gated } from "./helpers";
 import { DETAILS, UI } from "../app/content";
 
 // The exported world model (scripts/export_wm_web.py) against the lab:
@@ -46,10 +47,17 @@ interface Row {
   frame: number; prev: number; proprio: number[]; instr: number[];
   scene: { objects: { shape: Shape; color_idx: number }[]; tile_xa: number;
            tile_xb: number; tile_colors: [number, number]; ped_x: number };
-  target_color: number; goal: [number, number]; colors_in_scene: number[];
+  target_color: number; colors_in_scene: number[];
+  /** the fixed goal of a tile / pedestal row (null for a stack row) */
+  goal: [number, number] | null;
+  /** stack rows (r9t_wm_stack.md): the base colour, the goal kind and the
+   * point each candidate's score measured to */
+  base_color?: number; goal_kind?: "tile" | "ped" | "obj";
+  goals?: [number, number][];
   z_b64: string; read: number[]; k: number; x_t_b64: string;
   chunks_b64: string; z8_b64: string; read8_b64: string;
-  pos_lab: [number, number, number, number][];
+  /** [K, 4] before the stack export, [K, 6] (base_x, base_z) after */
+  pos_lab: number[][];
   scores: [number, number][]; chosen: number;
   rec_actions: number[][]; rec_read8: number[]; rec_z8_b64: string;
 }
@@ -60,6 +68,13 @@ const chunksOf = (r: Row) => {
   const n = all.length / r.k;
   return Array.from({ length: r.k }, (_, j) => all.slice(j * n, (j + 1) * n));
 };
+const baseOf = (r: Row): number => r.base_color
+  ?? (r.scene.objects.find((o) => o.color_idx !== r.target_color)
+    ?.color_idx as number);
+/** a row's lab positions as six numbers (a pre-stack row's base slot is
+ * not used by its tile / pedestal score) */
+const pos6 = (p: number[]): ChooserPos =>
+  [p[0], p[1], p[2], p[3], p[4] ?? NaN, p[5] ?? NaN];
 const goalScene = (r: Row): GoalScene => ({
   objects: r.scene.objects.map((o) => ({ shape: o.shape, colorIdx: o.color_idx })),
   tileXa: r.scene.tile_xa, tileXb: r.scene.tile_xb,
@@ -124,8 +139,11 @@ describe("browser forecast vs the lab (onnxruntime-node)", () => {
       const f = await w.forecast(frame, prev, prop, chunksOf(r));
       dz8 = Math.max(dz8, maxAbs(f.z8, f32b(r.z8_b64)));
       dr8 = Math.max(dr8, maxAbs(f.read8, f32b(r.read8_b64)));
-      const pos = chooserPositions(f, r.target_color);
-      for (let j = 0; j < r.k; j++) dpos = Math.max(dpos, maxAbs(pos[j], r.pos_lab[j]));
+      const pos = chooserPositions(f, r.target_color, baseOf(r));
+      for (let j = 0; j < r.k; j++) {
+        dpos = Math.max(dpos, maxAbs(pos[j].slice(0, r.pos_lab[j].length),
+                                     r.pos_lab[j]));
+      }
       // the recorded executed actions (grip already 0/1)
       const rec = Float32Array.from(r.rec_actions.flat());
       const g = await w.forecast(frame, prev, prop, [rec]);
@@ -154,18 +172,30 @@ describe("browser forecast vs the lab (onnxruntime-node)", () => {
 });
 
 describe("chooser vs the lab", () => {
-  it("goal point as r9h_chooser.goal_of", () => {
+  it("goal point as r9h_chooser.goal_of (a stack's per plan)", () => {
     for (const r of rows) {
+      if (r.instr[1] === DEST_OBJ) {
+        expect(() => goalOf(goalScene(r), r.instr)).toThrow();
+        const sc = planScorer(goalScene(r), r.instr);
+        expect(sc).not.toBeNull();
+        r.pos_lab.forEach((p, j) => {
+          expect(sc?.(pos6(p)).goal).toEqual(r.goals?.[j]);
+        });
+        continue;
+      }
       const g = goalOf(goalScene(r), r.instr) as [number, number];
       expect(g).not.toBeNull();
-      expect(g[0]).toBe(r.goal[0]);
-      expect(g[1]).toBe(r.goal[1]);
+      expect(g[0]).toBe((r.goal as [number, number])[0]);
+      expect(g[1]).toBe((r.goal as [number, number])[1]);
     }
   });
 
   it("scores and choice on the lab's positions", () => {
     for (const r of rows) {
-      const s = r.pos_lab.map((p) => scoreOf(p, r.goal));
+      const sc = planScorer(goalScene(r), r.instr);
+      expect(sc).not.toBeNull();
+      const s = r.pos_lab.map((p) => (sc as (q: ChooserPos) =>
+        { score: [number, number] })(pos6(p)).score);
       for (let j = 0; j < r.k; j++) {
         expect(s[j][0]).toBe(r.scores[j][0]);
         expect(Math.abs(s[j][1] - r.scores[j][1])).toBeLessThan(1e-9);
@@ -211,9 +241,11 @@ describe("chooser vs the lab", () => {
       expect(views.length).toBe(1);
       const v = views[0];
       const f = await w.forecast(ctx.frame, ctx.prev, ctx.proprio, ctx.chunks);
-      const pos = chooserPositions(f, r.instr[0]);
-      const goal = goalOf(goalScene(r), r.instr) as [number, number];
-      expect(chosen).toBe(chooseBest(pos.map((p) => scoreOf(p, goal))));
+      const pos = chooserPositions(f, r.instr[0], baseOf(r));
+      const sc = planScorer(goalScene(r), r.instr);
+      const ps = pos.map((p) => (sc as NonNullable<typeof sc>)(p));
+      expect(chosen).toBe(chooseBest(ps.map((p) => p.score)));
+      const goal = ps[chosen].goal;
       expect(v.chosen).toBe(chosen);
       expect(v.instructed).toBe(r.instr[0]);
       expect(v.instructed).toBe(r.target_color);
@@ -283,12 +315,47 @@ describe("chooser vs the lab", () => {
     expect(DETAILS.worldModelConfig(wmManifest.chooser.k,
                                     wmManifest.chooser.horizon)).toBe(
       "8 plans per re-plan, scored 8 steps ahead");
-    expect(UI.worldModelLive(8, 2, 2.14, 2)).toBe(
+    expect(UI.worldModelLive(8, 2, 2.14, 2, null)).toBe(
       "8 plans · chose plan 3 · predicted 2.1 units from the cyan tile");
-    expect(UI.worldModelLive(8, 0, 0.04, DEST_PED)).toBe(
+    expect(UI.worldModelLive(8, 0, 0.04, DEST_PED, null)).toBe(
       "8 plans · chose plan 1 · predicted 0.0 units from the pedestal");
+    expect(UI.worldModelLive(8, 4, 1.26, DEST_OBJ, "green block")).toBe(
+      "8 plans · chose plan 5 · predicted 1.3 units from the green block");
     // the line is labelled as the world model's
     expect(UI.worldModelTag).toBe("World model");
+  });
+
+  it("a stack scores against the plan's forecast base "
+     + "(r9t_wm_stack.md's examples)", () => {
+    // red ball (target) and green block (base); the base grounded at 30
+    const s: GoalScene = {
+      objects: [{ shape: "ball", colorIdx: 0 }, { shape: "block", colorIdx: 1 }],
+      tileXa: 20, tileXb: 45, tileColors: [0, 1], pedX: 14 };
+    const sc = planScorer(s, [0, DEST_OBJ]) as NonNullable<
+      ReturnType<typeof planScorer>>;
+    const base = 6 + 4;            // a grounded block's centre z
+    const top = base + 4 + 4;      // the ball resting on it
+    // 3 u above the resting point: 3.0
+    expect(sc([30, top + 3, 30, top + 10, 30, base]).score[0]).toBe(3.0);
+    // on the ground beside the grounded base, 8 u away: hypot(8, 8) -> 11.25
+    expect(sc([38, base, 38, 30, 30, base]).score[0]).toBe(11.25);
+    // resting on top: 0; the goal follows the forecast base, not the scene
+    const p = sc([41.5, top, 41.5, 30, 41, base]);
+    expect(p.score[0]).toBe(0.5);
+    expect(p.goal).toEqual([41, top]);
+    expect(p.distance).toBeCloseTo(0.5, 12);
+    expect(sc([41, top, 41, 30, 41, base]).score[0]).toBe(0);
+    // gripper distance breaks ties, as for a tile
+    expect(sc([30, top, 30, top + 7, 30, base]).score[1]).toBeCloseTo(7, 12);
+    // a block target rests 8 u above the base's centre
+    const s2: GoalScene = { ...s, objects: [{ shape: "block", colorIdx: 2 },
+                                            { shape: "block", colorIdx: 3 }] };
+    const sc2 = planScorer(s2, [3, DEST_OBJ]) as NonNullable<
+      ReturnType<typeof planScorer>>;
+    expect(sc2([25, 30, 25, 40, 25, 22]).goal).toEqual([25, 30]);
+    // a stack has no fixed goal; an absent object has no scorer
+    expect(() => goalOf(s, [0, DEST_OBJ])).toThrow();
+    expect(planScorer(s, [3, DEST_OBJ])).toBeNull();
   });
 
   it("round half to even, binarised grip, ties to the lower index", () => {
@@ -340,7 +407,8 @@ describe("a failed load can be retried", () => {
   });
 });
 
-describe("the policy with a plan hook", () => {
+describe.skipIf(POLICY_GATE !== null)(
+  gated("the policy with a plan hook", POLICY_GATE), () => {
   it("batched DDIM-10 over the lab's K x_T matches the lab's candidates", async () => {
     const p = polRunner();
     await p.load();

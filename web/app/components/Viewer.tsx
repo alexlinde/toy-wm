@@ -151,16 +151,20 @@ const freshInput = (): DemoInput => ({ target: null, keys: noKeys(),
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** x of a destination word in a scene. */
-function destX(s: Scene4Spec, dw: string): number {
-  if (dw === PEDESTAL) return s.pedX;
-  const ti = (TILE_COLOR_NAMES as readonly string[]).indexOf(dw);
-  return ti === s.tileColors[0] ? s.tileXa : s.tileXb;
-}
-
 function slotOf(s: Scene4Spec, oc: string): number {
   const ci = (OBJ_COLOR_NAMES as readonly string[]).indexOf(oc);
   return s.objects.findIndex((o) => o.colorIdx === ci);
+}
+
+/** x of a destination word in a world: the pedestal, a tile, or an
+ * object (a stack's base, where it is now); null if absent. */
+function destX(s: Scene4Spec, w: World, dw: string): number | null {
+  if (dw === PEDESTAL) return s.pedX;
+  const bi = slotOf(s, dw);
+  if (bi >= 0) return w.engine.bodies[bi].x;
+  const ti = (TILE_COLOR_NAMES as readonly string[]).indexOf(dw);
+  return ti === s.tileColors[0] ? s.tileXa
+    : ti === s.tileColors[1] ? s.tileXb : null;
 }
 
 const withRun = (e: Entry, r: RunStatus): Entry =>
@@ -317,8 +321,9 @@ export default function Viewer() {
     const s = sceneRef.current, w = worldRef.current;
     if (!p || !s || !w) return null;
     const i = slotOf(s, p[0]);
-    if (i < 0) return null;
-    return Math.abs(w.engine.bodies[i].x - destX(s, p[1]));
+    const dx = destX(s, w, p[1]);
+    if (i < 0 || dx === null) return null;
+    return Math.abs(w.engine.bodies[i].x - dx);
   }, []);
 
   // ---- models ----------------------------------------------------------
@@ -383,7 +388,9 @@ export default function Viewer() {
         m.chooser.k, (v) => {
           forecastRef.current = v;
           setWmLine(v.distance === null || v.dest === null ? null
-            : UI.worldModelLive(v.k, v.chosen, v.distance, v.dest));
+            : UI.worldModelLive(v.k, v.chosen, v.distance, v.dest,
+                v.base === null ? null
+                  : `${OBJ_COLOR_NAMES[v.base.colour]} ${v.base.shape}`));
         });
     }
     pr.planHook = hookRef.current;

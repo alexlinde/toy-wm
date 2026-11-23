@@ -13,7 +13,10 @@
 import { Engine } from "../lib/engine";
 import { Pair, preprocessText } from "../lib/lang";
 import { trackerForPairs } from "../lib/loop";
-import { Chip, exampleChips, factsOf, truthPairs } from "../lib/phrases";
+import { frameFacts } from "../lib/facts";
+import {
+  Chip, ChipWorld, exampleChips, factsOf, truthPairs,
+} from "../lib/phrases";
 import { Scene4Spec, generateScene4 } from "../lib/scenes4";
 import { EXAMPLE } from "./content";
 
@@ -74,11 +77,19 @@ export function meantNow(scene: Scene4Spec, eng: Engine, words: string[]):
   return truthPairs(factsOf(scene, objectXs(eng)), words);
 }
 
+/** What the chips read of the world as it is now: x and what each
+ * object rests on (the held one: air). */
+export function chipWorld(scene: Scene4Spec, eng: Engine): ChipWorld {
+  const f = frameFacts(scene, eng.bodies.map((b) => [b.x, b.z]),
+                       [eng.effX, eng.effZ], false, eng.latchedIdx ?? -1);
+  return { xs: objectXs(eng), restingOn: f.objects.map((o) => o.restingOn) };
+}
+
 /** The example chips for the world as it is now: built from the current
  * positions, without instructions whose every pair already meets the
  * lab's rule this step (nothing to do). */
 export function chipsNow(scene: Scene4Spec, eng: Engine): Chip[] {
-  return exampleChips(scene, objectXs(eng)).filter((c) => {
+  return exampleChips(scene, chipWorld(scene, eng)).filter((c) => {
     if (c.kind === "question") return true;
     const meant = meantNow(scene, eng, wordsOf(c.text));
     const tr = meant ? trackerForPairs(scene, meant) : null;

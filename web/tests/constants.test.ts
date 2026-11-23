@@ -77,10 +77,13 @@ describe("mirrored constants (Python is the source of truth)", () => {
     expect(S4.GEN4_MAX_ATTEMPTS).toBe(s.gen4_max_attempts);
     expect(S4.REC4_OFFSET).toEqual(s.rec4_offset);
     expect([...S4.GOALS4]).toEqual(s.goals);
+    expect([...S4.PLACE_GOALS4]).toEqual(s.place_goals);
     expect(S4.INSTRUCTIONS4).toEqual(s.instructions);
+    expect(S4.INSTRUCTIONS4_STACK).toEqual(s.instructions_stack);
     expect([...S4.OBJ_COLOR_NAMES]).toEqual(s.obj_color_names);
     expect([...S4.TILE_COLOR_NAMES]).toEqual(s.tile_color_names);
     expect(S4.DEST_PED).toBe(s.dest_ped);
+    expect(S4.DEST_OBJ).toBe(s.dest_obj);
     expect([...S4.DEST_NAMES]).toEqual(s.dest_names);
     expect(S4.NEVER_TRAINED).toEqual(s.never_trained);
     expect(S4.PAIR_LABELS).toEqual(s.pair_labels);

@@ -10,11 +10,13 @@ import { Scene4Spec } from "../lib/scenes4";
 import { LANG } from "./content";
 
 /** How a run ended: the loop's own ends (done; refused because it found
- * nothing to act on, or could not make sense of it; out of time), or the
+ * nothing to act on, because the stack asked for is not allowed, or
+ * because it could not make sense of it; out of time), or the
  * page stopped it (a newer instruction replaced it; the user moved an
  * object and it restarted as a new run; the user took over the gripper). */
 export type RunEnd =
-  | "done" | "none" | "malformed" | "timeout" | "replaced" | "moved"
+  | "done" | "none" | "cannot" | "malformed" | "timeout" | "replaced"
+  | "moved"
   | "tookOver";
 
 /** The lab rule verdict at the end of a run. */
@@ -148,7 +150,8 @@ export function runStatusOf(st: LoopState, scene: Scene4Spec,
     ? null
     : st.termination === "done" ? "done"
     : st.termination === "timeout" ? "timeout"
-    : st.reason?.endsWith("_none") ? "none" : "malformed";
+    : st.reason?.endsWith("_none") ? "none"
+    : st.reason?.endsWith("_cannot") ? "cannot" : "malformed";
   const against = meant ?? st.grounded;
   const checkable = against !== null
     && trackerForPairs(scene, against) !== null;

@@ -7,6 +7,7 @@ import {
   DEST_NAMES, DEST_NULL, INSTR_LEN, NEVER_TRAINED, OBJ_COLOR_NAMES, OBJ_NULL,
   pairLabel,
 } from "../lib/scenes4";
+import { POLICY_GATE, gated } from "./helpers";
 
 // The exported model (scripts/export_web.py): ORT cond + batched eps vs the
 // torch goldens, and the TS DDIM-10 loop on the lab's pinned noise vs the
@@ -34,7 +35,7 @@ const feedsOf = (r: PolicyRunner, row: Row) => r.feeds(
   u8(row.obs_t_b64), u8(row.obs_tm1_b64), Float32Array.from(row.proprio),
   row.instr) as unknown as Record<string, ort.Tensor>;
 
-describe("manifest", () => {
+describe.skipIf(POLICY_GATE !== null)(gated("manifest", POLICY_GATE), () => {
   it("one instruction arm, one task, DDIM-10, vocabulary as the twins", () => {
     expect(manifest.tasks).toEqual(["commanded"]);
     expect(manifest.instr_mode).toBe("filmg");
@@ -46,6 +47,7 @@ describe("manifest", () => {
     expect(manifest.instr.dest_names).toEqual([...DEST_NAMES]);
     expect(manifest.instr.obj_null).toBe(OBJ_NULL);
     expect(manifest.instr.dest_null).toBe(DEST_NULL);
+    expect(manifest.instr.n_dest_ids).toBe(DEST_NULL + 1);
     expect(manifest.never_trained).toEqual(NEVER_TRAINED.map(pairLabel));
     expect(manifest.horizon).toBe(HORIZON);
     expect(manifest.schedule.abar.length).toBe(manifest.schedule.n_steps);
@@ -53,7 +55,8 @@ describe("manifest", () => {
   });
 });
 
-describe("ONNX parity (onnxruntime-node vs export goldens)", () => {
+describe.skipIf(POLICY_GATE !== null)(
+  gated("ONNX parity (onnxruntime-node vs export goldens)", POLICY_GATE), () => {
   it("cond (with 2-id instructions) + BATCHED eps within 1e-3", async () => {
     const r = runner();
     await r.load();

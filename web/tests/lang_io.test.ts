@@ -9,7 +9,7 @@ import {
 import {
   CANON_SHAPE, DEST_REF_KINDS, HELDOUT_COMBOS, MAX_CLAUSES, MAX_UX,
   OBJ_COLOURS, OBJ_REF_KINDS, PREPS, SHAPE_PLURALS, SHAPE_WORDS,
-  TILE_COLOURS, VERBS, destPhrasings, objPhrasings, truthPairs,
+  TILE_COLOURS, VERBS, destPhrasings, objPhrasings, truthGrounding,
 } from "../lib/phrases";
 import { downsampleToObs, drawSceneHi, sceneTiles } from "../lib/raster";
 import { C } from "../lib/scenes";
@@ -118,9 +118,13 @@ describe("grammar twin (tasks.py)", () => {
                 { colour: TILE_COLOURS[s.scene.tile_colors[1]], x: s.scene.tile_xb }],
         pedX: s.scene.ped_x,
       };
-      const t = truthPairs(facts, s.prompt);
-      if (s.gold_answer[0] === "none") expect(t).toBeNull();
-      else expect(t?.flatMap((p, k) => k ? ["then", ...p] : p)).toEqual(s.gold_answer);
+      const t = truthGrounding(facts, s.prompt);
+      if (s.gold_answer[0] === "none") expect(t.kind).toBe("none");
+      else if (s.gold_answer[0] === "cannot") expect(t.kind).toBe("cannot");
+      else {
+        expect(t.kind === "pairs" ? t.pairs.flatMap((p, k) => k
+          ? ["then", ...p] : p) : null).toEqual(s.gold_answer);
+      }
     }
   });
 

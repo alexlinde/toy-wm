@@ -6,6 +6,7 @@ import {
   callsOf, runStatusOf, startingRun, stoppedRun, verdictOf,
 } from "../app/chat";
 import { LANG } from "../app/content";
+import { refusalOf } from "../lib/lang";
 import { cfgFromQuery, queryFromCfg, seedPathFor } from "../app/tasks";
 
 describe("the message queue", () => {
@@ -188,7 +189,26 @@ describe("run status", () => {
       null);
     expect(none.end).toBe("none");
     expect(none.truth).toBeNull();
-    expect(none.grounded).toBeNull();
+    expect(none.grounded).toBeNull();    // a refused stack (R9 #44): its own end, no verdict
+    for (const reason of ["grounding_cannot", "whatnow_cannot"]) {
+      const c = runStatusOf(state({ phase: "ended", termination: "refused",
+        reason, grounded: null, pair: null }), scene, null, null);
+      expect(c.end).toBe("cannot");
+      expect(verdictOf(c)).toBeNull();
+    }
+    expect(LANG.endCannot).toBe("Model: that can’t be done");
+  });
+
+  it("a refused stack: the model's reason and the rule in one line", () => {
+    const r = refusalOf("red block at 20 . green ball at 40 . the red one "
+      .concat("is red . the green ball is green . green is a ball .")
+      .split(" "));
+    expect(r?.reason).toBe("ball");
+    expect(`${LANG.cannotSaid((r?.step ?? []).slice(0, -1).join(" "))} `
+           + LANG.cannotWhy.ball).toBe("Its reason: “green is a ball”. "
+      + "Nothing can rest on a ball; only a block has a flat top.");
+    expect(refusalOf("red twice .".split(" "))?.reason).toBe("twice");
+    expect(refusalOf("red not first .".split(" "))?.reason).toBe("order");
   });
 
   it("a stopped run keeps what it showed; an ended one keeps its end", () => {

@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  DEST_PED, Goal4, INSTRUCTIONS4, NEVER_TRAINED, PAIR_LABELS, Scene4Spec,
-  bindInstruction, destId, generateScene4, goalOfDest, instrIds, isHeldout,
-  slotOfColor,
+  DEST_OBJ, DEST_PED, Goal4, INSTRUCTIONS4, INSTRUCTIONS4_STACK,
+  NEVER_TRAINED, OBJ_COLOR_NAMES, PAIR_LABELS, Scene4Spec, bindInstruction,
+  destId, generateScene4, goalOfDest, instrIds, isHeldout, slotOfColor,
+  stackLegal,
 } from "../lib/scenes4";
 
 const fx = JSON.parse(readFileSync("fixtures/scenes4.json", "utf8"));
@@ -87,14 +88,36 @@ describe("scene4 generation + instruction binding contract (exact)", () => {
 
   it("held-out rule: exactly the four never-trained pairings", () => {
     expect(NEVER_TRAINED.length).toBe(4);
-    expect(PAIR_LABELS.length).toBe(20);
+    expect(PAIR_LABELS.length).toBe(24);
     let n = 0;
-    for (let o = 0; o < 4; o++) for (let d = 0; d < 5; d++) {
+    for (let o = 0; o < 4; o++) for (let d = 0; d < 6; d++) {
       if (isHeldout([o, d])) n++;
     }
     expect(n).toBe(4);
+    for (let o = 0; o < 4; o++) expect(isHeldout([o, DEST_OBJ])).toBe(false);
     expect(() => isHeldout([4, 0])).toThrow();
-    expect(() => isHeldout([0, 5])).toThrow();
+    expect(() => isHeldout([0, 6])).toThrow();
+  });
+
+  it("a stack instruction: legal only on a block, ids [colour, 5]",
+     async () => {
+    for (const row of rows.filter((r) => r.goal_slot === "tile_a")) {
+      const base = await generateScene4(row.seed_path);
+      for (const [o] of INSTRUCTIONS4_STACK) {
+        const legal = base.objects[1 - o].shape === "block";
+        expect(stackLegal(base, o)).toBe(legal);
+        if (legal) {
+          const t = bindInstruction(base, o, "obj");
+          expect(instrIds(t)).toEqual([base.objects[o].colorIdx, DEST_OBJ]);
+          expect(t.goalX).toBe(base.objects[1 - o].x0);
+          expect(t.band).toBe(`${OBJ_COLOR_NAMES[base.objects[o].colorIdx]}-obj`);
+          expect(destId(base, "obj")).toBe(5);
+          expect(goalOfDest(base, DEST_OBJ)).toBe("obj");
+        } else {
+          expect(() => bindInstruction(base, o, "obj")).toThrow(/not a block/);
+        }
+      }
+    }
   });
 
   it("refuses an out-of-range instruction", async () => {

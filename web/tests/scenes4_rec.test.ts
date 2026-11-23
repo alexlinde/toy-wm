@@ -64,7 +64,7 @@ describe("recoveryScene4 (near-miss start) contract (exact)", () => {
       const other = 1 - row.obj_slot;
       expect(s.objects[other]).toEqual(base.objects[other]);
       const tgt = s.objects[row.obj_slot];
-      const d = Math.abs(tgt.x0 - goalX(s, row.goal_slot));
+      const d = Math.abs(tgt.x0 - goalX(s, row.goal_slot, row.obj_slot));
       expect(d).toBeGreaterThanOrEqual(REC4_OFFSET[0]);
       expect(d).toBeGreaterThan(C.tolSuccess);
       expect(Math.abs(tgt.x0 - s.pedX))

@@ -16,7 +16,9 @@
 import * as ort from "onnxruntime-web";
 import { OBS_PX } from "./raster";
 import { WORLD_VERSION } from "./scenes";
-import { DEST_PED, OBJ_COLOR_NAMES, TILE_COLOR_NAMES } from "./scenes4";
+import {
+  DEST_OBJ, DEST_PED, OBJ_COLOR_NAMES, TILE_COLOR_NAMES,
+} from "./scenes4";
 
 // ---- vocabulary and tokenizer (vocab.py) -----------------------------------
 
@@ -186,23 +188,37 @@ export const PEDESTAL = "pedestal";
 export const THEN = "then";
 export const DONE = "done";
 export const NONE = "none";
+/** the refusal: every named thing is there, but the stack asked for is
+ * not allowed (R9 amendment #44; tasks.CANNOT) */
+export const CANNOT = "cannot";
 
-/** (object colour word, destination word: a tile colour or "pedestal") */
+/** (object colour word, destination word: a tile colour, "pedestal", or
+ * the other object's colour: on that object, a stack) */
 export type Pair = [string, string];
 
+const OBJ_WORDS = OBJ_COLOR_NAMES as readonly string[];
+
+/** The destination word names an object (facts.is_stack_dest). */
+export function isStackPair(p: Pair): boolean {
+  return OBJ_WORDS.includes(p[1]);
+}
+
+/** loop._is_pair: an object colour, then a tile colour, the pedestal or
+ * a different object colour. */
 export function isPair(oc: string, dw: string): boolean {
-  return (OBJ_COLOR_NAMES as readonly string[]).includes(oc)
+  return OBJ_WORDS.includes(oc)
     && ((TILE_COLOR_NAMES as readonly string[]).includes(dw)
-        || dw === PEDESTAL);
+        || dw === PEDESTAL || (OBJ_WORDS.includes(dw) && dw !== oc));
 }
 
 export type Grounding =
   | { kind: "pairs"; pairs: Pair[] }
-  | { kind: "none" } | { kind: "malformed" };
+  | { kind: "none" } | { kind: "cannot" } | { kind: "malformed" };
 
 /** loop.classify_grounding. */
 export function classifyGrounding(a: string[]): Grounding {
   if (a.length === 1 && a[0] === NONE) return { kind: "none" };
+  if (a.length === 1 && a[0] === CANNOT) return { kind: "cannot" };
   if (a.length === 2 && isPair(a[0], a[1])) {
     return { kind: "pairs", pairs: [[a[0], a[1]]] };
   }
@@ -215,12 +231,13 @@ export function classifyGrounding(a: string[]): Grounding {
 
 export type WhatNow =
   | { kind: "pair"; pair: Pair } | { kind: "done" } | { kind: "none" }
-  | { kind: "malformed" };
+  | { kind: "cannot" } | { kind: "malformed" };
 
 /** loop.classify_whatnow. */
 export function classifyWhatnow(a: string[]): WhatNow {
   if (a.length === 1 && a[0] === DONE) return { kind: "done" };
   if (a.length === 1 && a[0] === NONE) return { kind: "none" };
+  if (a.length === 1 && a[0] === CANNOT) return { kind: "cannot" };
   if (a.length === 2 && isPair(a[0], a[1])) {
     return { kind: "pair", pair: [a[0], a[1]] };
   }
@@ -228,7 +245,7 @@ export function classifyWhatnow(a: string[]): WhatNow {
 }
 
 /** tasks.canonical_prompt: `<colour> on <dest>` [`then <colour> on
- * <dest>`]. */
+ * <dest>`]; a stack clause is `<colour> on <object colour>`. */
 export function canonicalPrompt(pairs: Pair[]): string[] {
   const out: string[] = [];
   pairs.forEach(([oc, dw], k) => {
@@ -243,10 +260,13 @@ export function donePrompt(p: Pair): string[] {
   return ["is", p[0], "on", p[1]];
 }
 
-/** loop.pair_ids: the policy's [object colour id, destination id]. */
+/** loop.pair_ids: the policy's [object colour id, destination id]
+ * (DEST_PED for the pedestal, DEST_OBJ for an object colour: on the
+ * other object). */
 export function pairIds(p: Pair): [number, number] {
-  const o = (OBJ_COLOR_NAMES as readonly string[]).indexOf(p[0]);
+  const o = OBJ_WORDS.indexOf(p[0]);
   const d = p[1] === PEDESTAL ? DEST_PED
+    : OBJ_WORDS.includes(p[1]) ? DEST_OBJ
     : (TILE_COLOR_NAMES as readonly string[]).indexOf(p[1]);
   if (o < 0 || d < 0) throw new Error(`not a pair: ${p.join(" ")}`);
   return [o, d];
@@ -256,22 +276,70 @@ export function samePair(a: Pair | null, b: Pair | null): boolean {
   return a !== null && b !== null && a[0] === b[0] && a[1] === b[1];
 }
 
+/** Why the model refused a stack, read from its trace (the reason step
+ * tasks.legality writes last, before `cannot`): `<colour> twice .` (an
+ * object on itself), `<colour> is a ball .` (the base is a ball),
+ * `<colour> not first .` (two steps not of the form "A on a tile or the
+ * pedestal, then B on A"). Null when the trace does not end in one. */
+export type StackRefusal =
+  { reason: "twice" | "ball" | "order"; colour: string; step: string[] };
+
+export function refusalOf(trace: string[]): StackRefusal | null {
+  const t = trace;
+  const n = t.length;
+  if (n < 3 || t[n - 1] !== ".") return null;
+  const tail = (k: number) => t.slice(n - k);
+  if (n >= 3 && t[n - 2] === "twice" && OBJ_WORDS.includes(t[n - 3])) {
+    return { reason: "twice", colour: t[n - 3], step: tail(3) };
+  }
+  if (n >= 5 && t[n - 4] === "is" && t[n - 3] === "a" && t[n - 2] === "ball"
+      && OBJ_WORDS.includes(t[n - 5])) {
+    return { reason: "ball", colour: t[n - 5], step: tail(5) };
+  }
+  if (n >= 4 && t[n - 3] === "not" && t[n - 2] === "first"
+      && OBJ_WORDS.includes(t[n - 4])) {
+    return { reason: "order", colour: t[n - 4], step: tail(4) };
+  }
+  return null;
+}
+
 // ---- routing typed text ----------------------------------------------------
 
 /** How typed text reaches the model. System 2 has no task token: the
  * call kind is the prompt's form (tasks.py), and every form the
  * generators emit starts with a word that names it. Instructions
- * (grounding) start with one of tasks.VERBS; questions with the lead
- * word of a question template (tasks.question_sample: `is there a`,
- * `can you see a`, `what colour/shape/is`, `where is`, `how many`,
- * `which is left`). A done prompt `is <colour> on <dest>` is also
- * answered as a question. Anything else is not run. */
+ * (grounding, stacks included: `put the green ball on the red block`)
+ * start with one of tasks.VERBS; questions with the lead word of a
+ * question template (tasks.question_sample: `is there a`, `can you see
+ * a`, `what colour/shape/is`, `what is on`, `is the <colour> <shape> on`,
+ * `where is`, `how many`, `which is left`). A done prompt `is <colour>
+ * on <dest>` (no article) is also sent as a question; questionForm tells
+ * the two `is ... on` forms apart. Anything else is not run. */
 export const ROUTE_TABLE = {
   instruction: ["put", "move", "place", "push"],
   question: ["is", "can", "what", "where", "how", "which"],
 } as const;
 
 export type Route = "instruction" | "question" | "unrouted" | "empty";
+
+/** Which question form typed words are (for the page's labels; the model
+ * reads the words alone): the done prompt `is <colour> on <dest>`, the
+ * `is_on` question `is the <colour> <shape> on <the ...>`, `what is on
+ * <the ...>` (what_on), or any other question. */
+export type QuestionForm = "done" | "is_on" | "what_on" | "other";
+
+export function questionForm(w: string[]): QuestionForm {
+  if (w.length === 4 && w[0] === "is" && w[2] === "on" && w[1] !== "the") {
+    return "done";
+  }
+  if (w.length >= 6 && w[0] === "is" && w[1] === "the" && w[4] === "on") {
+    return "is_on";
+  }
+  if (w.length >= 4 && w[0] === "what" && w[1] === "is" && w[2] === "on") {
+    return "what_on";
+  }
+  return "other";
+}
 
 export function routeOf(words: string[]): Route {
   if (words.length === 0) return "empty";

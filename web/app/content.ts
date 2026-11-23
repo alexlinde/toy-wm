@@ -7,8 +7,9 @@
  */
 
 import { C, WORLD_VERSION } from "../lib/scenes";
-import { NEVER_TRAINED, OBJ_COLOR_NAMES, Pairing, TILE_COLOR_NAMES }
-  from "../lib/scenes4";
+import {
+  DEST_OBJ, NEVER_TRAINED, OBJ_COLOR_NAMES, Pairing, TILE_COLOR_NAMES,
+} from "../lib/scenes4";
 
 /* =========================================================================
  * LAB NUMBERS — the shipped pair: policy `ft_ped_s0` (seed 0 of 3, the
@@ -122,8 +123,11 @@ export const TASK = {
     + `clauses); budget ${C.tMax} steps (${C.tMaxTwoStage} for two)`,
 };
 
-/** A pair as the page writes it: `red → cyan`, `green → pedestal`. */
-export const pairText = (oc: string, dw: string) => `${oc} → ${dw}`;
+/** A pair as the page writes it: `red → cyan`, `green → pedestal`, and a
+ * stack `green → on red`. */
+export const pairText = (oc: string, dw: string) =>
+  (OBJ_COLOR_NAMES as readonly string[]).includes(dw) ? `${oc} → on ${dw}`
+    : `${oc} → ${dw}`;
 const pairingText = ([o, d]: Pairing) => pairText(OBJ_COLOR_NAMES[o],
   d < TILE_COLOR_NAMES.length ? TILE_COLOR_NAMES[d] : "pedestal");
 export const NEVER_TRAINED_TEXT = NEVER_TRAINED.map(pairingText).join(", ");
@@ -152,12 +156,24 @@ export const LANG = {
   panelTitle: "Language layer",
   logLabel: "Conversation with the language layer",
   understoodNone: "Nothing it can act on",
+  /** under a call that answered `cannot`: the reason step the model wrote
+   * in its working, quoted, then a plain line on the rule */
+  cannotSaid: (step: string) => `Its reason: “${step}”.`,
+  cannotNoReason: "Its working gives no reason.",
+  cannotWhy: {
+    twice: "An object can’t be put on top of itself.",
+    ball: "Nothing can rest on a ball; only a block has a flat top.",
+    order: "In two steps, a block goes somewhere first, then the other "
+      + "object goes on top of it.",
+  },
   working: (p: string) => `Working on ${p}`,
   thinking: "Reading the scene…",
   callTitles: {
     grounding: "Reading your instruction",
     whatnow: "Choosing what to do next",
     question: "Answering your question",
+    /** a typed `is <colour> on <destination>`: the done check's form */
+    questionDone: "Answering: is it there? (the done check)",
   },
   callDone: "Checking: is it there yet?",
   checkStep: (t: number) => `step ${t}`,
@@ -166,6 +182,7 @@ export const LANG = {
   frameAlt: "The camera frame the language model was given",
   endDone: "Model: done",
   endNone: "Model: can’t find that in this scene",
+  endCannot: "Model: that can’t be done",
   endMalformed: "Model: could not make sense of that",
   endTimeout: "Ran out of time",
   endReplaced: "Stopped: a new instruction took over from here",
@@ -256,11 +273,15 @@ export const UI = {
   /** the small label before the live line under the scene */
   worldModelTag: "World model",
   forecastUnavailable: "The world model could not be loaded.",
-  /** the live line at each re-plan; dest is a tile colour id or DEST_PED */
-  worldModelLive: (k: number, chosen: number, dist: number, dest: number) =>
+  /** the live line at each re-plan; dest is a tile colour id, DEST_PED or
+   * DEST_OBJ (a stack: `base` names the base, e.g. "green block"); the
+   * distance is horizontal (r9t_wm_stack.md) */
+  worldModelLive: (k: number, chosen: number, dist: number, dest: number,
+                   base: string | null) =>
     `${k} plans · chose plan ${chosen + 1} · predicted ${dist.toFixed(1)} `
     + `units from ${dest < TILE_COLOR_NAMES.length
-      ? `the ${TILE_COLOR_NAMES[dest]} tile` : "the pedestal"}`,
+      ? `the ${TILE_COLOR_NAMES[dest]} tile`
+      : dest === DEST_OBJ ? `the ${base}` : "the pedestal"}`,
 };
 
 export const LEGEND = {
@@ -270,8 +291,9 @@ export const LEGEND = {
     gripper: "Gripper: a white circle when open, an orange circle when "
       + "closed (gripping).",
     objects: "Objects: two per scene, each red, green, blue or pink (no "
-      + "two alike), each a ball (circle) or a block (square). Drag one to "
-      + "move it.",
+      + "two alike), each a ball (circle) or a block (square). A block has "
+      + "a flat top, so either object can rest on a block; nothing rests "
+      + "on a ball. Drag one to move it, or put it down on a block.",
     pedestal: "Pedestal: a raised grey platform; an object sent there "
       + "must rest on top of it.",
     tiles: "Tiles: two strips painted on the ground, each yellow, "

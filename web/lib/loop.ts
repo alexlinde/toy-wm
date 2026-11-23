@@ -4,11 +4,14 @@
  * specification), stepped incrementally so the page can draw between
  * steps.
  *
- *   t = 0    grounding(words) -> one or two pairs (`none` or anything else
- *            that is not pairs: refusal); the pairs become the canonical
+ *   t = 0    grounding(words) -> one or two pairs (`none`, `cannot` (a
+ *            stack that is not allowed, R9 #44) or anything else that is
+ *            not pairs: refusal; a pair's destination is a tile colour,
+ *            `pedestal` or an object colour, on that object: the policy's
+ *            DEST_OBJ); the pairs become the canonical
  *            instruction (canonicalPrompt); what_now(canonical) -> a pair
  *            (the policy's 2-id instruction), `done` (the still period) or
- *            `none` / malformed (refusal);
+ *            `none` / `cannot` / malformed (refusal);
  *   every `cadence` control steps: done(`is <colour> on <dest>`) -> yes /
  *            no; after kDone consecutive yes the call counts and
  *            what_now(canonical) runs again (a different pair is a fresh
@@ -216,7 +219,8 @@ export class SystemLoop {
     this.record({ t: st.t, kind: "whatnow", frame, prompt, trace, answer });
     const w = classifyWhatnow(answer);
     if (w.kind === "done") st.termination = "done";
-    else if (w.kind === "none" || w.kind === "malformed") {
+    else if (w.kind === "none" || w.kind === "cannot"
+             || w.kind === "malformed") {
       st.termination = "refused";
       st.reason = `whatnow_${w.kind}`;
     } else {
@@ -330,8 +334,9 @@ export function tMaxForPairs(pairs: Pair[]): number {
 }
 
 /** make_tracker for pairs on a scene: each pair bound to its object and
- * goal slot (bindInstruction), all held together (PairsTracker); null if
- * a pair names something the scene does not contain. */
+ * goal slot (bindInstruction; a stack pair to "obj"), all held together
+ * (PairsTracker); null if a pair names something the scene does not
+ * contain or a stack it does not allow. */
 export function trackerForPairs(s: Scene4Spec, pairs: Pair[]):
     PairsTracker | null {
   const bound = [];

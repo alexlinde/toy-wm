@@ -12,7 +12,7 @@ const props = (wmLine: string | null) => ({
 
 describe("the live line under the scene is labelled as the world model's", () => {
   it("renders the tag before the line, in the same paragraph", () => {
-    const line = UI.worldModelLive(8, 2, 2.14, 2);
+    const line = UI.worldModelLive(8, 2, 2.14, 2, null);
     const html = renderToStaticMarkup(createElement(ScenePanel, props(line)));
     const m = html.match(/<p class="[^"]*"><span class="[^"]*">([^<]*)<\/span>([^<]*)<\/p>/);
     expect(m).not.toBeNull();

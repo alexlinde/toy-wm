@@ -48,6 +48,8 @@
 /* badges, notices, controls */
 .notice { margin-top: 6px; font-size: 0.85rem; color: var(--warn-fg);
   max-width: 70ch; }
+/* a refused stack: the model's reason and the rule, under its call */
+.refusal { margin-top: 4px; font-size: 0.85rem; max-width: 70ch; }
 .controls { display: flex; flex-wrap: wrap; gap: 10px 12px;
             align-items: flex-end; }
 /* a toggle in a box the size of a button, so the control row lines up */

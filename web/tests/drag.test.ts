@@ -3,9 +3,10 @@ import {
   KEY_STEP, SETTLE_CAP, Settle, TOUCH_SLOP, canvasToWorld, dragTo, hitTest,
 } from "../lib/drag";
 import {
-  E, Engine, gripperSeparationAt, overlapsAt, placeBody, releaseLatch,
+  E, Engine, gripperSeparationAt, mixedPairOverlaps, overlapsAt, placeBody,
+  releaseLatch,
 } from "../lib/engine";
-import { World } from "../lib/episode";
+import { World, restsOn, stackOk } from "../lib/episode";
 import { restZ } from "../lib/scenes";
 import { generateScene4 } from "../lib/scenes4";
 import { seedPathFor } from "../app/tasks";
@@ -164,5 +165,73 @@ describe("after a drop", () => {
     expect(gripperSeparationAt(e, 0, b.x, b.z)).toBeLessThanOrEqual(E.latchGap);
     w.step([0, 0, w.gripPrev ? 1 : 0]);
     expect(e.latchedIdx).toBe(0);
+  });
+});
+
+describe("putting one object on another (world v6 contact)", () => {
+  it("a ball over a block meets its flat top, beside it two circles", () => {
+    const blk: [number, number, number] = [20, 10, 4];
+    // over the top face, 2 u off centre: the face, not the circle
+    expect(mixedPairOverlaps([22, 18, 4], blk)).toBe(false);   // touching
+    expect(mixedPairOverlaps([22, 17.9, 4], blk)).toBe(true);
+    // two circles would allow 17.76 here (they touch at 10 + sqrt(60))
+    expect(Math.hypot(2, 7.76)).toBeGreaterThan(8);
+    expect(mixedPairOverlaps([22, 17.76, 4], blk)).toBe(true);
+    // over the corner region of the face, past the edge
+    expect(mixedPairOverlaps([26, 16, 4], blk)).toBe(true);    // 2 from the edge
+    expect(mixedPairOverlaps([28.1, 14.1, 4], blk)).toBe(false);
+    // beside the block, below its top: two circles
+    expect(mixedPairOverlaps([27.9, 10, 4], blk)).toBe(true);
+    expect(mixedPairOverlaps([28, 10, 4], blk)).toBe(false);
+  });
+
+  it("dragging a ball down onto a block stops on its top face", () => {
+    const e = new Engine([["block", 4, 1.4, 20, E.groundZ + 4],
+                          ["ball", 4, 1, 45, E.groundZ + 4]], 55, 55, null);
+    dragTo(e, 1, { x: 22, z: 40 });
+    const p = dragTo(e, 1, { x: 22, z: 0 });
+    expect(p.x).toBeCloseTo(22, 9);
+    const top = e.bodies[0].z + 4 + 4;
+    expect(p.z).toBeGreaterThanOrEqual(top);
+    expect(p.z).toBeLessThan(top + 0.51);
+    expect(overlapsAt(e, 1, p.x, p.z)).toBe(false);
+    // the block cannot be dragged into the ball sitting on it
+    expect(overlapsAt(e, 0, 20, e.bodies[0].z + 0.6)).toBe(true);
+  });
+
+  for (const [what, top] of [["a ball", "ball"], ["a block", "block"]] as const) {
+    it(`${what} put down on a block rests there under the real physics`,
+       () => {
+      const e = new Engine([["block", 4, 1.4, 30, E.groundZ + 4],
+                            [top, 4, top === "ball" ? 1 : 1.4, 50,
+                             E.groundZ + 4]], 55, 55, 14);
+      const w = { engine: e };
+      // carried up and over, then down onto the base, 1.5 u off centre
+      dragTo(e, 1, { x: 50, z: 40 });
+      dragTo(e, 1, { x: 31.5, z: 40 });
+      const p = dragTo(e, 1, { x: 31.5, z: E.groundZ + 8 + 4 + 0.3 });
+      expect(overlapsAt(e, 1, p.x, p.z)).toBe(false);
+      const s = new Settle();
+      let stacked = 0;
+      for (let k = 0; k < 60; k++) {
+        e.controlStep(0, 0, false);
+        s.stepped(w.engine);
+        stacked = stackOk(e, 1, 0, 4, 4) ? stacked + 1 : 0;
+      }
+      expect(restsOn(e, 1, 0, 4, 4)).toBe(true);
+      expect(stacked).toBeGreaterThanOrEqual(10);
+      expect(Math.abs(e.bodies[1].x - 31.5)).toBeLessThan(0.5);
+    });
+  }
+
+  it("no drop overlapping another body: a ball inside a block's top "
+     + "corner region, or a block over a ball, is refused", () => {
+    const e = new Engine([["block", 4, 1.4, 30, E.groundZ + 4],
+                          ["ball", 4, 1, 50, E.groundZ + 4]], 55, 55, null);
+    expect(overlapsAt(e, 1, 30, E.groundZ + 8 + 3.9)).toBe(true);
+    expect(overlapsAt(e, 1, 30, E.groundZ + 8 + 4)).toBe(false);
+    placeBody(e, 1, 30, E.groundZ + 12);
+    expect(overlapsAt(e, 0, 30, E.groundZ + 4)).toBe(false);   // under it
+    expect(overlapsAt(e, 0, 31, E.groundZ + 4.5)).toBe(true);
   });
 });

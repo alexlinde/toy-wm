@@ -1,5 +1,5 @@
 /**
- * Closed-loop episode driver on the BIT-EXACT engine (world v5):
+ * Closed-loop episode driver on the BIT-EXACT engine (world v6):
  * TS engine twin + TS raster + ONNX policy, mirroring the Python
  * rollout loop (obs BEFORE step; success-hold terminator; T <= tMax).
  * World is the scene's physics + rendering, independent of any
@@ -26,37 +26,97 @@ export interface EpisodeStatus {
 
 const f32 = Math.fround;
 
-/** The success predicate (eval/truth.py make_tracker twin): the target
- * object within C.tolSuccess (5 u) of its goal centre in x AND settled
- * (speed <= vSettle), plus, for the pedestal, resting ON it (z >= min-z),
- * for holdSteps consecutive control steps — SuccessTracker (tile) /
- * PlaceTracker (pedestal). The lab feeds the float32 priv_state, so
- * positions and speeds are rounded to float32 here too. */
+/** truth.rests_on twin (R9 design #44 / #45), one step: the top body's
+ * centre over the base (|x_top - x_base| <= blockHalf) at the height of
+ * resting on it (|z_top - (z_base + halfBase + halfTop)| <= 0.5). Read
+ * as float32, as the lab's priv_state. */
+export function restsOn(eng: Engine, topIdx: number, baseIdx: number,
+                        halfTop: number, halfBase: number): boolean {
+  const t = eng.bodies[topIdx], b = eng.bodies[baseIdx];
+  return Math.abs(f32(t.x) - f32(b.x)) <= C.blockHalf
+    && Math.abs(f32(t.z) - (f32(b.z) + halfBase + halfTop)) <= 0.5;
+}
+
+/** A block target's possible load (truth.make_tracker load_of): the
+ * other object's index and both half widths; null for a ball target. */
+export interface Load { other: number; halfTarget: number; halfOther: number }
+
+/** truth.settled twin (R9 design #45): if the other object rests on the
+ * (block) target this step, |vx| <= vSettle (a loaded body reads |vz|
+ * 0.7-1.0 u/s at the instant the state is read); otherwise the full
+ * speed hypot(vx, vz) <= vSettle. */
+export function settled(eng: Engine, ti: number, load: Load | null):
+    boolean {
+  const b = eng.bodies[ti];
+  if (load !== null
+      && restsOn(eng, load.other, ti, load.halfOther, load.halfTarget)) {
+    return Math.abs(f32(b.vx)) <= C.vSettle;
+  }
+  return f32(Math.hypot(f32(b.vx), f32(b.vz))) <= C.vSettle;
+}
+
+/** truth.stack_ok twin: the target rests on the base and both bodies are
+ * horizontally settled (|vx| <= vSettle). Vertical speed is not used. */
+export function stackOk(eng: Engine, ti: number, bi: number,
+                        halfTarget: number, halfBase: number): boolean {
+  return restsOn(eng, ti, bi, halfTarget, halfBase)
+    && Math.abs(f32(eng.bodies[ti].vx)) <= C.vSettle
+    && Math.abs(f32(eng.bodies[bi].vx)) <= C.vSettle;
+}
+
+/** The success predicate of one bound instruction (eval/truth.py
+ * make_tracker twin), for holdSteps consecutive control steps:
+ *  - tile (SuccessTracker): the target within C.tolSuccess (5 u) of the
+ *    tile centre in x AND settled;
+ *  - pedestal (PlaceTracker): the same at the pedestal's x, plus resting
+ *    ON it (z >= min-z);
+ *  - stack, "obj" (StackTracker): stackOk on the other object, the
+ *    distance |x_target - x_base| at current positions.
+ * A block target of a tile / pedestal goal settles by `settled` with its
+ * load (#45); a ball target keeps the full speed test. The lab feeds the
+ * float32 priv_state, so positions and speeds are rounded to float32
+ * here too. */
 export class CommandTracker {
   private hold = 0;
   private readonly ti: number;
+  private readonly bi: number;
   private readonly gx: number;
+  private readonly stack: boolean;
+  private readonly halfT: number;
+  private readonly halfB: number;
+  private readonly load: Load | null;
   private readonly minZ: number | null;
 
   constructor(scene: Task4) {
     this.ti = scene.objSlot;
+    this.bi = 1 - scene.objSlot;
     this.gx = scene.goalX;
+    this.stack = scene.goalSlot === "obj";
+    this.halfT = objectHalfWidth(scene.objects[this.ti].shape);
+    this.halfB = objectHalfWidth(scene.objects[this.bi].shape);
+    this.load = !this.stack && scene.objects[this.ti].shape === "block"
+      ? { other: this.bi, halfTarget: this.halfT, halfOther: this.halfB }
+      : null;
     this.minZ = scene.goalSlot === "ped"
-      ? C.groundZ + C.pedHeight
-        + objectHalfWidth(scene.objects[scene.objSlot].shape) - 0.5
+      ? C.groundZ + C.pedHeight + this.halfT - 0.5
       : null;
   }
 
   dist(eng: Engine): number {
-    return Math.abs(f32(eng.bodies[this.ti].x) - this.gx);
+    const x = f32(eng.bodies[this.ti].x);
+    return Math.abs(x - (this.stack ? f32(eng.bodies[this.bi].x) : this.gx));
   }
 
   /** This step's condition (no hold bookkeeping). */
   ok(eng: Engine): boolean {
-    const b = eng.bodies[this.ti];
-    const speed = f32(Math.hypot(f32(b.vx), f32(b.vz)));
-    let ok = this.dist(eng) <= C.tolSuccess && speed <= C.vSettle;
-    if (this.minZ !== null) ok = ok && f32(b.z) >= this.minZ;
+    if (this.stack) {
+      return stackOk(eng, this.ti, this.bi, this.halfT, this.halfB);
+    }
+    let ok = this.dist(eng) <= C.tolSuccess
+      && settled(eng, this.ti, this.load);
+    if (this.minZ !== null) {
+      ok = ok && f32(eng.bodies[this.ti].z) >= this.minZ;
+    }
     return ok;
   }
 
@@ -68,7 +128,7 @@ export class CommandTracker {
 
 /** One or two bound instructions on one scene (eval/truth.py
  * Commanded2Tracker twin): every pair's own CommandTracker condition
- * holds on the same step, for holdSteps consecutive steps. With one pair
+ * (a stack pair on the CURRENT base) holds on the same step, for holdSteps consecutive steps. With one pair
  * this is that pair's CommandTracker (make_tracker's single-instruction
  * case). dist is the worst pair's. */
 export class PairsTracker {

@@ -385,10 +385,13 @@ export const ARENA_TOP = 64.0;
 
 /** Would body `i` placed at (x, z) overlap anything solid: the walls, the
  * ground, the ceiling of the view, the pedestal, the other bodies or the
- * gripper? Same geometry as the step's collisions (the pedestal and walls
- * as boxes, ball/ball and ball/block pairs as circles, block/block as
- * boxes, the gripper as a circle against the body's real shape). Touching
- * is not overlapping. */
+ * gripper? Same geometry as the step's collisions (world v6): the
+ * pedestal and walls as boxes, block/block as boxes, ball/ball as
+ * circles, a ball and a block as the engine's pair does it (ballOverBlock
+ * for its test): a ball whose centre is at or above the block's top face
+ * against that face (so a ball can be put down ON a block), otherwise as
+ * two circles; the gripper as a circle against the body's real shape.
+ * Touching is not overlapping. */
 export function overlapsAt(eng: Engine, i: number, x: number, z: number):
     boolean {
   const b = eng.bodies[i];
@@ -406,9 +409,30 @@ export function overlapsAt(eng: Engine, i: number, x: number, z: number):
       if (Math.abs(o.x - x) < h + o.half && Math.abs(o.z - z) < h + o.half) {
         return true;
       }
+    } else if (b.shape !== o.shape) {
+      if (mixedPairOverlaps(b.shape === "ball" ? [x, z, h] : [o.x, o.z, o.half],
+                            b.shape === "ball" ? [o.x, o.z, o.half] : [x, z, h])) {
+        return true;
+      }
     } else if (Math.hypot(o.x - x, o.z - z) < h + o.half) return true;
   }
   return gripperSeparationAt(eng, i, x, z) < 0.0;
+}
+
+/** A ball [x, z, r] and a block [x, z, half] overlap, by the engine's
+ * world-v6 pair rule: the ball's centre at or above the block's top face
+ * meets that face (the closest point of the face, its corners included),
+ * else the two meet as circles. */
+export function mixedPairOverlaps(ball: [number, number, number],
+                                  blk: [number, number, number]): boolean {
+  const [bx, bz, r] = ball;
+  const [kx, kz, kh] = blk;
+  const top = kz + kh;
+  if (bz >= top) {
+    const cx = Math.min(kx + kh, Math.max(kx - kh, bx));
+    return Math.hypot(bx - cx, bz - top) < r;
+  }
+  return Math.hypot(bx - kx, bz - kz) < r + kh;
 }
 
 /** Engine.separation for body `i` if it were at (x, z). */

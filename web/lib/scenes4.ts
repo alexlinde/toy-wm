@@ -1,5 +1,5 @@
 /**
- * F4 commanded scenes, world v5: TS half of the contract with
+ * F4 commanded scenes, world v6: TS half of the contract with
  * toy_wm/world/scenes4.py (constructive flank layout + the colour
  * family). Contract draw order, from rngFor(seedPath): per attempt
  * (<= GEN4_MAX_ATTEMPTS) shapes(2), side, ped_x, tile_lo, tile_hi, swap,
@@ -8,8 +8,10 @@
  * each pair as c0 = randbelow(4), c1 = (c0 + 1 + randbelow(3)) % 4.
  *
  * Nothing in the image says which object goes where: the task is ONE
- * bound instruction (object slot -> goal slot), given to the policy as
- * the colour pairing [object colour id, destination id] (instrIds).
+ * bound instruction (object slot -> goal slot: a tile, the pedestal, or
+ * "obj", on the other object, R9 design #44), given to the policy as the
+ * colour pairing [object colour id, destination id] (instrIds;
+ * destination id DEST_OBJ = 5 for a stack, DEST_NULL = 6).
  * recoveryScene4 twins the near-miss starts. Golden fixtures:
  * fixtures/scenes4.json, fixtures/scenes4_rec.json; constants:
  * fixtures/constants.json (tests/constants.test.ts).
@@ -18,12 +20,21 @@
 import { SceneRandom, gridUniform, rngFor } from "./rng";
 import { C, ObjectSpec, SHAPES, Shape, objectHalfWidth } from "./scenes";
 
-export const GOALS4 = ["tile_a", "tile_b", "ped"] as const;
+/** The placement goal slots (scenes4.PLACE_GOALS4). */
+export const PLACE_GOALS4 = ["tile_a", "tile_b", "ped"] as const;
+/** Goal-slot order; "obj" (R9 design #44, world v6) = on the other
+ * object, a stack: legal only when the other object is a block. */
+export const GOALS4 = [...PLACE_GOALS4, "obj"] as const;
 export type Goal4 = (typeof GOALS4)[number];
+export type PlaceGoal4 = (typeof PLACE_GOALS4)[number];
 
-/** Every slot instruction, in the lab's order (scenes4.INSTRUCTIONS4). */
+/** The six placement slot instructions, in the lab's order
+ * (scenes4.INSTRUCTIONS4). */
 export const INSTRUCTIONS4: [number, Goal4][] = [0, 1].flatMap(
-  (o) => GOALS4.map((g) => [o, g] as [number, Goal4]));
+  (o) => PLACE_GOALS4.map((g) => [o, g] as [number, Goal4]));
+/** The stack slot instructions (scenes4.INSTRUCTIONS4_STACK); a scene's
+ * legal ones are those stackLegal allows. */
+export const INSTRUCTIONS4_STACK: [number, Goal4][] = [[0, "obj"], [1, "obj"]];
 
 // ---- colours and pairings (world v5, R8 amendment #5) --------------------
 export const OBJ_COLOR_NAMES = ["red", "green", "blue", "pink"] as const;
@@ -32,7 +43,9 @@ export const N_OBJ_COLORS = OBJ_COLOR_NAMES.length;
 export const N_TILE_COLORS = TILE_COLOR_NAMES.length;
 /** destination id of the pedestal (tile colour ids are 0-3) */
 export const DEST_PED = N_TILE_COLORS;
-export const DEST_NAMES = [...TILE_COLOR_NAMES, "ped"] as const;
+/** destination id of "on the other object" (a stack, R9 design #44) */
+export const DEST_OBJ = DEST_PED + 1;
+export const DEST_NAMES = [...TILE_COLOR_NAMES, "ped", "obj"] as const;
 export const N_DESTS = DEST_NAMES.length;
 
 /** A colour pairing: [object colour id, destination id]. */
@@ -45,7 +58,7 @@ export function pairLabel(p: Pairing): string {
   return `${OBJ_COLOR_NAMES[p[0]]}-${DEST_NAMES[p[1]]}`;
 }
 
-/** All 20 pairings in the lab's order, and their labels (PAIR_LABELS). */
+/** All 24 pairings in the lab's order, and their labels (PAIR_LABELS). */
 export const PAIRINGS: Pairing[] = Array.from({ length: N_OBJ_COLORS },
   (_, o) => Array.from({ length: N_DESTS }, (_, d) => [o, d] as Pairing))
   .flat();
@@ -88,7 +101,8 @@ export interface Scene4Spec {
 export interface Task4 extends Scene4Spec {
   objSlot: number;
   goalSlot: Goal4;
-  /** the goal's x (tile centre or pedestal centre) */
+  /** the goal's x (tile centre, pedestal centre, or a stack base's
+   * start x) */
   goalX: number;
   /** the colour pairing [object colour id, destination id] */
   pair: Pairing;
@@ -97,27 +111,45 @@ export interface Task4 extends Scene4Spec {
   heldout: boolean;
 }
 
-export function goalX(s: Scene4Spec, g: Goal4): number {
-  return g === "tile_a" ? s.tileXa : g === "tile_b" ? s.tileXb : s.pedX;
+/** The destination's x (Task4Spec.goal_x). A stack's destination moves
+ * with the base: this is the base's START x; truth uses its current x. */
+export function goalX(s: Scene4Spec, g: Goal4, objSlot: number): number {
+  return g === "tile_a" ? s.tileXa : g === "tile_b" ? s.tileXb
+    : g === "obj" ? s.objects[1 - objSlot].x0 : s.pedX;
 }
 
 /** Destination id of a goal slot in this scene (scenes4._dest_id). */
 export function destId(s: Scene4Spec, g: Goal4): number {
   return g === "tile_a" ? s.tileColors[0] : g === "tile_b" ? s.tileColors[1]
-    : DEST_PED;
+    : g === "obj" ? DEST_OBJ : DEST_PED;
 }
 
-/** scenes4.bind_instruction twin. */
+/** scenes4.stack_legal: "put object objSlot on the other object" is
+ * legal iff the other object (the base) is a block (world v6: a ball
+ * rests on a block's flat top, nothing rests on a ball). */
+export function stackLegal(s: Scene4Spec, objSlot: number): boolean {
+  if (objSlot !== 0 && objSlot !== 1) {
+    throw new Error(`bad object slot ${objSlot}`);
+  }
+  return s.objects[1 - objSlot].shape === "block";
+}
+
+/** scenes4.bind_instruction twin; a bad slot or an illegal stack
+ * throws. */
 export function bindInstruction(s: Scene4Spec, objSlot: number,
                                 goalSlot: Goal4): Task4 {
   if ((objSlot !== 0 && objSlot !== 1) || !GOALS4.includes(goalSlot)) {
     throw new Error(`bad instruction (${objSlot}, ${goalSlot})`);
   }
+  if (goalSlot === "obj" && !stackLegal(s, objSlot)) {
+    throw new Error(`illegal stack instruction (${objSlot}, obj): the base `
+                    + `is a ${s.objects[1 - objSlot].shape}, not a block`);
+  }
   const pair: Pairing = [s.objects[objSlot].colorIdx, destId(s, goalSlot)];
   return {
     ...s,
     sceneId: `${s.sceneId}__${objSlot}_${goalSlot}`,
-    objSlot, goalSlot, goalX: goalX(s, goalSlot), pair,
+    objSlot, goalSlot, goalX: goalX(s, goalSlot, objSlot), pair,
     band: pairLabel(pair), heldout: isHeldout(pair),
   };
 }
@@ -128,9 +160,11 @@ export function slotOfColor(s: Scene4Spec, colorIdx: number): number | null {
   return i < 0 ? null : i;
 }
 
-/** The scene's goal slot of a destination id (null: absent). */
+/** The scene's goal slot of a destination id (null: absent). DEST_OBJ is
+ * "obj" whatever the object (legality is bindInstruction's). */
 export function goalOfDest(s: Scene4Spec, dest: number): Goal4 | null {
   if (dest === DEST_PED) return "ped";
+  if (dest === DEST_OBJ) return "obj";
   if (dest === s.tileColors[0]) return "tile_a";
   if (dest === s.tileColors[1]) return "tile_b";
   return null;
@@ -231,8 +265,9 @@ export class RecoveryInfeasible extends Error {
  * scenes4.recovery_scene4. */
 export async function recoveryScene4(seedPath: string, objSlot: number,
                                      goalSlot: Goal4): Promise<Scene4Spec> {
-  if ((objSlot !== 0 && objSlot !== 1) || !GOALS4.includes(goalSlot)) {
-    throw new Error(`bad instruction (${objSlot}, ${goalSlot})`);
+  if ((objSlot !== 0 && objSlot !== 1)
+      || !(PLACE_GOALS4 as readonly string[]).includes(goalSlot)) {
+    throw new Error(`bad near-miss instruction (${objSlot}, ${goalSlot})`);
   }
   const base = await generateScene4(seedPath);
   const rng: SceneRandom = await rngFor(seedPath + "/recovery");
@@ -240,7 +275,7 @@ export async function recoveryScene4(seedPath: string, objSlot: number,
   const other = base.objects[1 - objSlot];
   const w = objectHalfWidth(target.shape);
   const wOther = objectHalfWidth(other.shape);
-  const gx = goalX(base, goalSlot);
+  const gx = goalX(base, goalSlot, objSlot);
   for (let t = 0; t < 50; t++) {
     const side = rng.choice([1, -1] as const);
     const offset = gridUniform(rng, REC4_OFFSET[0], REC4_OFFSET[1] + 0.25);

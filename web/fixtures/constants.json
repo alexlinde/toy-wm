@@ -1,6 +1,6 @@
 {
  "world_version": 6,
- "constants_hash": "f10c4739845fde2d718f4dcb7b035423c994da5ef181b0ee241be3c69f9f00cd",
+ "constants_hash": "5f4e48f92987ee9273b0af63395f5f6fb0675ecd1a452a9f9fd49954a17fc011",
  "physics": {
   "gravity": 120.0,
   "dt": 0.008333333333333333,
@@ -126,6 +126,12 @@
   "goals": [
    "tile_a",
    "tile_b",
+   "ped",
+   "obj"
+  ],
+  "place_goals": [
+   "tile_a",
+   "tile_b",
    "ped"
   ],
   "instructions": [
@@ -154,6 +160,16 @@
     "ped"
    ]
   ],
+  "instructions_stack": [
+   [
+    0,
+    "obj"
+   ],
+   [
+    1,
+    "obj"
+   ]
+  ],
   "obj_color_names": [
    "red",
    "green",
@@ -167,12 +183,14 @@
    "brown"
   ],
   "dest_ped": 4,
+  "dest_obj": 5,
   "dest_names": [
    "yellow",
    "magenta",
    "cyan",
    "brown",
-   "ped"
+   "ped",
+   "obj"
   ],
   "never_trained": [
    [
@@ -198,27 +216,31 @@
    "red-cyan",
    "red-brown",
    "red-ped",
+   "red-obj",
    "green-yellow",
    "green-magenta",
    "green-cyan",
    "green-brown",
    "green-ped",
+   "green-obj",
    "blue-yellow",
    "blue-magenta",
    "blue-cyan",
    "blue-brown",
    "blue-ped",
+   "blue-obj",
    "pink-yellow",
    "pink-magenta",
    "pink-cyan",
    "pink-brown",
-   "pink-ped"
+   "pink-ped",
+   "pink-obj"
   ]
  },
  "instr": {
   "len": 2,
   "obj_null": 4,
-  "dest_null": 5
+  "dest_null": 6
  },
  "policy": {
   "exec_horizon": 8,

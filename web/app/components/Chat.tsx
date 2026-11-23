@@ -1,7 +1,7 @@
 "use client";
 
 import { ReactNode, useEffect, useRef } from "react";
-import { Pair } from "../../lib/lang";
+import { CANNOT, Pair, questionForm, refusalOf } from "../../lib/lang";
 import { Chip } from "../../lib/phrases";
 import { OBS_PX } from "../../lib/raster";
 import {
@@ -25,7 +25,8 @@ const samePairs = (a: Pair[], b: Pair[]) => a.length === b.length
   && a.every((p, i) => p[0] === b[i][0] && p[1] === b[i][1]);
 
 const END_TEXT: Record<RunEnd, string> = {
-  done: LANG.endDone, none: LANG.endNone, malformed: LANG.endMalformed,
+  done: LANG.endDone, none: LANG.endNone, cannot: LANG.endCannot,
+  malformed: LANG.endMalformed,
   timeout: LANG.endTimeout, replaced: LANG.endReplaced,
   moved: LANG.endMoved, tookOver: LANG.endTookOver,
 };
@@ -70,6 +71,20 @@ function Frame({ obs, label, small }: {
     aria-label={label} />;
 }
 
+/** A call that answered `cannot` (a stack that is not allowed): the
+ * reason step the model wrote last in its working, quoted, and a plain
+ * line on the rule it refers to. */
+function CannotReason({ trace }: { trace: string[] }) {
+  const r = refusalOf(trace);
+  if (r === null) return <p>{LANG.cannotNoReason}</p>;
+  const said = r.step.slice(0, -1).join(" ");
+  return <p className={styles.refusal}>{LANG.cannotSaid(said)}{" "}
+    {LANG.cannotWhy[r.reason]}</p>;
+}
+
+const isCannot = (c: Call) => c.answer !== null && c.trace !== null
+  && c.answer.length === 1 && c.answer[0] === CANNOT;
+
 /** One language-model call (grounding, what-now or a question): why it
  * was made, its input and its output, exactly as sent and produced.
  * `live`: false keeps screen readers from announcing its updates. */
@@ -78,7 +93,9 @@ function CallBlock({ c, live, children }: {
   live: boolean;
   children?: ReactNode;
 }) {
-  const title = LANG.callTitles[c.kind as keyof typeof LANG.callTitles];
+  const title = c.kind === "question" && questionForm(c.prompt) === "done"
+    ? LANG.callTitles.questionDone
+    : LANG.callTitles[c.kind as keyof typeof LANG.callTitles];
   return (
     <div className={styles.call} aria-live={live ? undefined : "off"}>
       <p className={styles.callTitle}>{title}</p>
@@ -99,6 +116,8 @@ function CallBlock({ c, live, children }: {
                   <b className={styles.mono}>{c.answer.join(" ")}</b>
                 </>}
           </p>
+          {c.kind !== "question" && isCannot(c)
+            && <CannotReason trace={c.trace as string[]} />}
           {children}
         </div>
       </div>
@@ -154,7 +173,8 @@ function Run({ r, meant }: { r: RunStatus; meant: Pair[] | null }) {
                 <p className={styles.notice}>
                   {LANG.truthMismatch(fmtPairs(meant), fmtPairs(gp))}</p>)}
             </CallBlock>
-            {x.answer !== null && gp === null && <p>{LANG.understoodNone}</p>}
+            {x.answer !== null && gp === null && !isCannot(x)
+              && <p>{LANG.understoodNone}</p>}
           </div>)
         : <CallBlock key={i} c={x} live />)}
       {r.current && r.end === null && (

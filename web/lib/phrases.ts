@@ -15,7 +15,9 @@
  * (tests/lang_io.test.ts).
  */
 
-import { OBJ_COLOR_NAMES, Scene4Spec, TILE_COLOR_NAMES } from "./scenes4";
+import {
+  Goal4, OBJ_COLOR_NAMES, Scene4Spec, TILE_COLOR_NAMES, stackLegal,
+} from "./scenes4";
 import { PEDESTAL, Pair, THEN } from "./lang";
 
 export const OBJ_COLOURS = OBJ_COLOR_NAMES as readonly string[];
@@ -29,14 +31,37 @@ export const VERBS = ["put", "move", "place", "push"] as const;
 export const PREPS = ["on", "onto", "to"] as const;
 export const OBJ_REF_KINDS =
   ["colour", "colour_shape", "shape", "position"] as const;
+/** destination reference kinds of a tile / the pedestal (a place clause) */
 export const DEST_REF_KINDS = ["colour", "pedestal", "position",
                                "ped_relative"] as const;
+/** destination reference kinds that name an object (a stack clause, R9
+ * amendment #44): the object reference kinds, as destinations */
+export const OBJ_DEST_KINDS = ["obj_colour", "obj_colour_shape", "obj_shape",
+                               "obj_position"] as const;
 export type ObjKind = (typeof OBJ_REF_KINDS)[number];
-export type DestKind = (typeof DEST_REF_KINDS)[number];
+export type PlaceDestKind = (typeof DEST_REF_KINDS)[number];
+export type ObjDestKind = (typeof OBJ_DEST_KINDS)[number];
+export type DestKind = PlaceDestKind | ObjDestKind;
+export const ALL_DEST_KINDS: DestKind[] = [...DEST_REF_KINDS,
+                                           ...OBJ_DEST_KINDS];
+export const OBJ_KIND_OF_DEST: Record<ObjDestKind, ObjKind> = {
+  obj_colour: "colour", obj_colour_shape: "colour_shape",
+  obj_shape: "shape", obj_position: "position" };
+const isObjDestKind = (k: DestKind): k is ObjDestKind =>
+  (OBJ_DEST_KINDS as readonly string[]).includes(k);
 /** reference combinations never in System 2's training samples */
 export const HELDOUT_COMBOS: [ObjKind, DestKind][] = [
   ["shape", "position"], ["position", "ped_relative"],
   ["colour_shape", "ped_relative"], ["position", "colour"]];
+/** the same for stack clauses (amendment #44): 4 of the 16 held out */
+export const HELDOUT_STACK_COMBOS: [ObjKind, DestKind][] = [
+  ["shape", "obj_position"], ["position", "obj_colour"],
+  ["colour_shape", "obj_shape"], ["colour", "obj_colour_shape"]];
+/** the refusal answer (tasks.CANNOT) and its reasons, in the order of
+ * tasks.REFUSAL_REASONS */
+export const CANNOT = "cannot";
+export const REFUSAL_REASONS = ["twice", "ball", "order"] as const;
+export type RefusalReason = (typeof REFUSAL_REASONS)[number];
 export const MAX_UX = 63;
 export const MAX_CLAUSES = 2;
 
@@ -79,6 +104,7 @@ export function objPhrasings(kind: ObjKind): string[][] {
 }
 
 export function destPhrasings(kind: DestKind): string[][] {
+  if (isObjDestKind(kind)) return objPhrasings(OBJ_KIND_OF_DEST[kind]);
   switch (kind) {
     case "colour": return TILE_COLOURS.map((c) => ["the", c, "tile"]);
     case "pedestal": return [["the", "pedestal"]];
@@ -120,9 +146,11 @@ export function resolveObj(f: Facts, kind: ObjKind, ph: string[]):
   return m.length === 1 ? m[0].colour : null;
 }
 
-/** tasks.resolve_dest: a tile colour or "pedestal", or null. */
+/** tasks.resolve_dest: a tile colour, "pedestal", or an object colour for
+ * an object destination kind; or null. */
 export function resolveDest(f: Facts, kind: DestKind, ph: string[]):
     string | null {
+  if (isObjDestKind(kind)) return resolveObj(f, OBJ_KIND_OF_DEST[kind], ph);
   if (kind === "colour") {
     const m = f.tiles.filter((t) => t.colour === ph[1]);
     return m.length === 1 ? m[0].colour : null;
@@ -158,7 +186,7 @@ export function parseClause(words: string[]): Clause | null {
     if (!(PREPS as readonly string[]).includes(words[i])) continue;
     const op = words.slice(1, i), dp = words.slice(i + 1);
     const ok = OBJ_REF_KINDS.find((k) => objPhrasings(k).some((p) => eq(p, op)));
-    const dk = DEST_REF_KINDS.find(
+    const dk = ALL_DEST_KINDS.find(
       (k) => destPhrasings(k).some((p) => eq(p, dp)));
     if (ok !== undefined && dk !== undefined) {
       return { verb: words[0], objKind: ok, obj: op, prep: words[i],
@@ -184,39 +212,87 @@ export function parseClauses(words: string[]): Clause[] | null {
   return out as Clause[];
 }
 
+export function isStackClause(c: Clause): boolean {
+  return isObjDestKind(c.destKind);
+}
+
 export function isHeldoutCombo(c: Clause): boolean {
-  return HELDOUT_COMBOS.some(([o, d]) => o === c.objKind && d === c.destKind);
+  return [...HELDOUT_COMBOS, ...HELDOUT_STACK_COMBOS].some(
+    ([o, d]) => o === c.objKind && d === c.destKind);
+}
+
+/** tasks.legality: of resolved pairs whose colours are all present, the
+ * reason step and reason of the first stack clause that is not allowed
+ * (the base is the target itself; the base is a ball; two clauses not of
+ * the form "A on a tile or the pedestal, then B on A"), or null. */
+export function legality(f: Facts, pairs: Pair[]):
+    { step: string[]; reason: RefusalReason } | null {
+  const shape = new Map(f.objects.map((o) => [o.colour, o.shape]));
+  for (let k = 0; k < pairs.length; k++) {
+    const [oc, dw] = pairs[k];
+    if (!OBJ_COLOURS.includes(dw)) continue;
+    if (dw === oc) return { step: [oc, "twice", "."], reason: "twice" };
+    if (shape.get(dw) !== "block") {
+      return { step: [dw, "is", "a", "ball", "."], reason: "ball" };
+    }
+    if (pairs.length === 2 && (k === 0 || pairs[0][0] !== dw)) {
+      return { step: [dw, "not", "first", "."], reason: "order" };
+    }
+  }
+  return null;
 }
 
 /** What the words mean in this frame (tasks.grounding_from_clauses'
- * answer): the pairs, or null if any clause does not resolve or the
+ * gold): the pairs; `none` when a clause does not resolve; `cannot` when
+ * every phrase resolves but a stack is not allowed; `unparsed` when the
  * words are not in the grammar. */
-export function truthPairs(f: Facts, words: string[]): Pair[] | null {
+export type TruthGrounding =
+  | { kind: "pairs"; pairs: Pair[] } | { kind: "none" }
+  | { kind: "cannot"; reason: RefusalReason; step: string[] }
+  | { kind: "unparsed" };
+
+export function truthGrounding(f: Facts, words: string[]): TruthGrounding {
   const cls = parseClauses(words);
-  if (cls === null) return null;
+  if (cls === null) return { kind: "unparsed" };
   const out: Pair[] = [];
   for (const c of cls) {
     const oc = resolveObj(f, c.objKind, c.obj);
     const dw = resolveDest(f, c.destKind, c.dest);
-    if (oc === null || dw === null) return null;
+    if (oc === null || dw === null) return { kind: "none" };
     out.push([oc, dw]);
   }
-  return out;
+  const bad = legality(f, out);
+  if (bad) return { kind: "cannot", ...bad };
+  return { kind: "pairs", pairs: out };
 }
 
-/** The scene's (object slot, goal slot) of a pair; null if absent. */
+/** The pairs the words mean in this frame, or null (outside the grammar,
+ * unresolvable, or a stack that is not allowed). */
+export function truthPairs(f: Facts, words: string[]): Pair[] | null {
+  const g = truthGrounding(f, words);
+  return g.kind === "pairs" ? g.pairs : null;
+}
+
+/** The scene's (object slot, goal slot) of a pair; null if absent, or a
+ * stack the scene does not allow (an object on itself, or on a ball). */
 export function slotsOf(s: Scene4Spec, p: Pair):
-    { objSlot: number; goalSlot: "tile_a" | "tile_b" | "ped" } | null {
+    { objSlot: number; goalSlot: Goal4 } | null {
   const oi = OBJ_COLOURS.indexOf(p[0]);
   const objSlot = s.objects.findIndex((o) => o.colorIdx === oi);
-  let goalSlot: "tile_a" | "tile_b" | "ped" | null = null;
+  if (objSlot < 0) return null;
+  let goalSlot: Goal4 | null = null;
   if (p[1] === PEDESTAL) goalSlot = "ped";
-  else {
+  else if (OBJ_COLOURS.includes(p[1])) {
+    const base = s.objects[1 - objSlot];
+    if (OBJ_COLOURS[base.colorIdx] === p[1] && stackLegal(s, objSlot)) {
+      goalSlot = "obj";
+    }
+  } else {
     const ti = TILE_COLOURS.indexOf(p[1]);
     if (ti === s.tileColors[0]) goalSlot = "tile_a";
     else if (ti === s.tileColors[1]) goalSlot = "tile_b";
   }
-  return objSlot < 0 || goalSlot === null ? null : { objSlot, goalSlot };
+  return goalSlot === null ? null : { objSlot, goalSlot };
 }
 
 // ---- example chips --------------------------------------------------------
@@ -240,19 +316,29 @@ function clauseText(verb: string, op: string[], prep: string,
   return [verb, ...op, prep, ...dp].join(" ");
 }
 
+/** What the chips read of the world as it is: each object's x and what
+ * it rests on (lib/facts.ts restingOn: floor, pedestal, a tile colour,
+ * an object colour, air). */
+export interface ChipWorld { xs: number[]; restingOn: string[] }
+
 /**
  * Example prompts for a scene, from tasks.py's templates and trained
- * reference combinations only: four single instructions (a tile by
- * colour, the pedestal by colour + shape, a position reference, a
- * tile by its relation to the pedestal), two two-step instructions
- * (distinct objects and destinations, as the generator draws them) and
- * three questions (where, holding, which is left). Positions are the
- * objects' x (null: their start x0), so the chips follow a scene whose
- * objects have moved. A template whose reference does not pick out one
- * thing here is skipped.
+ * reference combinations only (R9 #44 included). Do (four): a tile by
+ * colour, the pedestal by colour + shape, a position reference, and a
+ * stack ("put the <colour> <shape> on the <colour> block") where the scene
+ * allows one, else a tile by its relation to the pedestal. Two steps
+ * (two): distinct objects and destinations, and, where a stack is
+ * allowed, its one two-step form "A on a tile, then B on A" in place of
+ * the second. Ask (three): where an object is, what is on something (what
+ * rests on something when anything does, else the pedestal), and whether
+ * an object is on something (the stack's base where a stack is allowed).
+ * Positions are the world's (null: the start, everything on the floor),
+ * so the chips follow a scene whose objects have moved. A template whose
+ * reference does not pick out one thing here is skipped.
  */
-export function exampleChips(s: Scene4Spec, xs: number[] | null): Chip[] {
-  const f = factsOf(s, xs);
+export function exampleChips(s: Scene4Spec, now: ChipWorld | null): Chip[] {
+  const f = factsOf(s, now === null ? null : now.xs);
+  const resting = now === null ? f.objects.map(() => "floor") : now.restingOn;
   const [o0, o1] = f.objects;
   const byX = [...f.tiles].sort((a, b) => a.x - b.x);
   const [tL, tR] = byX;
@@ -264,6 +350,10 @@ export function exampleChips(s: Scene4Spec, xs: number[] | null): Chip[] {
                                       parts[1] as string[]) });
     return true;
   };
+  // the first allowed stack (tasks.stack_pairs order): target, base block
+  const stack = f.objects.flatMap((t) => f.objects
+    .filter((b) => b !== t && b.shape === "block").map((b) => [t, b]))[0]
+    ?? null;
   // 1. by colour -> a tile by colour (a push)
   add("instruction", [objPhrase(f, "colour", o0.colour),
                       destPhrase(f, "colour", tR.colour)], "put", "on");
@@ -274,14 +364,22 @@ export function exampleChips(s: Scene4Spec, xs: number[] | null): Chip[] {
   const left = [...f.objects].sort((a, b) => a.x - b.x)[0];
   add("instruction", [objPhrase(f, "position", left.colour),
                       destPhrase(f, "position", tL.colour)], "move", "to");
-  // 4. by shape when unique, else colour -> the tile nearest the pedestal
-  const near = destPhrase(f, "ped_relative",
-    [...f.tiles].sort((a, b) => Math.abs(ux(a.x) - ux(f.pedX))
-                      - Math.abs(ux(b.x) - ux(f.pedX)))[0].colour);
-  if (!add("instruction", [objPhrase(f, "shape", o1.colour), near],
-           "push", "onto")) {
-    add("instruction", [objPhrase(f, "colour", o1.colour), near],
-        "push", "onto");
+  // 4. a stack (colour + shape on colour + shape) where one is allowed;
+  //    else by shape when unique, else colour -> the tile nearest the
+  //    pedestal
+  if (stack) {
+    const [t, b] = stack;
+    add("instruction", [["the", t.colour, t.shape], ["the", b.colour, "block"]],
+        "put", "on");
+  } else {
+    const near = destPhrase(f, "ped_relative",
+      [...f.tiles].sort((a, b) => Math.abs(ux(a.x) - ux(f.pedX))
+                        - Math.abs(ux(b.x) - ux(f.pedX)))[0].colour);
+    if (!add("instruction", [objPhrase(f, "shape", o1.colour), near],
+             "push", "onto")) {
+      add("instruction", [objPhrase(f, "colour", o1.colour), near],
+          "push", "onto");
+    }
   }
   // two-step: distinct objects and destinations
   const c1 = objPhrase(f, "colour", o0.colour);
@@ -291,18 +389,44 @@ export function exampleChips(s: Scene4Spec, xs: number[] | null): Chip[] {
     out.push({ kind: "two", text: `${clauseText("put", c1, "on", d1)} then `
       + clauseText("place", c2, "on", ["the", "pedestal"]) });
   }
-  const p1 = objPhrase(f, "position", left.colour);
-  const other = f.objects.find((o) => o !== left) as ObjFact;
-  const c3 = objPhrase(f, "colour", other.colour);
-  const d2 = destPhrase(f, "colour", tR.colour);
-  if (p1 && c3 && d2) {
-    out.push({ kind: "two", text: `${clauseText("move", p1, "to",
-      ["the", "pedestal"])} then ${clauseText("put", c3, "on", d2)}` });
+  if (stack) {
+    // the one allowed two-step stack: the block somewhere, then the
+    // other object on it
+    const [t, b] = stack;
+    const a1 = objPhrase(f, "colour", b.colour);
+    const ad = destPhrase(f, "colour", tR.colour);
+    if (a1 && ad) {
+      out.push({ kind: "two", text: `${clauseText("move", a1, "to", ad)} `
+        + `then ${clauseText("put", ["the", t.colour, t.shape], "on",
+                             ["the", b.colour, "block"])}` });
+    }
+  } else {
+    const p1 = objPhrase(f, "position", left.colour);
+    const other = f.objects.find((o) => o !== left) as ObjFact;
+    const c3 = objPhrase(f, "colour", other.colour);
+    const d2 = destPhrase(f, "colour", tR.colour);
+    if (p1 && c3 && d2) {
+      out.push({ kind: "two", text: `${clauseText("move", p1, "to",
+        ["the", "pedestal"])} then ${clauseText("put", c3, "on", d2)}` });
+    }
   }
-  // questions
+  // questions: where, what is on, is ... on
   out.push({ kind: "question", text: `where is the ${o0.colour} ${o0.shape}` });
-  out.push({ kind: "question", text: "what is the robot holding" });
-  const a = o1.colour, b = tL.colour;
-  out.push({ kind: "question", text: `which is left ${a} or ${b}` });
+  const support = resting.find((r) => r !== "floor" && r !== "air");
+  const refOf = (r: string): string => r === PEDESTAL ? "the pedestal"
+    : TILE_COLOURS.includes(r) ? `the ${r} tile`
+    : `the ${r} ${(f.objects.find((o) => o.colour === r) as ObjFact).shape}`;
+  out.push({ kind: "question",
+             text: `what is on ${support ? refOf(support) : "the pedestal"}` });
+  if (stack) {
+    const [t, b] = stack;
+    out.push({ kind: "question",
+               text: `is the ${t.colour} ${t.shape} on the ${b.colour} block` });
+  } else {
+    const near = [...f.tiles].sort((a, b) => Math.abs(a.x - o0.x)
+                                   - Math.abs(b.x - o0.x))[0];
+    out.push({ kind: "question", text: `is the ${o0.colour} ${o0.shape} on `
+      + `the ${near.colour} tile` });
+  }
   return out;
 }

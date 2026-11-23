@@ -27,7 +27,9 @@ import * as ort from "onnxruntime-web";
 import { OBS_PX } from "./raster";
 import { SceneRandom } from "./rng";
 import { WORLD_VERSION } from "./scenes";
-import { INSTR_LEN } from "./scenes4";
+import {
+  DEST_NAMES, DEST_NULL, INSTR_LEN, OBJ_COLOR_NAMES, OBJ_NULL,
+} from "./scenes4";
 
 export const HORIZON = 16;
 export const EXEC_HORIZON = 8;
@@ -45,9 +47,12 @@ export interface Manifest {
   eps_file: string;
   cond_dim: number;
   instr_mode: string;
-  /** instruction ids [object colour id, destination id] (dataset.instr_ids) */
+  /** instruction ids [object colour id, destination id]
+   * (dataset.instr_ids). n_dest_ids: rows of the checkpoint's own
+   * destination table (every destination id plus the NULL row). */
   instr: { len: number; layout: string[]; obj_names: string[];
-           obj_null: number; dest_names: string[]; dest_null: number };
+           obj_null: number; dest_names: string[]; dest_null: number;
+           n_dest_ids?: number };
   /** never-trained pairing labels, e.g. "green-magenta" */
   never_trained: string[];
   horizon: number;
@@ -60,6 +65,40 @@ export interface Manifest {
   world_version: number;
   constants_hash: string;
   obs_px: number;
+}
+
+/** Why this viewer cannot drive a policy with this manifest's
+ * instruction vocabulary, or null when it can. The viewer's destinations
+ * are scenes4.DEST_NAMES (tile colours, the pedestal, "obj": on the other
+ * object) with NULL id DEST_NULL; the manifest must declare exactly those
+ * and a destination table of DEST_NULL + 1 rows (instr.n_dest_ids, read
+ * from the checkpoint by scripts/export_web.py). Nothing is guessed: a
+ * policy exported before the stack destination has 6 rows and no
+ * n_dest_ids, and is refused. */
+export function instrMismatch(m: Manifest): string | null {
+  const ins = m.instr;
+  const same = (a: readonly string[], b: readonly string[]) =>
+    a.length === b.length && a.every((v, i) => v === b[i]);
+  if (ins.len !== INSTR_LEN) {
+    return `${ins.len} instruction ids (this viewer: ${INSTR_LEN})`;
+  }
+  if (!same(ins.obj_names, OBJ_COLOR_NAMES) || ins.obj_null !== OBJ_NULL) {
+    return `object colours ${ins.obj_names.join(",")} / NULL ${ins.obj_null}`
+      + ` (this viewer: ${OBJ_COLOR_NAMES.join(",")} / NULL ${OBJ_NULL})`;
+  }
+  if (!same(ins.dest_names, DEST_NAMES) || ins.dest_null !== DEST_NULL) {
+    return `destinations ${ins.dest_names.join(",")} / NULL ${ins.dest_null}`
+      + ` (this viewer: ${DEST_NAMES.join(",")} / NULL ${DEST_NULL})`;
+  }
+  if (ins.n_dest_ids === undefined) {
+    return "no instr.n_dest_ids (the size of the policy's destination "
+      + `table; this viewer needs ${DEST_NULL + 1})`;
+  }
+  if (ins.n_dest_ids !== DEST_NULL + 1) {
+    return `a destination table of ${ins.n_dest_ids} rows (this viewer `
+      + `needs ${DEST_NULL + 1})`;
+  }
+  return null;
 }
 
 const yieldToUI = () => new Promise<void>((r) => setTimeout(r, 0));
@@ -160,6 +199,10 @@ export class PolicyRunner {
       throw new Error(`model is for world v${m.world_version} with ` +
                       `${m.instr.len} instruction ids; this viewer is ` +
                       `world v${WORLD_VERSION} with ${INSTR_LEN}`);
+    }
+    const bad = instrMismatch(m);
+    if (bad !== null) {
+      throw new Error(`policy manifest does not match this viewer: ${bad}`);
     }
     this.manifest = m;
     this.baseUrl = baseUrl;
