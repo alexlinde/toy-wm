@@ -32,11 +32,11 @@ in this order, the first that holds:
             apart, so at most one tile qualifies);
   the other object (resting_on = the BASE's colour, an object colour;
             object and tile colour names are disjoint)
-            not held, the base is a block, |x - x_base| <= block_half and
-            |z - (z_base + half_base + half)| <= Z_REST_SLACK: the x and z
-            conditions of truth's StackTracker without its speed term (as
-            for the pedestal). A ball is never a base (world v6: nothing
-            rests on a ball);
+            not held, the base is a block and truth.rests_on (|x - x_base|
+            <= block_half, |z - (z_base + half_base + half)| <= 0.5): the
+            geometry of truth's StackTracker, one implementation, without
+            its speed term (as for the pedestal). A ball is never a base
+            (world v6: nothing rests on a ball);
   air       anything else (held, falling, wedged against the pedestal side
             above the ground, perched off-centre on the other object).
 
@@ -60,6 +60,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from toy_wm.eval.truth import rests_on
 from toy_wm.world.constants import PhysicsConstants
 from toy_wm.world.scenes import object_half_width
 from toy_wm.world.scenes4 import OBJ_COLOR_NAMES, TILE_COLOR_NAMES
@@ -220,13 +221,13 @@ def held_track(c: PhysicsConstants, info: SceneInfo, priv: np.ndarray,
     return out
 
 
-def _resting_on(c: PhysicsConstants, info: SceneInfo, i: int, xs: list,
-                zs: list, held: bool) -> str:
-    """Resting state of object slot i (module docstring); xs, zs: both
-    objects' positions in this frame."""
+def _resting_on(c: PhysicsConstants, info: SceneInfo, i: int, priv_row,
+                held: bool) -> str:
+    """Resting state of object slot i in the state row (module
+    docstring)."""
     if held:
         return AIR
-    x, z = xs[i], zs[i]
+    x, z = float(priv_row[2 + 5 * i]), float(priv_row[3 + 5 * i])
     half = object_half_width(info.shapes[i], c)
     if z <= c.ground_z + half + Z_REST_SLACK:
         for tx, tc in zip(info.tile_x, info.tile_colours):
@@ -238,8 +239,8 @@ def _resting_on(c: PhysicsConstants, info: SceneInfo, i: int, xs: list,
             top - Z_REST_SLACK <= z <= top + Z_REST_SLACK:
         return PEDESTAL
     b = 1 - i
-    if info.shapes[b] == "block" and abs(x - xs[b]) <= c.block_half and \
-            abs(z - (zs[b] + c.block_half + half)) <= Z_REST_SLACK:
+    if info.shapes[b] == "block" and rests_on(c, priv_row, i, b, half,
+                                              c.block_half):
         return info.colours[b]
     return AIR
 
@@ -258,7 +259,8 @@ def frame_facts(c: PhysicsConstants, info: SceneInfo, priv_row,
         held = held_idx == i
         objs.append(ObjFact(slot=i, colour=info.colours[i],
                             shape=info.shapes[i], x=xs[i], z=zs[i], held=held,
-                            resting_on=_resting_on(c, info, i, xs, zs, held)))
+                            resting_on=_resting_on(c, info, i, priv_row,
+                                                   held)))
     tiles = tuple(TileFact(colour=tc, x=tx)
                   for tx, tc in zip(info.tile_x, info.tile_colours))
     return Facts(objects=tuple(objs), tiles=tiles, ped_x=info.ped_x,
