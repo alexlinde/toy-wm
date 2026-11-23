@@ -48,9 +48,17 @@ web/fixtures/ (committed)
                      and the honest-truth parser mirror (tasks.py word sets
                      and phrasings), and n samples per call kind drawn with
                      the lab's own generators (LangDataset, sampling
-                     settings from the checkpoint's training args) from
-                     --corpus: grounding (trained and held-out reference
-                     combinations), done, question, what now. Per sample:
+                     settings from the checkpoint's training args, the
+                     R9 #44 shares from the grammar note's EVALUATE
+                     column) from --corpus: grounding (trained and
+                     held-out reference combinations), done, question,
+                     what now, each drawn twice: with every #44 knob at
+                     0 (the pre-#44 strata, evaluate.existing_cfg) and
+                     with the stack / new-question share at 1000 (stack
+                     grounding incl. `cannot` refusals, stack done, stack
+                     what now, what_on / is_on and stacked frames;
+                     evaluate.new_cfg). --corpus must hold stack episodes
+                     (e.g. runs/r9t/set_stack). Per sample:
                      the scene and the frame's draw state (the TS
                      rasteriser re-renders the frame byte-exact; sha256
                      given), prompt words, Python's greedy token ids and
@@ -97,6 +105,7 @@ import torch
 from toy_wm.lang import loop as L
 from toy_wm.lang import tasks
 from toy_wm.lang.data import Corpus, LangDataset, SampleCfg, WhatnowCfg
+from toy_wm.lang.evaluate import existing_cfg, new_cfg
 from toy_wm.lang.facts import PEDESTAL
 from toy_wm.lang.model import greedy_decode, load_checkpoint, norm_frames
 from toy_wm.lang.system import tasks_vocab
@@ -335,30 +344,70 @@ def draw_state(corpus, g: int) -> dict:
 
 # ---------------------------------------------------------------- samples
 
+# The amendment-#44 sampling shares the fixture draws with: the EVALUATE
+# column of research/artifacts/r9t_lang_grammar.md. The stack /
+# new-question shares themselves are forced by evaluate.existing_cfg (0,
+# the pre-#44 draws) and evaluate.new_cfg (1000, the new strata); these
+# are the shares within those draws.
+EVAL_GROUNDING_REFUSAL_PERMILLE = 250
+EVAL_WHATNOW_STACK_TWO_PERMILLE = 300
+EVAL_QUESTION_STACKED_PERMILLE = 500
+
+
 def sample_cfg_from(ck: dict) -> SampleCfg:
-    """The checkpoint's own training draw settings (fails if absent)."""
+    """The checkpoint's own training draw settings (fails if absent) with
+    the evaluate column's #44 shares; keyword arguments throughout, so a
+    field added to SampleCfg / WhatnowCfg cannot shift silently."""
     a = ck["args"]
-    return SampleCfg(a["done_pos_frac"], a["done_near_weight"],
-                     a["done_near_band"], a["done_contact_weight"],
-                     a["grounding_two_permille"],
-                     WhatnowCfg(a["whatnow_none_permille"],
-                                a["whatnow_x2_permille"],
-                                a["whatnow_x2_own_permille"],
-                                a["whatnow_s1_two_permille"]))
+    return SampleCfg(
+        done_pos_frac=a["done_pos_frac"],
+        done_near_weight=a["done_near_weight"],
+        done_near_band=a["done_near_band"],
+        done_contact_weight=a["done_contact_weight"],
+        done_stack_permille=1000,            # forced by new_cfg / existing
+        grounding_two_permille=a["grounding_two_permille"],
+        grounding_stack_permille=1000,       # forced
+        grounding_refusal_permille=EVAL_GROUNDING_REFUSAL_PERMILLE,
+        question_new_permille=1000,          # forced
+        question_stacked_permille=EVAL_QUESTION_STACKED_PERMILLE,
+        whatnow=WhatnowCfg(
+            none_permille=a["whatnow_none_permille"],
+            x2_permille=a["whatnow_x2_permille"],
+            x2_own_permille=a["whatnow_x2_own_permille"],
+            s1_two_permille=a["whatnow_s1_two_permille"],
+            stack_permille=1000,             # forced
+            stack_two_permille=EVAL_WHATNOW_STACK_TWO_PERMILLE))
+
+
+# the fixture's draws: (kind, split, stratum); stratum "old" draws with
+# every #44 knob at 0 (evaluate.existing_cfg), "new" with the stack /
+# new-question share at 1000 (evaluate.new_cfg)
+DRAWS = (("grounding", "train", "old"), ("grounding", "heldout_refs", "old"),
+         ("done", "train", "old"), ("question", "train", "old"),
+         ("whatnow", "train", "old"),
+         ("grounding", "train", "new"), ("grounding", "heldout_refs", "new"),
+         ("done", "train", "new"), ("question", "train", "new"),
+         ("whatnow", "train", "new"))
 
 
 def category(kind: str, s) -> str:
     """Coverage class of a sample (selection only)."""
     m = s.meta
     if kind == "grounding":
-        if not m["valid"]:
+        if m["gold"] == "none":
             return "none"
-        return f"{m['n_clauses']}cl/{'ho' if m['combo_heldout'] else 'tr'}"
+        if m["gold"] == "cannot":
+            return f"cannot/{m['refusal']}"
+        st = "stack/" if m["stack"] else ""
+        return (f"{st}{m['n_clauses']}cl/"
+                f"{'ho' if m['combo_heldout'] else 'tr'}")
     if kind == "done":
-        return f"{s.answer[0]}/{m['contact']}"
+        return f"{'stack/' if m['stack'] else ''}{s.answer[0]}/{m['contact']}"
     if kind == "question":
-        return m["qtype"]
-    return f"{m['outcome']}/{m['n_clauses']}"
+        return m["qtype"] + (f"/{m['answer_kind']}" if "answer_kind" in m
+                             else "")
+    return (f"{'stack/' if m['stack'] else ''}{m['outcome']}/"
+            f"{m['n_clauses']}")
 
 
 def pick(pool: list, kind: str, n: int) -> list:
@@ -393,14 +442,15 @@ def parsed(kind: str, answer: tuple) -> dict:
 def fixture_samples(model, tok, sv, sd, corpus, cfg, n: int, pool_n: int,
                     seed: int, max_trace: int) -> tuple:
     kd = kv_dims(model)
-    draws = [("grounding", "train"), ("grounding", "heldout_refs"),
-             ("done", "train"), ("question", "train"), ("whatnow", "train")]
     rows, gate = [], {"n": 0, "identical": 0, "max_first_logit_diff": 0.0,
                       "frames_equal_stored": 0, "mismatches": [],
                       "min_top2_margin": float("inf")}
-    for kind, split in draws:
-        ds = LangDataset(corpus, tok, {kind: 1.0}, split,
-                         f"webfix/{seed}/{kind}/{split}", pool_n, cfg)
+    for kind, split, stratum in DRAWS:
+        dcfg = existing_cfg(cfg) if stratum == "old" else new_cfg(cfg)
+        stream = f"webfix/{seed}/{kind}/{split}" + (
+            "" if stratum == "old" else "/new")
+        ds = LangDataset(corpus, tok, {kind: 1.0}, split, stream, pool_n,
+                         dcfg)
         pool = [ds.draw(i) for i in range(pool_n)]
         for g, s in pick(pool, kind, n):
             e = corpus.episode_of(g)
@@ -432,7 +482,7 @@ def fixture_samples(model, tok, sv, sd, corpus, cfg, n: int, pool_n: int,
                     f"(min top-2 margin {margin:.3g})")
             ans_words = tuple(tok.decode_words(an))
             rows.append({
-                "kind": kind, "split": split,
+                "kind": kind, "split": split, "stratum": stratum,
                 "category": category(kind, s),
                 "corpus": os.path.basename(e.corpus.rstrip("/")),
                 "episode_id": e.episode_id, "t": corpus.time_of(g),
@@ -447,7 +497,8 @@ def fixture_samples(model, tok, sv, sd, corpus, cfg, n: int, pool_n: int,
                 "meta": {k: v for k, v in s.meta.items()
                          if k in ("combos", "combo_heldout", "valid",
                                   "n_clauses", "qtype", "outcome", "label",
-                                  "contact", "pairs")},
+                                  "contact", "pairs", "stack", "gold",
+                                  "refusal", "answer_kind")},
             })
     return rows, gate
 
@@ -476,11 +527,17 @@ def grammar() -> dict:
         "verbs": list(tasks.VERBS), "preps": list(tasks.PREPS),
         "obj_ref_kinds": list(tasks.OBJ_REF_KINDS),
         "dest_ref_kinds": list(tasks.DEST_REF_KINDS),
+        "obj_dest_kinds": list(tasks.OBJ_DEST_KINDS),
         "obj_phrasings": {k: [list(p) for p in tasks.obj_phrasings(k)]
                           for k in tasks.OBJ_REF_KINDS},
         "dest_phrasings": {k: [list(p) for p in tasks.dest_phrasings(k)]
-                           for k in tasks.DEST_REF_KINDS},
+                           for k in tasks.ALL_DEST_KINDS},
         "heldout_combos": [list(c) for c in tasks.HELDOUT_COMBOS],
+        "heldout_stack_combos": [list(c)
+                                 for c in tasks.HELDOUT_STACK_COMBOS],
+        "cannot": tasks.CANNOT,
+        "refusal_reasons": list(tasks.REFUSAL_REASONS),
+        "qtypes": list(tasks.QTYPES),
         "things": list(tasks.THINGS), "max_ux": tasks.MAX_UX,
         "max_clauses": tasks.MAX_CLAUSES, "then": tasks.THEN,
         "done": tasks.DONE, "none": tasks.NONE, "pedestal": PEDESTAL,
@@ -574,7 +631,8 @@ def main():
                    help="comma list of episode dirs the samples come from")
     p.add_argument("--n-per-kind", type=int, required=True,
                    help="fixture samples per draw (grounding trained refs, "
-                        "grounding held-out refs, done, question, what now)")
+                        "grounding held-out refs, done, question, what now; "
+                        "each for the pre-#44 and the #44 strata)")
     p.add_argument("--pool", type=int, required=True,
                    help="candidate draws per kind (coverage selection)")
     p.add_argument("--seed", type=int, required=True,

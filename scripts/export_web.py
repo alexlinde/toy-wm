@@ -16,7 +16,9 @@ lang/ subdirectory is left alone)
   manifest.json        the arm, its task, the DDIM-10 schedule the TS
                        sampler needs, the instruction vocabulary (object
                        colour and destination names, NULL ids, the
-                       never-trained pairings), checkpoint provenance
+                       rows of the checkpoint's destination table
+                       (instr.n_dest_ids), the never-trained pairings),
+                       checkpoint provenance
                        (path, step, sha256, weights) and the parity gate
                        results
   <arm>_cond.onnx      obs_t, obs_tm1 float32 [1,OBS_PX,OBS_PX,3] (raw
@@ -88,8 +90,9 @@ from toy_wm.world import raster
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION
 from toy_wm.world.raster import OBS_PX
 from toy_wm.world.rng import SceneRandom, seed_from_path
-from toy_wm.world.scenes4 import (DEST_NAMES, DEST_PED, GOALS4,
-                                  INSTRUCTIONS4, NEVER_TRAINED,
+from toy_wm.world.scenes4 import (DEST_NAMES, DEST_OBJ, DEST_PED, GOALS4,
+                                  INSTRUCTIONS4, INSTRUCTIONS4_STACK,
+                                  NEVER_TRAINED, PLACE_GOALS4,
                                   OBJ_COLOR_NAMES, PAIR_LABELS,
                                   TILE_COLOR_NAMES, RecoveryInfeasible,
                                   bind_instruction, generate_scene4,
@@ -339,10 +342,13 @@ def fixture_constants(out_dir: str) -> None:
             "rec4_offset": list(scenes4.REC4_OFFSET),
             "scene_dict_v": scenes4.SCENE_DICT_V,
             "goals": list(GOALS4),
+            "place_goals": list(PLACE_GOALS4),
             "instructions": [[o, g] for o, g in INSTRUCTIONS4],
+            "instructions_stack": [[o, g] for o, g in INSTRUCTIONS4_STACK],
             "obj_color_names": list(OBJ_COLOR_NAMES),
             "tile_color_names": list(TILE_COLOR_NAMES),
-            "dest_ped": DEST_PED, "dest_names": list(DEST_NAMES),
+            "dest_ped": DEST_PED, "dest_obj": DEST_OBJ,
+            "dest_names": list(DEST_NAMES),
             "never_trained": [list(p) for p in NEVER_TRAINED],
             "pair_labels": list(PAIR_LABELS)},
         "instr": {"len": INSTR_LEN, "obj_null": OBJ_NULL,
@@ -633,7 +639,12 @@ def main():
         "instr_mode": model.cfg.instr,
         "instr": {"len": INSTR_LEN, "layout": ["obj", "dest"],
                   "obj_names": list(OBJ_COLOR_NAMES), "obj_null": OBJ_NULL,
-                  "dest_names": list(DEST_NAMES), "dest_null": DEST_NULL},
+                  "dest_names": list(DEST_NAMES), "dest_null": DEST_NULL,
+                  # rows of the checkpoint's own destination table (the
+                  # viewer requires dest_null + 1: every destination id
+                  # plus the NULL row)
+                  "n_dest_ids": int(
+                      model.instr_enc.dest_emb.num_embeddings)},
         "never_trained": [pair_label(p) for p in NEVER_TRAINED],
         "horizon": model.cfg.horizon, "exec_horizon": EXEC_HORIZON,
         "sampler": {"kind": "ddim", "steps": N_DDIM, "eta": 0.0},
