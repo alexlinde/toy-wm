@@ -33,8 +33,12 @@ SPEC = PerturbSpec(bursts=3, length=4, motion=0.8, grip_prob=0.5, window=60)
 # near-miss offsets), tol_success 5, --bands keywords; re-pinned
 # 2026-11-15 when the retired `marker` key left scene dicts (verified:
 # re-inserting "marker": false into each meta scene dict and its
-# scene_hash reproduces the previous golden 9b1b912f...).
-HEAD_GOLDEN = "a840a7e03f516879d4b011585a7eb4e3990a7fdf07d3340e525493656f15f4d9"
+# scene_hash reproduces the previous golden 9b1b912f...); re-pinned at
+# world v6 (2026-11-23, R9 design #44): with the v6 ball-over-block branch
+# disabled and world_version / constants_hash set back to v5, the
+# collections reproduce the previous golden a840a7e0... exactly; the
+# change is v6 physics in an episode where a ball passes over a block.
+HEAD_GOLDEN = "123235a099201d0a0b8a96434c7123c9f8e04858f91cc042cc0fbfa5b259a4a1"
 
 
 def _scene(i=0):
