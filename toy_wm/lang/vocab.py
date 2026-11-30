@@ -170,9 +170,3 @@ def prepare_input_sequence(tok: Tokenizer, prompt_words, trace_words,
     assert th_e - th_s - 1 == len(r)
     assert sum(rat_mask) == len(r) + 1 and sum(ans_mask) == len(a) + 1
     return input_ids, target_ids, rat_mask, ans_mask
-
-
-def pad_sequence(tokens: list, length: int, pad_id: int) -> list:
-    if len(tokens) > length:
-        raise ValueError(f"{len(tokens)} tokens > pad length {length}")
-    return tokens + [pad_id] * (length - len(tokens))

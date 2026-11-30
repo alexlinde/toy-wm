@@ -299,7 +299,6 @@ class TeacherLow:
         self.base = None
         self.teacher = None
         self.goal = None
-        self.unbindable = 0
 
     def begin(self, scene) -> None:
         self.base = Scene4Spec(
@@ -308,7 +307,6 @@ class TeacherLow:
             tile_xb=scene.tile_xb, tile_colors=scene.tile_colors,
             ped_x=scene.ped_x, eff_x0=scene.eff_x0, eff_z0=scene.eff_z0)
         self.teacher = self.goal = None
-        self.unbindable = 0
 
     def set_pair(self, pair: tuple) -> None:
         from toy_wm.data import collect
@@ -329,7 +327,6 @@ class TeacherLow:
                          if self.base.tile_colors[k] == tid), None)
         if slot is None or goal is None:
             self.teacher = self.goal = None
-            self.unbindable += 1
             return
         bound = bind_instruction(self.base, slot, goal)
         collect._POLICY_SCENE["scene"] = bound

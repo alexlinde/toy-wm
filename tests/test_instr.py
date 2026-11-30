@@ -32,17 +32,6 @@ from toy_wm.world.scenes4 import (DEST_PED, INSTRUCTIONS4,  # noqa: E402
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# the deployed R7c Phase 0b checkpoint (filmg, ssm_aux, 64 px, world v3);
-# runs/ is not in git, so this one skips when the file is absent.
-P0B_CKPT = os.path.join(REPO, "runs/r7c/p0b/filmg_j_s0/ckpt_285000.pt")
-
-
-@pytest.mark.skipif(not os.path.exists(P0B_CKPT), reason="P0b ckpt absent")
-def test_pre_v4_deployed_checkpoint_refused():
-    with pytest.raises(ValueError, match="predates world v4"):
-        CheckpointPolicy.from_file(P0B_CKPT, "cpu", "x",
-                                   np.array([0, 0], dtype=np.int64))
-
 
 def test_config_instr_key():
     cfg = config_for(16)

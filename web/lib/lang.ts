@@ -198,11 +198,6 @@ export type Pair = [string, string];
 
 const OBJ_WORDS = OBJ_COLOR_NAMES as readonly string[];
 
-/** The destination word names an object (facts.is_stack_dest). */
-export function isStackPair(p: Pair): boolean {
-  return OBJ_WORDS.includes(p[1]);
-}
-
 /** loop._is_pair: an object colour, then a tile colour, the pedestal or
  * a different object colour. */
 export function isPair(oc: string, dw: string): boolean {

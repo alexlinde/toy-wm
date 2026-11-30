@@ -5,7 +5,7 @@ in the given order:
   pedestal goal -> PickPlaceTeacher(ped top)        ("place")
   stack goal    -> StackTeacher (stack_v1)           ("stack"; R9 design
                    #44: only as the second clause, "B on A", A a block)
-  tile goal     -> PushTeacher(STOP_FRAC_V2)         ("push"), or a
+  tile goal     -> PushTeacher         ("push"), or a
                    PickPlaceTeacher(ground) carry    ("carry"): pair 1
                    by the single-instruction auto4 rule (other object's
                    start within the corridor +-2 u), pair 2 when the push
@@ -23,7 +23,7 @@ tol it is accepted.
                    (finish a carry before switching anything)
   pair-1 done?     its object at its destination by the sub-teacher's own
                    finish criterion (push: |dx| <= REOPEN_FRAC_V2*tol, the
-                   push2 hysteresis band above STOP_FRAC_V2, or |dx| <= tol
+                   push2 hysteresis band above STOP_FRAC, or |dx| <= tol
                    when a correction push would be obstructed or the
                    object is train-jammed against the other; carry/place:
                    PickPlace's on_goal = |dx| <= tol AND resting on the
@@ -54,8 +54,7 @@ import numpy as np
 
 from toy_wm.teachers.base import PHASE_RETREAT, Policy
 from toy_wm.teachers.pick_place import PickPlaceTeacher
-from toy_wm.teachers.push import (APPROACH_CLEAR, MIN_CMD, STOP_FRAC_V2,
-                                  PushTeacher)
+from toy_wm.teachers.push import (APPROACH_CLEAR, MIN_CMD, PushTeacher)
 from toy_wm.teachers.stack import StackTeacher
 from toy_wm.world.constants import PhysicsConstants
 from toy_wm.world.scenes import object_half_width
@@ -173,7 +172,7 @@ class Seq4x2Teacher(Policy):
         self.carry = PickPlaceTeacher(c, c.ground_z)
         for m in methods:
             if m == "push":
-                self.subs.append(PushTeacher(c, STOP_FRAC_V2))
+                self.subs.append(PushTeacher(c))
             elif m == "carry":
                 self.subs.append(PickPlaceTeacher(c, c.ground_z))
             elif m == "stack":

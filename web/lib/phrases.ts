@@ -212,15 +212,6 @@ export function parseClauses(words: string[]): Clause[] | null {
   return out as Clause[];
 }
 
-export function isStackClause(c: Clause): boolean {
-  return isObjDestKind(c.destKind);
-}
-
-export function isHeldoutCombo(c: Clause): boolean {
-  return [...HELDOUT_COMBOS, ...HELDOUT_STACK_COMBOS].some(
-    ([o, d]) => o === c.objKind && d === c.destKind);
-}
-
 /** tasks.legality: of resolved pairs whose colours are all present, the
  * reason step and reason of the first stack clause that is not allowed
  * (the base is the target itself; the base is a ball; two clauses not of

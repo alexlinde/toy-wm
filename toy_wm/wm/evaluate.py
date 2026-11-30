@@ -210,7 +210,7 @@ def _process_group(model, group: list, device: str, batch: int) -> list:
     read = readout_np(model, z)
 
     rows, acts, owner = [], [], []
-    ol_rows, ol_acts, ol_k, ol_owner = [], [], [], []
+    ol_rows, ol_k, ol_owner = [], [], []
     off = 0
     for gi, g in enumerate(group):
         for t, n in forecast_anchors(g["T"]):

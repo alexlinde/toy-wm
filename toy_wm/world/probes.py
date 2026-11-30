@@ -141,14 +141,3 @@ def probe_latch(c: PhysicsConstants) -> tuple:
     ok = latched and lifted and still_latched and released and settled
     return ok, {"latched": latched, "z_carry": round(z_carry, 2),
                 "lifted": lifted, "released": released, "settled": settled}
-
-
-def run_all(c: PhysicsConstants) -> dict:
-    out = {}
-    for name, fn in (("P1_settle", probe_settle), ("P2_tunneling", probe_tunneling),
-                     ("P3_push", probe_push), ("P4_latch", probe_latch)):
-        ok, details = fn(c)
-        out[name] = {"pass": ok, **details}
-    out["all_pass"] = all(out[k]["pass"] for k in
-                          ("P1_settle", "P2_tunneling", "P3_push", "P4_latch"))
-    return out

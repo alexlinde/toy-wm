@@ -41,7 +41,7 @@ from toy_wm.data.rollout import (ARRANGE_KINDS, ArrangeSpec,
                                  ShakeSpec, rollout, rollout_takeover)
 from toy_wm.data.schema import SCHEMA_VERSION, write_episode
 from toy_wm.eval.truth import aggregate, scene_row
-from toy_wm.teachers.push import STOP_FRAC_V1, STOP_FRAC_V2, PushTeacher
+from toy_wm.teachers.push import PushTeacher
 from toy_wm.teachers.seq4x2 import auto4_corridor_blocked
 from toy_wm.util import dep_versions, git_sha
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION
@@ -172,7 +172,7 @@ def task_family_of(scene) -> str:
     return "commanded_v1"
 
 
-def _auto4_policy(stop_frac: float):
+def _auto4_policy():
     # F4 (world v3): per-scene dispatch by the bound instruction —
     # ped goal -> place; tile goal -> push, EXCEPT when the other
     # object blocks the push corridor (train delivery is unreliable
@@ -182,7 +182,7 @@ def _auto4_policy(stop_frac: float):
     from toy_wm.teachers.pick_place import PickPlaceTeacher
     scene = _POLICY_SCENE.get("scene")
     if scene is None or not hasattr(scene, "goal_kind"):
-        raise ValueError("teacher:auto4[_v2] requires a bound F4 scene")
+        raise ValueError("teacher:auto4_v2 requires a bound F4 scene")
     if scene.goal_kind == "obj":
         from toy_wm.teachers.stack import StackTeacher
         return StackTeacher(CONSTANTS)
@@ -194,7 +194,7 @@ def _auto4_policy(stop_frac: float):
         tgt.x0, scene.goal_x, tuple(o.x0 for i, o in enumerate(scene.objects)
                                     if i != scene.target_idx))
     return PickPlaceTeacher(CONSTANTS, CONSTANTS.ground_z) if blocked \
-        else PushTeacher(CONSTANTS, stop_frac)
+        else PushTeacher(CONSTANTS)
 
 
 def _auto4x2_policy():
@@ -211,18 +211,8 @@ def _auto4x2_policy():
 
 
 def make_policy(name: str, seed_path: str, device: str):
-    if name == "teacher:push_v1":
-        return PushTeacher(CONSTANTS, STOP_FRAC_V1)
-    if name == "teacher:push_v2":
-        return PushTeacher(CONSTANTS, STOP_FRAC_V2)
-    if name == "teacher:pick_place":
-        from toy_wm.teachers.pick_place import PickPlaceTeacher
-        return PickPlaceTeacher(CONSTANTS,
-                                CONSTANTS.ground_z + CONSTANTS.ped_height)
-    if name == "teacher:auto4":
-        return _auto4_policy(STOP_FRAC_V1)
     if name == "teacher:auto4_v2":
-        return _auto4_policy(STOP_FRAC_V2)
+        return _auto4_policy()
     if name == "teacher:auto4_v3":
         # R9 amendment #34: push-or-carry re-derived every step from what
         # is observed, plus the push from the pedestal top

@@ -91,7 +91,7 @@ def test_end_to_end_report_count(tmp_path):
     out = str(tmp_path / "c")
     tile_bands = [lab for lab in PAIR_LABELS if not lab.endswith("-ped")]
     run_collection("demos", "", 5, "test/mask", tile_bands,
-                   "teacher:push_v1", 0.0, out, "", "commanded", PerturbSpec(bursts=2, length=4, motion=0.8,
+                   "teacher:auto4_v2", 0.0, out, "", "commanded", PerturbSpec(bursts=2, length=4, motion=0.8,
                                    grip_prob=0.5, window=20),
                    None, ShakeSpec(count=2, speed=16.0, window=20), None)
     with open(out + "/index.json") as f:

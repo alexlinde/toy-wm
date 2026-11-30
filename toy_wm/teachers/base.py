@@ -7,7 +7,6 @@ They may know the world's fixed public constants (the student learns
 those from data); they may never see privileged per-episode state.
 """
 
-import numpy as np
 
 from toy_wm.world.world import ObservableState
 

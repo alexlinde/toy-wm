@@ -19,7 +19,7 @@ def _tiny(tmp_path):
         "schema_version": SCHEMA_VERSION, "world_version": 1,
         "constants_hash": "x", "code_git_sha": "y", "versions": {},
         "task_family": "push_to_goal", "scene": {"scene_id": "s"},
-        "scene_hash": "h", "band": "A", "policy_id": "teacher:push_v1",
+        "scene_hash": "h", "band": "A", "policy_id": "teacher:auto4_v2",
         "action_noise": 0.0, "seed_path": "t/0", "T": 2,
         "termination": "timeout", "success": False, "t_success": -1,
         "final_dist": 1.0, "initial_dist": 2.0, "progress": 0.5,

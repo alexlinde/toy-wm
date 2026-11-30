@@ -12,7 +12,7 @@ from toy_wm.data.collect import TakeoverSpec, collect_scene, run_collection
 from toy_wm.data.rollout import (PerturbSpec, ShakeSpec, draw_shake_schedule, draw_perturb_schedule,
                                  draw_takeover_t, rollout, rollout_takeover)
 from toy_wm.data.schema import read_episode
-from toy_wm.teachers.push import STOP_FRAC_V1, PushTeacher
+from toy_wm.teachers.push import PushTeacher
 from toy_wm.teachers.pick_place import PickPlaceTeacher
 from toy_wm.teachers.seq4x2 import auto4_corridor_blocked
 from toy_wm.world.constants import CONSTANTS as C
@@ -40,8 +40,10 @@ SPEC = PerturbSpec(bursts=3, length=4, motion=0.8, grip_prob=0.5, window=60)
 # change is v6 physics in an episode where a ball passes over a block;
 # re-pinned 2026-11-30: meta `versions` (python, numpy, host kernel) is no
 # longer hashed. Before that edit, the previous kernel string in
-# `versions` reproduced the previous golden 123235a0... exactly.
-HEAD_GOLDEN = "a299639f14631f08cf12139701086d8917fd8d0d72659e08bf5050d0a1bb702c"
+# `versions` reproduced the previous golden 123235a0... exactly. The
+# near-miss case then moved from the removed teacher:auto4 to auto4_v2
+# (the code before the removal gives this same golden with that case).
+HEAD_GOLDEN = "9a5f02b2d64d72e3038f3da017ebf28d7addba6a64489673a8784db9cb1f734f"
 
 
 def _scene(i=0):
@@ -64,7 +66,7 @@ def _scene(i=0):
 
 
 def _teacher():
-    return PushTeacher(C, STOP_FRAC_V1)
+    return PushTeacher(C)
 
 
 def test_schedule_determinism_and_golden():
@@ -147,7 +149,7 @@ def test_no_perturbation_byte_identical_to_head(tmp_path):
              "commanded"),
             ("hashchk/cmd2", 2, ["all"], "teacher:auto4x2_v2",
              0.0, "commanded2"),
-            ("hashchk/rec", 2, ["all"], "teacher:auto4", 0.0,
+            ("hashchk/rec", 2, ["all"], "teacher:auto4_v2", 0.0,
              "commanded_rec")]:
         out = str(tmp_path / ns.replace("/", "_"))
         run_collection("demos", "", n, ns, bands, pol, noise, out, "", task,
@@ -172,7 +174,7 @@ def test_no_perturbation_byte_identical_to_head(tmp_path):
 def test_collect_with_perturb_writes_exec_and_meta(tmp_path):
     out = str(tmp_path / "p")
     idx = run_collection("demos", "", 2, "test/pertc", TILE_BANDS,
-                         "teacher:push_v1", 0.0, out, "", "commanded",
+                         "teacher:auto4_v2", 0.0, out, "", "commanded",
                          SPEC, None, None, None)
     assert idx["perturb"]["bursts"] == 3
     for p in glob.glob(out + "/*.npz"):
@@ -223,9 +225,9 @@ def test_driver_solved_yields_no_episode(tmp_path):
     out = rollout_takeover(sc, _teacher(), _teacher(), C, sc.seed_path,
                            False, hi, hi, None, None)
     assert out.driver_solved and out.res is None
-    ep, sh, res = collect_scene(sc, "teacher:push_v1", 0.0, str(tmp_path),
+    ep, sh, res = collect_scene(sc, "teacher:auto4_v2", 0.0, str(tmp_path),
                                 True, "", None,
-                                TakeoverSpec("teacher:push_v1", hi, hi), None, None)
+                                TakeoverSpec("teacher:auto4_v2", hi, hi), None, None)
     assert ep is None and res is None
     assert glob.glob(str(tmp_path / "*.npz")) == []
 
@@ -233,21 +235,21 @@ def test_driver_solved_yields_no_episode(tmp_path):
 def test_takeover_collection_skips_and_counts(tmp_path):
     out = str(tmp_path / "t")
     idx = run_collection("demos", "", 4, "test/takeover", TILE_BANDS,
-                         "teacher:push_v1", 0.0, out, "", "commanded",
+                         "teacher:auto4_v2", 0.0, out, "", "commanded",
                          None,
-                         TakeoverSpec("teacher:push_v1", 60, 150), None, None)
+                         TakeoverSpec("teacher:auto4_v2", 30, 100), None, None)
     assert idx["counts"]["total"] == 4
     assert idx["counts"]["driver_solved"] >= 1
     for p in glob.glob(out + "/*.npz"):
         arr, meta = read_episode(p)
         assert "exec_actions" not in arr
-        assert meta["driver_policy_id"] == "teacher:push_v1"
-        assert 60 <= meta["takeover_t"] <= 150
+        assert meta["driver_policy_id"] == "teacher:auto4_v2"
+        assert 30 <= meta["takeover_t"] <= 100
         assert meta["scene"]
     with pytest.raises(ValueError):
-        run_collection("suite", "x", 0, "", [], "teacher:push_v1", 0.0,
+        run_collection("suite", "x", 0, "", [], "teacher:auto4_v2", 0.0,
                        out, "", "commanded", None,
-                       TakeoverSpec("teacher:push_v1", 1, 2), None, None)
+                       TakeoverSpec("teacher:auto4_v2", 1, 2), None, None)
 
 
 def test_takeover_with_perturb_perturbs_driver_only():
@@ -318,7 +320,7 @@ def test_shake_moves_free_body_and_skips_latched():
 def test_shake_meta_and_takeover_driver_only(tmp_path):
     out = str(tmp_path / "s")
     run_collection("demos", "", 2, "test/shake", TILE_BANDS,
-                   "teacher:push_v1", 0.0, out, "", "commanded", None, None, SHAKE, None)
+                   "teacher:auto4_v2", 0.0, out, "", "commanded", None, None, SHAKE, None)
     for p in glob.glob(out + "/*.npz"):
         arr, meta = read_episode(p)
         assert "exec_actions" not in arr

@@ -26,7 +26,6 @@ export const PLACE_GOALS4 = ["tile_a", "tile_b", "ped"] as const;
  * object, a stack: legal only when the other object is a block. */
 export const GOALS4 = [...PLACE_GOALS4, "obj"] as const;
 export type Goal4 = (typeof GOALS4)[number];
-export type PlaceGoal4 = (typeof PLACE_GOALS4)[number];
 
 /** The six placement slot instructions, in the lab's order
  * (scenes4.INSTRUCTIONS4). */

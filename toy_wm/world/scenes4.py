@@ -480,7 +480,6 @@ def generate_scene4(seed_path: str, c: PhysicsConstants) -> Scene4Spec:
         xs = []
         ok = True
         for i in range(2):
-            w = object_half_width(shapes[i], c)
             placed = False
             for _try in range(50):
                 x = grid_uniform(rng, o_lo, o_hi + 0.25)

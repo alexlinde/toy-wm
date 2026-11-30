@@ -4,7 +4,7 @@ import numpy as np
 
 from toy_wm.data.collect import _POLICY_SCENE, make_policy
 from toy_wm.data.rollout import max_idle_run, rollout
-from toy_wm.teachers.push import STOP_FRAC_V1, STOP_FRAC_V2, PushTeacher
+from toy_wm.teachers.push import PushTeacher
 from toy_wm.teachers.seq4x2 import auto4_corridor_blocked
 from toy_wm.world.constants import CONSTANTS
 from toy_wm.world.scenes4 import (INSTRUCTIONS4, bind_instruction,
@@ -21,8 +21,7 @@ MAX_IDLE = 12
 def _idle_before_finish(r) -> int:
     """max_idle_run, excluding a successful episode's terminal idle run:
     there the teacher has retreated and waits while the object settles
-    and the truth hold runs (by design; world v5's wider tolerance puts
-    push_v1 into RETREAT earlier, so that wait reached 16 steps)."""
+    and the truth hold runs (by design)."""
     a = r.actions
     if r.success:
         moving = np.flatnonzero(np.hypot(a[:, 0], a[:, 1]) >= 0.05)
@@ -43,7 +42,7 @@ def _auto4_episodes(name):
     return out
 
 
-def _push_episodes(stop_frac):
+def _push_episodes():
     """PushTeacher on the tile-goal instructions whose push corridor is
     clear (the cells auto4 pushes rather than carries)."""
     out = []
@@ -55,39 +54,28 @@ def _push_episodes(stop_frac):
             others = [x.x0 for k, x in enumerate(sc.objects) if k != o]
             if auto4_corridor_blocked(sc.objects[o].x0, sc.goal_x, others):
                 continue
-            out.append(rollout(sc, PushTeacher(CONSTANTS, stop_frac),
+            out.append(rollout(sc, PushTeacher(CONSTANTS),
                                CONSTANTS, 0.0, sc.seed_path, False, None,
                                None, None))
     return out
 
 
 def test_teacher_success_and_no_idle():
-    for name in ("teacher:auto4", "teacher:auto4_v2"):
-        eps = _auto4_episodes(name)
-        assert len(eps) == 24
-        successes = sum(1 for r in eps if r.success)
-        assert successes == 24, (name, [(r.termination, r.final_dist)
-                                        for r in eps if not r.success])
-        worst = max(_idle_before_finish(r) for r in eps)
-        assert worst < MAX_IDLE, f"idle run of {worst} steps in {name} demos"
+    eps = _auto4_episodes("teacher:auto4_v2")
+    assert len(eps) == 24
+    assert all(r.success for r in eps), \
+        [(r.termination, r.final_dist) for r in eps if not r.success]
+    worst = max(_idle_before_finish(r) for r in eps)
+    assert worst < MAX_IDLE, f"idle run of {worst} steps"
 
 
-def test_push_v2_parks_near_goal_centre():
-    v1 = _push_episodes(STOP_FRAC_V1)
-    v2 = _push_episodes(STOP_FRAC_V2)
-    assert len(v1) == len(v2) == 36          # v5 scenes (was 37 at v4)
-    for eps in (v1, v2):
-        assert all(r.success for r in eps), \
-            [(r.termination, r.final_dist) for r in eps if not r.success]
-        assert max(_idle_before_finish(r) for r in eps) < MAX_IDLE
-    med2 = float(np.median([r.final_dist for r in v2]))
-    med1 = float(np.median([r.final_dist for r in v1]))
-    assert med2 < 1.5 and med2 < med1, (med2, med1)
-
-
-def test_teacher_versions():
-    assert PushTeacher(CONSTANTS, STOP_FRAC_V1).version == "push_v1"
-    assert PushTeacher(CONSTANTS, STOP_FRAC_V2).version == "push_v2"
+def test_push_parks_near_goal_centre():
+    eps = _push_episodes()
+    assert len(eps) == 36                    # v5 scenes (was 37 at v4)
+    assert all(r.success for r in eps), \
+        [(r.termination, r.final_dist) for r in eps if not r.success]
+    assert max(_idle_before_finish(r) for r in eps) < MAX_IDLE
+    assert float(np.median([r.final_dist for r in eps])) < 1.5
 
 
 def test_observable_state_allowlist():

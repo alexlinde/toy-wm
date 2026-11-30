@@ -133,7 +133,7 @@ def test_recovery_suite():
 def test_collect_smoke(tmp_path):
     out = str(tmp_path / "rec")
     idx = run_collection("demos", "", 6, "testrec/smoke", ["all"],
-                         "teacher:auto4", 0.0, out, "", "commanded_rec",
+                         "teacher:auto4_v2", 0.0, out, "", "commanded_rec",
                          None, None, None, None)
     assert idx["counts"]["total"] == 6
     assert len(idx["episodes"]) == 6

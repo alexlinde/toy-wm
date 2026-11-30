@@ -37,7 +37,7 @@ effector_radius.
 Where a memoryless switch can flip mid-episode, and why it stays sane:
   - after a carry's release at the tile the instructed object is no
     longer held and the corridor from its x to the tile is a few units
-    wide, so the push takes over: inside STOP_FRAC_V2 * tol it retreats
+    wide, so the push takes over: inside STOP_FRAC * tol it retreats
     (climbing first, since the released object is under the effector),
     otherwise it nudges the object to the centre. The push never closes
     the grip, so it can never re-trigger the held rule.
@@ -60,7 +60,7 @@ from toy_wm.teachers.carry4 import HELD_FIT
 from toy_wm.teachers.pick_place import PickPlaceTeacher
 from toy_wm.teachers.push import (APPROACH_CLEAR, DESCEND_SLOW, ENGAGE_PEN,
                                   HOVER_MARGIN, MIN_CMD, PUSH_CAP,
-                                  STOP_FRAC_V2, PushTeacher)
+                                  PushTeacher)
 from toy_wm.teachers.seq4x2 import auto4_corridor_blocked
 from toy_wm.world.constants import PhysicsConstants
 from toy_wm.world.world import ObservableState
@@ -82,7 +82,7 @@ class Auto4V3Teacher(Policy):
         self.c = c
         self.goal_top = goal_top
         self._carry = PickPlaceTeacher(c, goal_top)
-        self._push = PushTeacher(c, STOP_FRAC_V2)
+        self._push = PushTeacher(c)
 
     # ---------------------------------------------------------- helpers
 

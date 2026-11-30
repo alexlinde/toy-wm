@@ -1,4 +1,4 @@
-"""push_v1 — the R1 demo teacher (design §7).
+"""The push teacher (R1 design §7; stop radius of R7b).
 
 A pure function of ObservableState. Phases are DERIVED from current
 observable geometry each step (memoryless): overshoot recovery falls out
@@ -9,10 +9,10 @@ observable kind, design §4) that stops pumping a coasting ball.
 Anti-idle by construction: every branch emits motion; RETREAT travels
 14 u so it never parks before success-hold completes.
 
-push_v2 (R7b design 2026-11-13): identical control law, but the stop
-radius is STOP_FRAC_V2 * tol instead of 0.8 * tol. Finished states at
-the tolerance edge are indistinguishable from near-misses at 64 px; v2
-parks within 0.33 tol of the goal centre. v1 stays bit-identical.
+push_v2 (R7b design 2026-11-13): the stop radius is STOP_FRAC * tol, so
+the object parks near the goal centre (finished states at the tolerance
+edge are indistinguishable from near-misses in pixels). push_v1 (0.8 * tol)
+is at tag wm-v2.
 """
 
 import numpy as np
@@ -22,8 +22,7 @@ from toy_wm.teachers.base import (PHASE_APPROACH, PHASE_DESCEND, PHASE_PUSH,
 from toy_wm.world.constants import PhysicsConstants
 from toy_wm.world.world import ObservableState
 
-STOP_FRAC_V1 = 0.8     # RETREAT radius / tol_success (push_v1)
-STOP_FRAC_V2 = 0.33    # push_v2 (R7b)
+STOP_FRAC = 0.33       # RETREAT radius / tol_success (push_v2, R7b)
 APPROACH_CLEAR = 1.0   # u behind the contact line
 HOVER_MARGIN = 3.0     # u above tallest object top + effector radius
 SLOW_DIST = 6.0        # u: endgame slowdown radius
@@ -43,10 +42,9 @@ MIN_CMD = 0.10         # normalized: anti-idle floor on emitted motion
 
 
 class PushTeacher(Policy):
-    def __init__(self, c: PhysicsConstants, stop_frac: float):
+    def __init__(self, c: PhysicsConstants):
         self.c = c
-        self.stop_frac = stop_frac
-        self.version = "push_v1" if stop_frac == STOP_FRAC_V1 else "push_v2"
+        self.version = "push_v2"
 
     def _emit(self, dx_u: float, dz_u: float) -> np.ndarray:
         c = self.c
@@ -116,7 +114,7 @@ class PushTeacher(Policy):
 
         # RETREAT: object at the goal (or jammed inside tolerance) —
         # back away and let success-hold run.
-        if adv <= self.stop_frac * c.tol_success or stalled_ok:
+        if adv <= STOP_FRAC * c.tol_success or stalled_ok:
             s_ret = 1.0 if x_e >= x_o else -1.0
             tx = x_o + s_ret * (w_o + c.effector_radius + RETREAT_DIST)
             if z_e < hover_z - 1.0 and self._blocked(s, x_e, tx):

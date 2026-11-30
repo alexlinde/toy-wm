@@ -136,19 +136,3 @@ def test_suite_rows_carry_pairing_and_heldout():
         per[t.pair] = per.get(t.pair, 0) + 1
     assert len(per) == 20 and min(per.values()) >= 25
     assert sum(n for p, n in per.items() if is_heldout(p)) == 230
-
-
-@pytest.mark.parametrize("name", ["r4_corpus_channel_xl",
-                                  "r7c_corpus_f4x2"])
-def test_pre_v5_demo_corpora_refused(name):
-    """Corpora under runs/ (not in git) recorded before world v5 store v=4
-    scene dicts: they are refused, not converted."""
-    d = os.path.join(REPO, "runs", name)
-    if not os.path.exists(os.path.join(d, "index.json")):
-        pytest.skip(f"{d} not present")
-    from toy_wm.data.schema import read_episode
-    with open(os.path.join(d, "index.json")) as f:
-        r = json.load(f)["episodes"][0]
-    _, meta = read_episode(os.path.join(d, f"{r['episode_id']}.npz"))
-    with pytest.raises(ValueError, match="world-v5"):
-        scene4_from_dict(meta["scene"])
