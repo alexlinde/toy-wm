@@ -127,9 +127,10 @@ def _exact(b: dict) -> dict:
 
 
 def _done(b: dict) -> dict:
+    """From `acc`, not n - false yes - false no: an answer that is neither yes
+    nor no is wrong too."""
     n = int(b["n"])
-    return {"solved": n - int(b["false_yes"]) - int(b["false_no"]),
-            "scenes": n}
+    return {"solved": round(b["acc"] * n), "scenes": n}
 
 
 def language_counts(place: dict, stack: dict) -> dict:

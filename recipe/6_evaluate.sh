@@ -34,6 +34,7 @@ SAMPLING="--done-pos-frac 0.5 --done-near-weight 4 --done-near-band 2 --done-con
   --whatnow-s1-two-permille 500 --grounding-stack-permille 250 --grounding-refusal-permille 250
   --done-stack-permille 200 --whatnow-stack-permille 250 --whatnow-stack-two-permille 300
   --question-new-permille 300 --question-stacked-permille 500 --grounding-two-permille 300"
+[ "$DRY" = 1 ] || mkdir -p $ROOT/eval/language
 place=; stack=
 for s in $SEEDS; do
   place=$place$C/s$s/heldout,$C/s$s/nearmiss,; stack=$stack$C/s$s/stack,

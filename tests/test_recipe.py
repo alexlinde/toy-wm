@@ -306,3 +306,10 @@ def test_predictor_counts():
                            "still": {"solved": 0, "scenes": 1}}
     assert r["arr"]["current frame"] == {"solved": 1, "scenes": 1}
     assert r["arr"]["moved"]["scenes"] == 0
+
+
+def test_malformed_done_answers_are_wrong():
+    b = {"n": 16, "acc": 0.0, "false_yes": 0, "false_no": 0}
+    assert RD._done(b) == {"solved": 0, "scenes": 16}
+    b = {"n": 8000, "acc": 0.9921, "false_yes": 48, "false_no": 15}
+    assert RD._done(b)["solved"] == 8000 - 48 - 15
