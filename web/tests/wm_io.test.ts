@@ -50,7 +50,7 @@ interface Row {
   /** the fixed goal of a tile / pedestal row (null for a stack row) */
   goal: [number, number] | null;
   /** the other object's colour (a stack row's base), the goal kind and
-   * the point each candidate's score measured to (r9t_wm_stack.md) */
+   * the point each candidate's score measured to (recipe/stack_goal.md) */
   base_color: number; goal_kind: "tile" | "ped" | "obj";
   goals: [number, number][];
   z_b64: string; read: number[]; k: number; x_t_b64: string;
@@ -329,7 +329,7 @@ describe("chooser vs the lab", () => {
   });
 
   it("a stack scores against the plan's forecast base "
-     + "(r9t_wm_stack.md's examples)", () => {
+     + "(recipe/stack_goal.md's examples)", () => {
     // red ball (target) and green block (base); the base grounded at 30
     const s: GoalScene = {
       objects: [{ shape: "ball", colorIdx: 0 }, { shape: "block", colorIdx: 1 }],

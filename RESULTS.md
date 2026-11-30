@@ -25,8 +25,9 @@ regenerated from the repo at GPU cost.
 **Evidence files removed from the tree 2026-11-30 (clean-up).** The read
 JSONs, readers, job generators and chains of closed rungs are no longer in
 `research/artifacts/`; the paths cited below and in the designs resolve at
-tag `wm-v2` (`git show wm-v2:research/artifacts/<file>`). What stays there
-is what produces, evaluates or exports the live system. Also at the tag
+tag `wm-v2` (`git show wm-v2:research/artifacts/<file>`). What made
+and measured the live system is rewritten as plain scripts in `recipe/`
+(`scripts/r6_sheets.py` is now `scripts/episode_sheets.py`). Also at the tag
 only: the flat predictor variants of amendment #8, the state oracle
 (`r9d_oracle.py`) and the chooser's `kin` / `oracle` / `ens` forecasts; the
 chooser itself (`r9h_chooser.py`) is now `toy_wm/wm/chooser.py`.

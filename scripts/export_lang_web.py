@@ -345,7 +345,7 @@ def draw_state(corpus, g: int) -> dict:
 # ---------------------------------------------------------------- samples
 
 # The amendment-#44 sampling shares the fixture draws with: the EVALUATE
-# column of research/artifacts/r9t_lang_grammar.md. The stack /
+# column of recipe/language_samples.md. The stack /
 # new-question shares themselves are forced by evaluate.existing_cfg (0,
 # the pre-#44 draws) and evaluate.new_cfg (1000, the new strata); these
 # are the shares within those draws.

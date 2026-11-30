@@ -16,7 +16,7 @@
  *    round-half-even), tie to the gripper nearest the object, then the
  *    lowest index. The rule is selected by destination kind (planScorer):
  *    a stack's resting point is on the plan's forecast base
- *    (research/artifacts/r9t_wm_stack.md).
+ *    (recipe/stack_goal.md).
  *  - ForecastHook: a PlanHook (lib/policy.ts) that forecasts each re-plan
  *    for the page and, with k > 1, chooses. The page attaches it only
  *    while its "World model" switch is on, with k = the manifest's
@@ -51,7 +51,7 @@ export interface WMManifest {
   pos_shift: number;
   roll_steps: number;
   /** positions / dest_obj / stack_goal: what the chooser reads and the
-   * stack destination it scores (r9t_wm_stack.md) */
+   * stack destination it scores (recipe/stack_goal.md) */
   chooser: { k: number; cand_size: number; horizon: number;
              positions: string[]; dest_obj: number; stack_goal: string };
   ckpt: { path: string; sha256: string; step: number | null;
@@ -338,7 +338,7 @@ export type PlanScorer = (pos: ChooserPos) => PlanScore;
  * destination] in a scene, selected by destination kind; null when the
  * scene has no such object or destination (the hook then executes plan
  * 0). Tile and pedestal: chooser.py score_of against goalOf's fixed
- * resting point. Stack (research/artifacts/r9t_wm_stack.md): the same
+ * resting point. Stack (recipe/stack_goal.md): the same
  * score against the resting point on the plan's forecast base
  * (stackGoal). */
 export function planScorer(s: GoalScene, instr: number[]): PlanScorer | null {

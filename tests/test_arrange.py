@@ -245,9 +245,9 @@ def test_collection_meta_counts_and_gates(tmp_path):
     assert set(meta["arrange"]) == {"spec", "kind", "drawn", "start"}
     # gate script
     path = os.path.join(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))), "research", "artifacts",
-        "r9k_arrange_gates.py")
-    spec = importlib.util.spec_from_file_location("r9k_gates", path)
+        os.path.abspath(__file__))), "scripts",
+        "check_arranged.py")
+    spec = importlib.util.spec_from_file_location("check_arranged", path)
     g = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(g)
     r = g.check_dir(out)
@@ -329,9 +329,9 @@ def test_gate_script_fields(tmp_path):
                            "teacher:carry4_v2", 0.0, str(tmp_path), "",
                            "commanded", None, None, None, R.ArrangeSpec("top"))
     path = os.path.join(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))), "research", "artifacts",
-        "r9k_arrange_gates.py")
-    spec = importlib.util.spec_from_file_location("r9k_gates2", path)
+        os.path.abspath(__file__))), "scripts",
+        "check_arranged.py")
+    spec = importlib.util.spec_from_file_location("check_arranged", path)
     g = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(g)
     r = g.check_dir(str(tmp_path))
@@ -343,9 +343,9 @@ def test_gate_script_fields(tmp_path):
 
 def _gates_module():
     path = os.path.join(os.path.dirname(os.path.dirname(
-        os.path.abspath(__file__))), "research", "artifacts",
-        "r9k_arrange_gates.py")
-    spec = importlib.util.spec_from_file_location("r9k_gates3", path)
+        os.path.abspath(__file__))), "scripts",
+        "check_arranged.py")
+    spec = importlib.util.spec_from_file_location("check_arranged", path)
     g = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(g)
     return g

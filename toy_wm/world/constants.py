@@ -77,7 +77,7 @@ def constants_hash(c: PhysicsConstants) -> str:
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
-# Pinned by the R0 sweep 2026-08-20 (research/artifacts/r0_sweep.json;
+# Pinned by the R0 sweep 2026-08-20 (research/r0_sweep.json;
 # design amendment #1). Do not edit outside an amendment.
 # v2 initial values chosen to match measured pymunk-v1 behavior
 # (preserving task difficulty); re-pinned by the R3 sweep (amendment).

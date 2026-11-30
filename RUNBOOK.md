@@ -70,7 +70,8 @@ Standing launch rules (each one paid-for upstream):
   died, step 2 was never launched and the box idled 39.5 h ≈ $79.)
   The local side
   is a READ-ONLY watcher that polls the status file and exits on the
-  sentinel. Reference: `research/artifacts/p4_all.sh` + `p4_seed.sh`
+  sentinel. Reference: `p4_all.sh` + `p4_seed.sh` (`research/artifacts/` at
+  tag `wm-v2`)
   (status lines `STAGE <name> start|done <time>`, final line
   `P4_DONE` | `P4_FAILED <what>` | `P4_STOP <why>`).
 - Monitors grep the SENTINEL and watch log/artifact MTIME (stall

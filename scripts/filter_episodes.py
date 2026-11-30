@@ -1,10 +1,10 @@
-"""Materialise a filtered copy of a collected episode set (R9 amendment #28).
+"""Materialise a filtered copy of a collected episode set.
 
 Two selection modes, one per call:
 
   --exclude-from GATES.json --keys k1[,k2...]   (one --src)
       Drop the episode ids listed under those keys in the set's gate entry
-      (research/artifacts/r9k_gates.json: a list of entries with a `dir` and
+      (scripts/check_arranged.py's output: a list of entries with a `dir` and
       id lists such as `wall_leak_ids`, `untouched_success_ids`). The entry
       is the one whose `dir` names the same directory as --src (a relative
       `dir` is read against the current working directory, as the gate
@@ -28,7 +28,7 @@ refuses an existing --out.
 
 usage:
   python scripts/filter_episodes.py --src runs/r9/arr/top_dist \
-      --exclude-from research/artifacts/r9k_gates.json \
+      --exclude-from runs/gates.json \
       --keys wall_leak_ids,untouched_success_ids --out runs/r9/arr_use/top_dist
   python scripts/filter_episodes.py --src runs/r9/arr0/s0_wall,runs/r9/arr0/s0_top \
       --first 200 --out runs/r9m/e_arr

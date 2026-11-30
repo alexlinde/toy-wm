@@ -8,8 +8,8 @@ import numpy as np
 from toy_wm.world.raster import OBS_PX
 
 _s = importlib.util.spec_from_file_location(
-    "r6_sheets", os.path.join(os.path.dirname(__file__), "..", "scripts",
-                              "r6_sheets.py"))
+    "episode_sheets", os.path.join(os.path.dirname(__file__), "..", "scripts",
+                              "episode_sheets.py"))
 S = importlib.util.module_from_spec(_s)
 _s.loader.exec_module(S)
 

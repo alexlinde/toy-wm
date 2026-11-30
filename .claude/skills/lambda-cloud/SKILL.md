@@ -91,7 +91,7 @@ After `--wait-ready` succeeds:
 2. `ssh ubuntu@$IP 'cd ~/proj && pip install -q -r requirements.txt'`
 3. Launch training with `< /dev/null > log 2>&1 &` and `ssh -n` so SSH disconnects immediately. See [Detached launch pattern](#detached-launch-pattern) below.
 
-In toy-wm each run has its own bootstrap script and box-side chain (`research/artifacts/*.sh`; `uv sync`, not `pip`), and `RUNBOOK.md` gives the standing rules: the whole chain runs on the box, the local side only watches.
+In toy-wm each run has its own bootstrap script and box-side chain (examples: `research/artifacts/*.sh` at tag `wm-v2`; `uv sync`, not `pip`), and `RUNBOOK.md` gives the standing rules: the whole chain runs on the box, the local side only watches.
 
 ### Kill a stuck training run remotely
 

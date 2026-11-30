@@ -326,7 +326,7 @@ export const UI = {
   forecastUnavailable: "The world model could not be loaded.",
   /** the live line at each re-plan; dest is a tile colour id, DEST_PED or
    * DEST_OBJ (a stack: `base` names the base, e.g. "green block"); the
-   * distance is horizontal (r9t_wm_stack.md) */
+   * distance is horizontal (recipe/stack_goal.md) */
   worldModelLive: (k: number, chosen: number, dist: number, dest: number,
                    base: string | null) =>
     `${k} plans · chose plan ${chosen + 1} · predicted ${dist.toFixed(1)} `

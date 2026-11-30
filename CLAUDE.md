@@ -11,7 +11,7 @@ switch), stacking under world v6, and the live system `stku100_s0` +
 `r9t_lang_s2` + `r9t_slots_s0`. No rung is open; new work starts with
 an amendment there or a new design. Occlusion has not been started.
 
-Orientation order (every session): this file → SPEC.md §11 and the
+Orientation order (every session): README.md → this file → SPEC.md §11 and the
 "in force" list at its top → LEARNINGS.md (A6 on world models;
 section B before writing code) → RUNBOOK.md → the active design.
 
@@ -25,7 +25,7 @@ research/ before designing anything (LEARNINGS B11).
 ## Commands
 
 ```bash
-uv run python -m pytest                       # several minutes, must stay green
+uv run python -m pytest                       # ~3.5 min, must stay green
 uv run python scripts/make_suites.py --out-dir suites
 # demos (world v6: a block has a flat top, so a ball or a block can rest
 # on a block; R9 #44). --task commanded|commanded_rec|commanded2; --bands
@@ -43,7 +43,7 @@ uv run python -m toy_wm.data.collect --mode demos --task commanded2 \
     --policy teacher:auto4x2_v2 --action-noise 0.0 --out runs/DIR
 uv run python -m toy_wm.eval.evaluate --suite suites/suite_f5_dev_v1.json \
     --policy teacher:auto4_v2 --out runs/truth.json
-uv run python scripts/r6_sheets.py --arm-dir runs/DIR --out runs/eyes \
+uv run python scripts/episode_sheets.py --arm-dir runs/DIR --out runs/eyes \
     --n-sample 20 --n-flip 0 --frames-per-ep 10 --eps-per-sheet 5 \
     --mp4 0 --fps 10 --seed 0
 # trainer (torch: uv sync --group train; CPU local, CUDA on the box).
@@ -58,10 +58,7 @@ uv run python -m toy_wm.train.train --demos instr:runs/DIR \
 # trained-policy eval (DDIM-10 is the only sampler) = collect --mode suite
 # --suite suites/suite_f5_*.json --policy ckpt:<path> --device cuda:0
 # --action-noise 0.0   (stacking: suites/suite_f5_stack_v1.json)
-# The policy of record (R9 #48, #52) is a second stage from a stage-1
-# checkpoint whose destination embedding was grown by
-# scripts/grow_dest_emb.py; its sets and steps are in those amendments,
-# its chain is research/artifacts/r9t_chain.sh.
+# The recipe of the live models, command by command: recipe/README.md.
 # world model: trainer toy_wm.wm.train, evaluator toy_wm.wm.evaluate, the
 # page's switch (wm picks among the policy's plans) toy_wm.wm.chooser.
 ```

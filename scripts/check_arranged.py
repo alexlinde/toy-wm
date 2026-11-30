@@ -1,6 +1,6 @@
-"""R9 amendment #22 gate check for collected arranged-start runs.
+"""Checks a collected set of arranged starts (collect --arrange).
 
-usage: uv run python research/artifacts/r9k_arrange_gates.py --dir RUN_DIR [--dir ...] --out FILE.json
+usage: uv run python scripts/check_arranged.py --dir RUN_DIR [--dir ...] --out FILE.json
 
 Per run directory (a collector output with index.json): episodes,
 successes, success rate, skipped counts (from index.json counts), whether

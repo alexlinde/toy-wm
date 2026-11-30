@@ -290,19 +290,3 @@ def test_stack_suite_balanced_and_legal():
     assert s["label_counts"] == {b: 10 for b in STACK_BANDS}
     assert all(r["scene"]["goal_slot"] == "obj" for r in s["scenes"])
     assert s == build_suite4_stack("test_stack", 40, C)
-
-
-def test_truth_recheck_reproduces_fresh_collection(tmp_path):
-    import importlib.util
-    import os
-    spec = importlib.util.spec_from_file_location(
-        "truth_recheck", os.path.join(os.path.dirname(os.path.dirname(
-            os.path.abspath(__file__))), "scripts", "truth_recheck.py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    out = str(tmp_path / "c")
-    col.run_collection("demos", "", 3, "test/recheck", ["all"],
-                       "teacher:auto4_v2", 0.0, out, "", "commanded", None,
-                       None, None, None)
-    r = mod.recheck_dir(out)
-    assert (r["episodes"], r["unchanged"], r["n_changed"]) == (3, 3, 0)

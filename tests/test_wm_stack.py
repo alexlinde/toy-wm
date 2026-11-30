@@ -80,7 +80,7 @@ def test_stack_score_measures_to_the_top_of_the_forecast_base():
         assert static[0] == round(abs(sc.goal_x - bx) / 0.25) * 0.25
         # the tie is the gripper-to-target distance, as for placement
         assert s_on[1] == math.hypot(1.0, 5.0)
-        # the exact arithmetic of the note (research/artifacts/r9t_wm_stack.md)
+        # the exact arithmetic of the note (recipe/stack_goal.md)
         p = (21.3, 17.9, 20.0, 25.0, 23.1, C.ground_z + hb)
         d = math.hypot(p[0] - p[4], p[1] - (p[5] + hb + ht))
         assert H.score_of(p, sc, C) == (round(d / 0.25) * 0.25,

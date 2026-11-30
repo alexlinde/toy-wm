@@ -1,18 +1,14 @@
-# R9 #44 — language-layer grammar additions (stacking, two question types)
+# What the language layer is trained and tested on: stacking and scene questions
 
-Source of truth: `toy_wm/lang/tasks.py` (generators), `toy_wm/lang/facts.py`
-(single-frame rules), `toy_wm/lang/loop.py` (answer -> policy ids). This page
-lists only what #44 adds or changes; everything else is as before.
-
-## Vocabulary
-
-Three new words: `cannot` (the refusal answer), `twice`, `first` (refusal
-trace steps). Declared words 130 -> 133; vocabulary size (13 specials +
-words) 143 -> 146. Every other new prompt/trace/answer reuses existing words.
+Source of truth: `toy_wm/lang/tasks.py` (sample generators),
+`toy_wm/lang/facts.py` (single-frame rules), `toy_wm/lang/loop.py` (answer ->
+policy ids). This page covers the stack instructions, the refusals, the two
+questions about what rests on what, and the sampling flags of
+`4_language.sh` and `6_evaluate.sh`.
 
 ## Single-frame facts (labels)
 
-New resting state, checked after floor / tile / pedestal and before `air`:
+The resting state "on the other object", checked after floor / tile / pedestal and before `air`:
 object X rests ON the other object B iff X is not held, B is a **block**,
 `|x_X - x_B| <= block_half (4)` and `|z_X - (z_B + 4 + half_X)| <= 0.5`
 (StackTracker's x and z conditions, no speed term). `resting_on` = B's colour
@@ -76,7 +72,7 @@ move the red one onto the tile farthest from the pedestal then put the green bal
 
 - Canonical: `<object colour> on <object colour>` for a stack clause (e.g.
   `green on red`); two clauses `red on cyan then green on red`.
-- What now: unchanged rules with stack clauses (`green on red is done .` /
+- What now: the same rules with stack clauses (`green on red is done .` /
   `... is not done .`, answer the first undone clause `green red` or `done`);
   an absent colour -> `<colour> is none .` => `none`; a not-allowed canonical
   prompt -> the reason step => `cannot` (never asked by the loop).
@@ -93,16 +89,15 @@ Pair `(colour, object colour)` -> policy ids `[colour id, DEST_OBJ (5)]`.
 - `where is the <colour> <shape|one>`: an object resting on the other object
   -> trace `the <colour> <n> is on <base colour> <base shape> .`, answer
   **`<base colour> <base shape>`** (two words, as `holding` answers; a tile
-  answers its colour, the pedestal `pedestal`). Previously this state was
-  `in air` / `air`.
-- NEW `what_on`: `what is on the pedestal` | `what is on the <tile colour>
+  answers its colour, the pedestal `pedestal`).
+- `what_on`: `what is on the pedestal` | `what is on the <tile colour>
   tile` | `what is on the <colour> <block|cube|ball>`.
   Trace `on <ref> is <answer> .`; answer `<colour> <shape>` (the object
   resting on it), `nothing`, or `two` (both objects rest on it). An absent
   tile / object (or colour-shape mismatch): trace `<ref> is none .`, answer
   `none`. Draw: 3 in 4 present (half with something on it when the frame has
   one), 1 in 4 absent.
-- NEW `is_on`: `is the <colour> <block|cube|ball> on <the pedestal | the
+- `is_on`: `is the <colour> <block|cube|ball> on <the pedestal | the
   <tile colour> tile | the <colour> <block|cube|ball>>` (subject and
   destination colours differ). Trace = the subject's `where` step
   (`the <colour> <shape> is <state> .`); answer `yes` iff it rests on that
@@ -113,7 +108,7 @@ Pair `(colour, object colour)` -> policy ids `[colour id, DEST_OBJ (5)]`.
   (Note `is red on green` with no `the` is the done prompt; `is the red
   ball on the green block` is this question.)
 
-## New CLI flags (all required; train and evaluate share them)
+## Sampling flags (all required; training and evaluation share them)
 
 | flag | meaning | train | evaluate |
 |---|---|---|---|
@@ -127,8 +122,8 @@ Pair `(colour, object colour)` -> policy ids `[colour id, DEST_OBJ (5)]`.
 
 Evaluate only (required): `--n-stack-grounding 4000 --n-stack-done 4000
 --n-stack-whatnow 3000 --n-new-question 3000 --n-where-stacked 1000`.
-"forced": evaluate draws the existing strata with every #44 knob at 0
-(exactly the pre-#44 draws) and the new strata with these shares at 1000;
+"forced": evaluate draws the placement strata with every one of these flags
+at 0 and the stacking strata with these shares at 1000;
 two-clause share of stack grounding = `--grounding-two-permille`.
 The training and validation corpora must contain stack episodes (the stack
 done and what-now draws refuse a corpus without stacked yes-candidates).
