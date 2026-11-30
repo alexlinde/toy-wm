@@ -37,8 +37,11 @@ SPEC = PerturbSpec(bursts=3, length=4, motion=0.8, grip_prob=0.5, window=60)
 # world v6 (2026-11-23, R9 design #44): with the v6 ball-over-block branch
 # disabled and world_version / constants_hash set back to v5, the
 # collections reproduce the previous golden a840a7e0... exactly; the
-# change is v6 physics in an episode where a ball passes over a block.
-HEAD_GOLDEN = "123235a099201d0a0b8a96434c7123c9f8e04858f91cc042cc0fbfa5b259a4a1"
+# change is v6 physics in an episode where a ball passes over a block;
+# re-pinned 2026-11-30: meta `versions` (python, numpy, host kernel) is no
+# longer hashed. Before that edit, the previous kernel string in
+# `versions` reproduced the previous golden 123235a0... exactly.
+HEAD_GOLDEN = "a299639f14631f08cf12139701086d8917fd8d0d72659e08bf5050d0a1bb702c"
 
 
 def _scene(i=0):
@@ -160,7 +163,8 @@ def test_no_perturbation_byte_identical_to_head(tmp_path):
                 h.update(k.encode())
                 h.update(arr[k].tobytes())
             m = {k: v for k, v in meta.items()
-                 if k not in ("created_at", "content_hash", "code_git_sha")}
+                 if k not in ("created_at", "content_hash", "code_git_sha",
+                              "versions")}
             h.update(json.dumps(m, sort_keys=True).encode())
     assert h.hexdigest() == HEAD_GOLDEN
 
