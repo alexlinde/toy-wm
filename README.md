@@ -5,8 +5,8 @@ You type an instruction or a question; a language layer works out what you
 meant, a policy moves the gripper, and, if you switch it on, a world model
 looks ahead and picks among the policy's own plans. Everything is trained from
 scratch on data made in this world. It runs in the browser, with no server, at
-[toy-wm.vercel.app](https://toy-wm.vercel.app); its
-[`/model`](https://toy-wm.vercel.app/model) page is the long write-up.
+[toy-wm.alexlinde.com](https://toy-wm.alexlinde.com); its
+[`/model`](https://toy-wm.alexlinde.com/model) page is the long write-up.
 
 ## The world
 

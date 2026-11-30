@@ -1,6 +1,6 @@
 # toy-wm web viewer
 
-The public page at https://toy-wm.vercel.app (Vercel project
+The public page at https://toy-wm.alexlinde.com (Vercel project
 `somefamilies/toy-wm`). It runs the whole system in the browser: the
 simulated world, the policy and the language layer. There is no inference
 server. Design: `../research/2026-08-20_web_viewer_design.md`.

@@ -173,5 +173,5 @@ Standing launch rules (each one paid-for upstream):
 
 ## Web viewer
 
-https://toy-wm.vercel.app is re-exported and redeployed when a new
+https://toy-wm.alexlinde.com is re-exported and redeployed when a new
 model ships (median-seed checkpoints). Procedure: `web/README.md`.

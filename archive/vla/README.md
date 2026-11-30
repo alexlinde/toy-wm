@@ -7,7 +7,7 @@ and counts the phase a success.
 ## What was built
 
 A small vision-language-action system in a 64-unit 2D world rendered
-at 128 px, live at https://toy-wm.vercel.app (write-up at `/model`).
+at 128 px, live at https://toy-wm.alexlinde.com (write-up at `/model`).
 - **Policy** (`p4_take_s0`, 1.9 M parameters): two frames,
   proprioception and one instruction (object colour, destination) →
   16-step action chunks from a diffusion head, 8 executed. Imitation

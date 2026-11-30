@@ -12,7 +12,7 @@
   `r8_p4_{base,take,sys,pick,lang_test,pert_cmp}.json` (read and job
   scripts beside them; Phase 4 chain `p4_all.sh`, `p4_seed.sh`).
 - Shipped: policy `p4_take_s0` (1,906,396 parameters) + language
-  layer `p4_lang_s0` (5,237,040), live at https://toy-wm.vercel.app
+  layer `p4_lang_s0` (5,237,040), live at https://toy-wm.alexlinde.com
   with the write-up at `/model`.
 - Archive (2026-11-17, bucket `gs://toy-wm-artifacts/toy-wm/datasets/`;
   each staged by hardlink copy, pushed and verified into a fresh dir):
@@ -698,7 +698,7 @@ delegation mechanism note (redundant channels capture control).
 as two concurrent chains — see RUNBOOK). Cap $50 (raised from $40
 mid-flight, amendment #2). Program spend to date ≈ $35.
 
-**Web:** https://toy-wm.vercel.app rebuilt for v2 — v1/R2 models
+**Web:** https://toy-wm.alexlinde.com rebuilt for v2 — v1/R2 models
 deleted (user directive); bit-exact TS engine replaces the approximate
 browser physics; united dp (seed 1, median) + l1 (seed 2, median)
 selectable across all three families; a token-override control
@@ -823,7 +823,7 @@ for all reads. Artifacts: runs/r1 (local), truth tables in each run's
 heldout/index.json, sheets in runs/r1_sheets.
 
 **Web viewer** (instrument, research/2026-08-20_web_viewer_design.md):
-**https://toy-wm.vercel.app** — l1_s2 (median seed) exported to ONNX
+**https://toy-wm.alexlinde.com** — l1_s2 (median seed) exported to ONNX
 (torch↔ort parity 1.7e-06), scenes/rendering byte-exact TS ports,
 approximate tolerance-gated browser physics. Redeployed at each rung
 close with that rung's model.
