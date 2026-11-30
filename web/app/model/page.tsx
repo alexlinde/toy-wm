@@ -5,6 +5,7 @@ import {
   PARAM_TABLE, POLICY, SECTIONS, SYSTEM, TRAINING, WORLD, resultsTable,
 } from "./content";
 import styles from "./model.module.css";
+import Rich from "./Rich";
 import ForecastDiagram from "./ForecastDiagram";
 import PolicyDiagram from "./PolicyDiagram";
 import DataTable from "./Table";
@@ -18,7 +19,7 @@ export const metadata: Metadata = {
 const [S1, S2, S3, S4, S5, S6, S7, S8, S9] = SECTIONS;
 
 function Paragraphs({ items }: { items: string[] }) {
-  return <>{items.map((p) => <p key={p}>{p}</p>)}</>;
+  return <>{items.map((p) => <p key={p}><Rich text={p} /></p>)}</>;
 }
 
 function Heading({ s }: { s: { id: string; title: string } }) {
@@ -52,32 +53,32 @@ export default function ModelPage() {
 
       <section className={styles.section} aria-labelledby={S3.id}>
         <Heading s={S3} />
-        <p>{POLICY.intro}</p>
+        <p><Rich text={POLICY.intro} /></p>
         <PolicyDiagram />
         {POLICY.subsections.map((s) => (
           <div key={s.title}>
             <h3 className={styles.h3}>{s.title}</h3>
-            <p>{s.text}</p>
+            <p><Rich text={s.text} /></p>
           </div>))}
         <DataTable t={PARAM_TABLE} />
       </section>
 
       <section className={styles.section} aria-labelledby={S4.id}>
         <Heading s={S4} />
-        <p>{TRAINING.intro}</p>
+        <p><Rich text={TRAINING.intro} /></p>
         <DataTable t={TRAINING.stageTable} />
         <Paragraphs items={TRAINING.paragraphs} />
         <h3 className={styles.h3}>{TRAINING.optimisedTitle}</h3>
         <Paragraphs items={TRAINING.optimised} />
         <h3 className={styles.h3}>{TRAINING.evidenceTitle}</h3>
-        <p>{TRAINING.evidenceIntro}</p>
-        <ul>{TRAINING.evidence.map((e) => <li key={e}>{e}</li>)}</ul>
+        <p><Rich text={TRAINING.evidenceIntro} /></p>
+        <ul>{TRAINING.evidence.map((e) => <li key={e}><Rich text={e} /></li>)}</ul>
       </section>
 
       <section className={styles.section} aria-labelledby={S5.id}>
         <Heading s={S5} />
-        <p>{LANGUAGE.intro}</p>
-        <p>{LANGUAGE.architecture}</p>
+        <p><Rich text={LANGUAGE.intro} /></p>
+        <p><Rich text={LANGUAGE.architecture} /></p>
         <DataTable t={LANGUAGE.taskTable} />
         <Paragraphs items={LANGUAGE.training} />
         <h3 className={styles.h3}>{LANGUAGE.stackingTitle}</h3>
@@ -86,10 +87,10 @@ export default function ModelPage() {
 
       <section className={styles.section} aria-labelledby={S6.id}>
         <Heading s={S6} />
-        <p>{FORECAST.intro}</p>
+        <p><Rich text={FORECAST.intro} /></p>
         <ForecastDiagram />
         {FORECAST.detail.map((d) => (
-          <p key={d.lead}><b>{d.lead}</b> {d.text}</p>))}
+          <p key={d.lead}><b>{d.lead}</b> <Rich text={d.text} /></p>))}
         <DataTable t={FORECAST.table} />
         <p>{FORECAST.after}</p>
         <p><b>{FORECAST.browser.lead}</b> {FORECAST.browser.text}</p>
@@ -97,7 +98,7 @@ export default function ModelPage() {
 
       <section className={styles.section} aria-labelledby={S7.id}>
         <Heading s={S7} />
-        <p>{MEASURED.intro}</p>
+        <p><Rich text={MEASURED.intro} /></p>
         <DataTable t={resultsTable()} />
         <h3 className={styles.h3}>{PAGE.inDetail}</h3>
         {MEASURED_DETAIL.map((d) => (
@@ -106,7 +107,7 @@ export default function ModelPage() {
 
       <section className={styles.section} aria-labelledby={S8.id}>
         <Heading s={S8} />
-        <p>{BROWSER.intro}</p>
+        <p><Rich text={BROWSER.intro} /></p>
         {BROWSER.paragraphs.map((d) => (
           <p key={d.text}>{d.lead && <b>{d.lead} </b>}{d.text}</p>))}
       </section>

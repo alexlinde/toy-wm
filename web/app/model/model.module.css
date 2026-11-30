@@ -59,3 +59,29 @@
 .arrowDashed { stroke: var(--accent); stroke-width: 1.6;
                stroke-dasharray: 6 4; }
 .arrowHead { fill: var(--fg); }
+
+/* terms and their explanations (./Term): a card by the term, or a sheet at
+   the bottom of a narrow window */
+.term { font: inherit; color: inherit; background: none; border: 0;
+        padding: 0; cursor: help; text-align: inherit;
+        text-decoration: underline dotted var(--accent);
+        text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.term:hover, .term[aria-expanded="true"] { color: var(--accent); }
+.card { position: fixed; inset: auto; left: 0; right: 0; bottom: 0;
+        width: 100%; max-height: 75vh; overflow-y: auto;
+        padding: 16px; border: 1px solid var(--border);
+        border-radius: 12px 12px 0 0; background: var(--card);
+        color: var(--fg); font-size: 0.95rem; font-weight: 400;
+        line-height: 1.5; text-align: left; white-space: normal;
+        box-shadow: 0 8px 30px rgb(0 0 0 / 0.25); }
+.cardTitle { display: block; margin-bottom: 6px; font-size: 1.02rem; }
+.cardText { display: block; margin-bottom: 10px; }
+.cardEnd { display: flex; flex-wrap: wrap; gap: 8px 16px;
+           align-items: center; justify-content: space-between; }
+.cardClose { font: inherit; color: var(--fg); background: none; cursor: pointer;
+             border: 1px solid var(--border); border-radius: 6px;
+             padding: 4px 12px; }
+@media (min-width: 560px) {
+  .card { right: auto; bottom: auto; width: 26rem; max-width: calc(100vw - 24px);
+          border-radius: 10px; }
+}

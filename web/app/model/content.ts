@@ -2,7 +2,9 @@
  * ALL copy for the /model write-up. Fixed architecture and training
  * numbers live once in RECIPE; results come from LAB (../content), never
  * retyped here. The sentences about the main page's Details block that
- * moved here stay in DETAILS (../content) and are used by the page.
+ * moved here stay in DETAILS (../content) and are used by the page. A
+ * machine-learning term is marked [[id|words]] at its first use; the page
+ * opens its explanation from ./glossary.
  */
 
 import { C } from "../../lib/scenes";
@@ -192,7 +194,7 @@ export const SYSTEM = {
     + "answers one question: is that object on that destination yet? Two "
     + "yes answers in a row end the episode. Nothing about the goal is "
     + "drawn in the image.",
-    "With the “World model” switch on, a third network joins the loop. At "
+    "With the “[[worldmodel|World model]]” switch on, a third network joins the loop. At "
     + `each re-plan the policy proposes ${F.plans} candidate plans instead of one. `
     + "The predictor, which sees the same frames and gripper state as the "
     + "policy, forecasts where everything would end up under each plan, and "
@@ -261,7 +263,7 @@ export const WORLD = {
 /* ---- 3. the policy ---------------------------------------------------- */
 export const POLICY = {
   intro:
-    `A diffusion policy with ${(R.policyParamsTotal / 1e6).toFixed(1)} million parameters. It maps the last `
+    `A [[diffusion|diffusion policy]] with ${(R.policyParamsTotal / 1e6).toFixed(1)} million parameters. It maps the last `
     + "two camera frames, the gripper’s state and the two instruction "
     + `tokens to the next ${R.denoiser.horizon} actions.`,
   figCaption: "The policy network. Dashed: used only during training.",
@@ -273,9 +275,9 @@ export const POLICY = {
     + "A training-only location head reads the summary.",
   subsections: [
     { title: "Seeing", text:
-      `Each frame passes through a four-block convolutional network `
+      `Each frame passes through a four-block [[cnn|convolutional network]] `
       + `(${R.vision.channels} channels; the ${R.vision.halving} blocks halve the `
-      + `resolution), which leaves a ${R.vision.map} × ${R.vision.map} feature map. A spatial softmax `
+      + `resolution), which leaves a ${R.vision.map} × ${R.vision.map} feature map. A [[softmax|spatial softmax]] `
       + `turns that map into ${R.vision.keypoints} keypoints: each is the average image `
       + `position of one learned feature, so the network summarises a `
       + `frame as ${R.vision.keypoints} (x, y) points. The keypoints of both frames and a small `
@@ -285,10 +287,10 @@ export const POLICY = {
     { title: "Being told what to do", text:
       "The instruction is two tokens: an object colour and a destination "
       + "(a tile colour, the pedestal, or “on the other object”). "
-      + `Each has a ${R.vision.embedDim}-number learned embedding. The embeddings modulate the `
+      + `Each has a ${R.vision.embedDim}-number learned [[embedding|embedding]]. The embeddings modulate the `
       + "vision network directly: after every convolutional block, each "
       + "channel is scaled and shifted by amounts computed from the "
-      + "instruction (FiLM conditioning). The object token and the "
+      + "instruction ([[film|FiLM conditioning]]). The object token and the "
       + "destination token each drive their own modulation and the two "
       + "are added, which pushes the vision network to treat “which "
       + "object” and “which destination” as separate questions. That is "
@@ -297,16 +299,16 @@ export const POLICY = {
       + "network ignores the instruction and has to learn to use it." },
     { title: "Acting", text:
       "Actions come from a diffusion model. Training takes the teacher’s "
-      + `next ${R.denoiser.horizon} actions, adds noise, and trains a small 1-D U-Net `
+      + `next ${R.denoiser.horizon} actions, adds noise, and trains a small [[unet|1-D U-Net]] `
       + `(${R.denoiser.channels} channels) to predict the noise, given the scene `
       + "summary and the instruction embeddings. At run time the policy "
-      + `starts from pure noise and denoises it in ${R.denoiser.ddimSteps} steps into a `
+      + `starts from pure noise and [[ddim|denoises it in ${R.denoiser.ddimSteps} steps]] into a `
       + `${R.denoiser.horizon}-action plan, executes the first ${R.denoiser.executed}, then plans again from `
       + "a fresh frame. A diffusion model can represent more than one way "
       + "of doing a task (push or carry) without averaging them into "
       + "something that does neither." },
     { title: "Knowing where things are (training only)", text:
-      `A small extra head reads the same ${R.vision.summary}-number summary and must `
+      `A small extra [[auxiliary|head]] reads the same ${R.vision.summary}-number summary and must `
       + "report where every object, tile and the pedestal is, and, for "
       + "the current instruction, where the commanded object and its "
       + "destination are. It is discarded after training. Its job is to "
@@ -319,7 +321,7 @@ export const POLICY_DIAGRAM = {
   frames: ["2 frames,", `${R.world.px} × ${R.world.px} × 3`],
   cnn: [`CNN, ${R.vision.blocks} blocks`, "(shared between frames)"],
   keypoints: [`${R.vision.keypoints} keypoints per frame`, "(spatial softmax)"],
-  gripper: ["Gripper state,", "small MLP"],
+  gripper: ["Gripper state,", "small encoder"],
   summary: [`${R.vision.summary}-number summary`],
   denoiser: ["1-D U-Net denoiser"],
   actions: [`${R.denoiser.horizon} actions`],
@@ -366,7 +368,7 @@ const cos = (lr: string) =>
 
 export const TRAINING = {
   intro:
-    "The policy learns only by imitation. A scripted teacher solves each "
+    "The policy learns only by [[imitation|imitation]]. A scripted teacher solves each "
     + "scene, using only what could be read off the camera image plus the "
     + "instruction, and the policy is trained to reproduce its actions "
     + "from pixels.",
@@ -386,16 +388,16 @@ export const TRAINING = {
        + `and ${num(T.stage2.unstack)} that take a stack apart`],
       ["Steps", num(T.stage1.steps), num(T.stage2.steps)],
       ["Batch", `${T.batch} frames`, `${T.batch} frames`],
-      ["Learning rate", cos(T.stage1.lr), cos(T.stage2.lr)],
+      ["[[schedule|Learning rate]]", cos(T.stage1.lr), cos(T.stage2.lr)],
     ],
     numeric: [],
   } as Table,
   paragraphs: [
-    `Stage 1 takes about ${T.stage1.hours} hours on one A100 GPU with three seeds training side by side.`,
+    `Stage 1 takes about ${T.stage1.hours} hours on one A100 GPU with three [[seed|seeds]] training side by side.`,
     `Near-miss episodes start with the object ${T.nearMissLo} to ${T.nearMissHi} units from its `
     + "destination, so the policy sees what finishing a nearly done job "
     + "looks like.",
-    "Takeover episodes are the recovery data. The stage 1 policy drives "
+    "Takeover episodes are the [[takeover|recovery data]]. The stage 1 policy drives "
     + `for the first part of the episode (up to ${T.takeoverSteps} steps), in half of `
     + "them while the scene is shaken and its actions are briefly "
     + "overridden; then the teacher takes over from wherever things "
@@ -428,7 +430,7 @@ export const TRAINING = {
   ],
   optimisedTitle: "What is optimised",
   optimised: [
-    "Three terms are added. The main one is the diffusion loss on the "
+    "Three terms are added. The main one is the diffusion [[loss|loss]] on the "
     + `teacher’s actions. The second, weighted ${T.aux}, is the location head’s `
     + `error. The third, also weighted ${T.aux}, is grounding co-training: ${T.groundBatch} `
     + `of the ${T.batch} frames in each batch are run a second time under a `
@@ -441,8 +443,8 @@ export const TRAINING = {
     + "while it is being carried. The labels are read from the simulator "
     + "and are used only as training targets; no model ever receives them "
     + "as an input.",
-    "The optimiser is AdamW. The weights that ship are an exponential "
-    + `moving average of the training weights. Three seeds are trained and the median one is shipped.`,
+    "The optimiser is [[adamw|AdamW]]. The weights that ship are an "
+    + `[[ema|exponential moving average]] of the training weights. Three seeds are trained and the median one is shipped.`,
   ],
   evidenceTitle: "What made the difference",
   evidenceIntro:
@@ -497,15 +499,15 @@ export const TRAINING = {
 const S = L.share;
 export const LANGUAGE = {
   intro:
-    `A vision-language model with ${R.langParamsM} million parameters, trained from `
+    `A [[vlm|vision-language model]] with ${R.langParamsM} million parameters, trained from `
     + `scratch on this world only. Its vocabulary is ${L.vocab} tokens: about `
     + `${L.words} words (the colours, shapes and places of this world, a few `
     + "verbs and question words) and some markers.",
   architecture:
     `A convolutional encoder turns one ${R.world.px} × ${R.world.px} frame into ${L.imageTokens} image `
     + `tokens on an ${L.grid} × ${L.grid} grid. They are placed at the front of the `
-    + `sequence of a ${L.layers}-layer transformer (${L.heads} heads, ${L.width} wide), `
-    + "followed by the prompt. The model then writes its working, a list "
+    + `sequence of a ${L.layers}-layer [[transformer|transformer]] (${L.heads} heads, ${L.width} wide), `
+    + "followed by the prompt. The model then [[working|writes its working]], a list "
     + "of what it sees with positions in whole units, and after that a "
     + "short answer. Writing the scene down first means every answer is "
     + "derived from a description you can read.",
@@ -548,8 +550,8 @@ export const LANGUAGE = {
     + `(including ${num(L.stackEpisodes)} stacking episodes and ${num(L.twoInstr)} `
     + `two-instruction episodes, ${num(L.stackTwo)} of them “A somewhere, then `
     + "B on A”) and the policy’s takeover episodes, "
-    + `${L.frames} frames in all. The loss is next-token `
-    + "prediction on the working and the answer, plus a small auxiliary "
+    + `${L.frames} frames in all. The loss is `
+    + "[[nexttoken|next-token prediction]] on the working and the answer, plus a small auxiliary "
     + "loss on which colours are present. The done check is trained with "
     + "extra weight on frames where the object is close to the "
     + "destination or in contact with it, because those are the frames "
@@ -573,11 +575,11 @@ export const FORECAST = {
     `A third small network, the predictor, has about ${(F.params / 1e6).toFixed(1)} million `
     + "parameters. It sees what the policy sees, the last two camera frames "
     + "and the gripper state, and is never given the simulator’s internal "
-    + `state. From those it forms ${WORD[F.entities]} entity tokens: the gripper, one for each `
+    + `state. From those it forms ${WORD[F.entities]} [[entity|entity tokens]]: the gripper, one for each `
     + `of the ${WORD[F.colours]} object colours, and the pedestal. Each entity’s position is `
     + "read off its token, along with whether each colour is present in "
     + "the scene. It then steps the entities forward one control step at a "
-    + `time given the action, with ${WORD[F.rounds]} rounds of message passing between `
+    + `time given the action, with ${WORD[F.rounds]} rounds of [[messages|message passing]] between `
     + `entities per step, and is rolled ${R.denoiser.executed} steps: exactly the `
     + `${R.denoiser.executed} actions the policy is about to execute. It was trained for `
     + `${num(F.steps)} steps on ${num(F.episodes)} recorded episodes (${num(F.frames)} frames): `
@@ -601,7 +603,7 @@ export const FORECAST = {
       + `${R.denoiser.executed} steps about to run. The outline stays until the next re-plan, `
       + "so forecast and outcome can be compared." },
     { lead: "The look-ahead.", text:
-      `With the “World model” switch on, at each re-plan the policy samples ${F.plans} plans `
+      `With the “World model” switch on, at each re-plan the policy [[lookahead|samples ${F.plans} plans]] `
       + "instead of one: the same diffusion sampler, started from "
       + `${F.plans} different noise draws. The predictor forecasts the outcome of `
       + "each, and the plan whose forecast leaves the instructed object "
@@ -765,7 +767,7 @@ const BROWSER_CACHE =
   + "discards and re-fetches any that do not.";
 export const BROWSER = {
   intro:
-    "All three models are exported to ONNX and run on your device. The "
+    "All three models are exported to [[onnx|ONNX]] and run on your device. The "
     + "world, its physics and its renderer are reimplemented in "
     + "TypeScript and tested to match the Python lab bit for bit, so a "
     + "seed gives the same scene in both.",

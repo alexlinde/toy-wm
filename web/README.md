@@ -19,6 +19,7 @@ server. Design: `../research/2026-08-20_web_viewer_design.md`.
 | `lib/` | TypeScript twins of the lab code: world engine, PCG32, scene generation, rasteriser, DDIM sampler, language-layer loop |
 | `app/content.ts` | all copy and lab numbers of the main page (`LAB` constants) |
 | `app/model/content.ts` | the write-up's copy; fixed recipe numbers in `RECIPE`, results read from `LAB` |
+| `app/model/glossary.ts` | the write-up's explanations of machine-learning terms; the copy marks a term as `[[id\|words]]` at its first use |
 | `fixtures/` | cross-language fixtures written by the exporters (committed) |
 | `tests/` | parity tests against those fixtures (vitest) |
 | `public/model/` | exported ONNX graphs and manifests (gitignored; written by the exporters) |
