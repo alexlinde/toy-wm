@@ -9,7 +9,7 @@ Operate Lambda Labs GPUs via the [Lambda Cloud API](https://cloud.lambda.ai/api/
 
 A self-contained Python CLI lives at `scripts/lambda_cli.py` — stdlib only, no extra deps. Use it for everything that maps to a single API call. For multi-step project workflows (uploading code, transferring data, launching training), wrap it in a project-local script (see [Wrapping for a project](#wrapping-for-a-project); toy-wm has none and uses per-run chain scripts).
 
-This skill lives **inside the repo** at `.claude/skills/lambda-cloud/` (moved here 2026-08-09 from `~/.claude/skills/`), so it travels with a clone — including onto the `jepawm-dev` GCP session VM.
+This skill lives **inside the repo** at `.claude/skills/lambda-cloud/` (moved here 2026-08-09 from `~/.claude/skills/`), so it travels with a clone — including onto the GCP session VM.
 
 *Last verified against the live API: 2026-08-09 — bundled spec matches the served spec at `https://cloud.lambda.ai/api/v1/openapi.json` (both 1.10.0, identical path/operation sets); `status`, `regions`, `types` all exercised live.*
 

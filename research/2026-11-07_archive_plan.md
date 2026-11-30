@@ -5,7 +5,7 @@
   10-08 empty was a manual cleanup with no lifecycle rule.
 - **Push:** 15:49:55Z → 16:10:16Z, `pushed
   gs://toy-wm-artifacts/toy-wm/datasets/toywm_runs_r0r5/v0/`, as the
-  jepawm-storage service account.
+  storage service account.
 - **Verify:** full re-download to a fresh directory, 16:10:29Z →
   16:11:28Z: **`verified 18492/18492 files`**.
 
@@ -78,12 +78,11 @@ uv run python scripts/archive_runs.py verify \
    when the push lands.
 
 **Identity:** the active gcloud account on this VM is the service
-account `jepawm-storage@toy-wm`, the parent's GCS key.
+account of the parent's GCS key.
 - It can list objects in the bucket.
 - Its write permission is untested, because testing it means writing.
 - It cannot read bucket metadata (`storage.buckets.get` denied).
-- If the push is denied, it should be re-run with
-  `--account=alex.linde@aescape.com` (SPEC §7 addendum).
+- If the push is denied, it should be re-run with the owner account.
 
 ## Risks and asks
 
@@ -93,8 +92,7 @@ account `jepawm-storage@toy-wm`, the parent's GCS key.
    Please check with the owner account:
    ```
    gcloud storage buckets describe gs://toy-wm-artifacts \
-     --format="yaml(lifecycle,softDeletePolicy,retentionPolicy,versioning,location)" \
-     --account=alex.linde@aescape.com
+     --format="yaml(lifecycle,softDeletePolicy,retentionPolicy,versioning,location)"
    ```
    Recommendations:
    - no lifecycle delete rule on the `toy-wm/` prefix;

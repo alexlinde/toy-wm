@@ -211,21 +211,15 @@ runtime planner/scaffold), §4 discipline in full, §5 compute posture.
 envelope is named at the R6 launch gate (user approval).
 
 **Addendum (2026-11-07, corrected same day) — where the artifacts live.**
-R0–R5 ran on the GCP dev VM **`jepawm-dev`**, which lives in project
-**`toy-wm`** (zone us-east1-b, e2-standard-8: 8 vCPU / 31 GB / 96 GB
-disk) and is accessed with account **`alex.linde@aescape.com`**. Its
+R0–R5 ran on a GCP dev VM (8 vCPU / 31 GB / 96 GB disk). Its
 `~/dev/toy-wm/runs/` (3.0 GB) is INTACT: 240 ckpts, plus every corpus
 R1–R4.5 (`r1_corpus_v1` … `r45_corpus_t2rec`) and the chain logs.
 (An earlier same-day note called these lost. That was wrong: it
-confused this VM with a deleted one in the parent's old `toy-wm-jepa`
-project.) Consequences:
+confused this VM with a deleted one in the parent's old project.)
+Consequences:
 1. **"Local" in RUNBOOK means this VM**, not the user's Mac (Apple
    M3 Pro, which carries the parent's standing no-training /
    no-collection rule). Run sessions there, in tmux.
-   ```
-   gcloud compute ssh jepawm-dev --zone=us-east1-b --project=toy-wm \
-     --account=alex.linde@aescape.com
-   ```
 2. **Single copy ⇒ archive.** `runs/` exists only on that VM's disk.
    Before R6 spends anything, push the R5-recipe ckpts and corpora to
    durable storage with a SHA-256 manifest (crib the parent's GCS flow,

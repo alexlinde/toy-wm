@@ -118,7 +118,7 @@ Standing launch rules (each one paid-for upstream):
 - Small (<0.5 GB) run records: keep in-repo under runs/ (gitignored)
   and archive per-rung summaries in RESULTS.md.
 - **Archive (standing round-close step, SPEC §7 addendum; since
-  2026-11-07).** `runs/` lives only on the jepawm-dev VM disk, so every
+  2026-11-07).** `runs/` lives only on the dev VM's disk, so every
   round close pushes that round's new `runs/` dirs as a new immutable
   dataset with `scripts/archive_runs.py`:
   `manifest` → `push` (re-hashes first; MANIFEST.json uploaded last) →
