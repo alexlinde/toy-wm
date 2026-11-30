@@ -23,6 +23,7 @@ from toy_wm.data.rollout import PerturbSpec, ShakeSpec  # noqa: E402
 from toy_wm.data.schema import read_episode  # noqa: E402
 from toy_wm.wm import branch as BR  # noqa: E402
 from toy_wm.wm import evaluate as EV  # noqa: E402
+from toy_wm.wm import report as RP  # noqa: E402
 from toy_wm.wm.state import (STATE_DIM, STATE_OBJ, norm_pos,  # noqa: E402
                              object_xz_frames)
 from toy_wm.wm.windows import (HORIZONS, concat_cases, episode_cases,  # noqa
@@ -179,35 +180,36 @@ def oracle(fx):
     return _run(fx, "oracle", 64)
 
 
-def test_fixture_has_the_cases_the_bars_need(fx, oracle):
+def test_fixture_has_the_cases_the_figures_need(fx, oracle):
     _s, rep, C, BC = oracle
-    b = rep["bars"]
-    for key in ("a_i", "a_ii"):
-        assert b[key]["moved"]["den"] > 0 and b[key]["still"]["den"] > 0
-    assert b["a_iii"]["as_defined"]["den"] > 0
-    assert b["f_i"]["den"] > 0 and b["f_ii"]["den"] > 0
+    for h in ("8", "32"):
+        b = rep["forecast"]["pooled"][h]["no_shake"]
+        assert b["moved"]["n"] > 0 and b["still"]["n"] > 0
+    assert b["identity"]["n_windows"] > 0
+    pooled = rep["branch"]["pooled"]
+    assert pooled["f_i"]["den"] > 0 and pooled["f_ii"]["den"] > 0
     assert C["shake_excluded"].any() and (~C["shake_excluded"]).any()
     # a perturbed episode whose executed actions differ from the policy's
     arrays, _m = fx["eps"][1][0]
     assert not np.array_equal(arrays["exec_actions"], arrays["actions"])
 
 
-def test_oracle_scores_every_bar(oracle):
+def test_oracle_scores_everything(oracle):
     stub, rep, C, BC = oracle
     assert stub.bad == []          # frame t-1 and proprio t as specified
-    b = rep["bars"]
-    for nm, x in b["k_read"]["per_set"].items():
-        assert x["rate"] == 1.0, nm
-    for key in ("a_i", "a_ii"):
+    for nm, k in rep["kread"].items():
+        assert k["hit"]["rate"] == 1.0, nm
+    for h in HORIZONS:
+        b = rep["forecast"]["pooled"][str(h)]["no_shake"]
         for cls in ("moved", "still"):
-            assert b[key][cls]["rate"] == 1.0
-    for nm in ("as_defined", "close_pair"):
-        if b["a_iii"][nm]["den"]:
-            assert b["a_iii"][nm]["rate"] == 1.0
-    assert b["a_iv"]["met"]
-    assert b["f_i"]["rate"] == 1.0 and b["f_ii"]["rate"] == 1.0
-    assert b["verdict"] == {"as_defined": EV.V_WORLD,
-                            "close_pair": EV.V_WORLD}
+            if b[cls]["n"]:
+                assert set(b[cls]["hit"].values()) == {1.0}
+        for nm in ("identity", "identity_close_pair"):
+            if b[nm]["n_windows"]:
+                assert b[nm]["per_object"] == b[nm]["per_window"] == 1.0
+    pooled = rep["branch"]["pooled"]
+    assert pooled["f_i"]["rate"] == 1.0 and pooled["f_ii"]["rate"] == 1.0
+    assert any("within 3 u 100.0%" in ln for ln in RP.summary_lines(rep))
     # every forecast exact at every horizon, shake windows included (the
     # oracle replays the executed actions; a wrong action -> 999 u -> miss)
     assert np.all(C["err"] < 1e-9)
@@ -262,11 +264,6 @@ def test_persistence_reproduces_the_floor(fx):
             if moved.any():
                 assert got["moved"]["err"]["median"] == pytest.approx(
                     error_summary(fr["err_persist"][moved])["median"])
-    # A-iv: persistence sits exactly on the persistence floor -> missed
-    for h in ("8", "16", "32"):
-        x = rep["bars"]["a_iv"][h]
-        assert x["median"] == pytest.approx(x["persist_median"])
-    assert not rep["bars"]["a_iv"]["met"]
 
 
 def test_batch_size_does_not_change_cases(fx, oracle):
@@ -276,7 +273,7 @@ def test_batch_size_does_not_change_cases(fx, oracle):
         np.testing.assert_array_equal(C1[k], C2[k])
 
 
-def test_outputs_recompute_bars_and_cli(fx, tmp_path):
+def test_outputs_and_cli(fx, tmp_path):
     from toy_wm.wm.model import WorldModel, save_checkpoint, wm_config
     torch.manual_seed(0)
     ck = str(tmp_path / "ckpt.pt")
@@ -302,8 +299,7 @@ def test_outputs_recompute_bars_and_cli(fx, tmp_path):
                                "corpora": ["x"], "step": 0}
     C = EV.load_npz(os.path.join(out, "cases.npz"))
     BC = EV.load_npz(os.path.join(out, "branch_cases.npz"))
-    again = json.loads(json.dumps(EV.compute_bars(C, BC)))
-    assert again == ev["bars"]
+    assert json.loads(json.dumps(RP.f_block(BC))) == ev["branch"]["pooled"]
     assert C["err"].size == sum(
         ev["sets"][n]["cases"] for n, _d in fx["sets"])
     # sheets: rollouts and branch with this checkpoint
@@ -324,31 +320,15 @@ def test_outputs_recompute_bars_and_cli(fx, tmp_path):
     assert os.path.exists(tmp_path / "br" / "branch_00.png")
 
 
-def test_verdict_words():
-    keys = ("k_read", "a_i", "a_ii", "a_iii", "a_iii_close", "a_iv", "f_i",
-            "f_ii")
-
-    def V(**missed):
-        met = {k: missed.get(k, True) for k in keys}
-        return EV.verdict(met, "a_iii"), EV.verdict(met, "a_iii_close")
-    assert V() == (EV.V_WORLD, EV.V_WORLD)
-    assert V(f_i=False)[0] == V(f_ii=False)[0] == EV.V_PRED
-    assert V(a_iv=False)[0] == V(a_ii=False)[0] == EV.V_ROLL
-    assert V(k_read=False)[0] == V(a_i=False, f_i=False)[0] == EV.V_NONE
-    # identity: as defined vs close-pair give different words
-    assert V(a_iii=False) == (EV.V_ROLL, EV.V_WORLD)
-    assert V(a_iii_close=False) == (EV.V_WORLD, EV.V_ROLL)
-
-
 def test_spearman_and_ranking():
-    assert EV.spearman([1, 2, 3, 4, 5], [2, 4, 6, 8, 10]) == pytest.approx(1)
-    assert EV.spearman([1, 2, 3, 4, 5], [5, 4, 3, 2, 1]) == pytest.approx(-1)
-    assert EV.spearman([1, 1, 1, 1, 1], [1, 2, 3, 4, 5]) is None
-    np.testing.assert_array_equal(EV._ranks(np.array([3., 1., 3., 2.])),
+    assert RP.spearman([1, 2, 3, 4, 5], [2, 4, 6, 8, 10]) == pytest.approx(1)
+    assert RP.spearman([1, 2, 3, 4, 5], [5, 4, 3, 2, 1]) == pytest.approx(-1)
+    assert RP.spearman([1, 1, 1, 1, 1], [1, 2, 3, 4, 5]) is None
+    np.testing.assert_array_equal(RP._ranks(np.array([3., 1., 3., 2.])),
                                   [2.5, 0, 2.5, 1])
     t = np.array([[0, 5, 1, 1, 1], [0, 3, 2, 1, 1.]])
     p = np.array([[0, 4, 1, 1, 1], [0, 1, 9, 1, 1.]])
-    r = EV.ranking(t, p)
+    r = RP.ranking(t, p)
     assert r["hit_at_1"] == {"num": 1, "den": 1, "rate": 1.0}
 
 
@@ -357,7 +337,7 @@ def test_close_pair_flags():
          "obj": np.array([0, 1, 1, 0, 0, 1]),
          "end_xz": np.array([[0, 0], [6, 0], [0, 0], [16.5, 0], [0, 0],
                              [0, 16.]])}
-    assert list(EV.close_pair_flags(c)) == [True, True, False, False, True,
+    assert list(RP.close_pair_flags(c)) == [True, True, False, False, True,
                                             True]
 
 

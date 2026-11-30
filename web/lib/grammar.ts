@@ -1,6 +1,6 @@
 /**
  * The deterministic part of the language layer's samples: TS twin of
- * toy_wm/lang/tasks.py grounding_from_clauses, whatnow_from_pairs,
+ * toy_wm/lang/tasks grounding_from_clauses, whatnow_from_pairs,
  * oracle_done and the answer of every question form (question_sample,
  * _what_on, _is_on for stacking and the two
  * question types). Given a frame's facts (lib/facts.ts) and a prompt, it

@@ -10,6 +10,7 @@ import pytest
 from toy_wm.lang import facts as F
 from toy_wm.lang import loop as L
 from toy_wm.lang import tasks as T
+from toy_wm.lang.tasks.questions import _where_state
 from toy_wm.lang.vocab import Tokenizer, prepare_input_sequence
 from toy_wm.world.constants import CONSTANTS as C
 from toy_wm.world.rng import rng_for
@@ -329,7 +330,7 @@ def _oracle_new_question(f, p):
         return enum + ["the", col, sw, "is", "none", "."], ["none"]
     if not present:
         return enum + list(ref) + ["is", "none", "."], ["none"]
-    st, _ = T._where_state(f, subj)
+    st, _ = _where_state(f, subj)
     return (enum + ["the", col, sw, "is"] + st + ["."],
             ["yes" if subj.resting_on == key else "no"])
 

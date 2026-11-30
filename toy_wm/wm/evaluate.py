@@ -1,10 +1,9 @@
-"""R9 world-model evaluator: the scoring of design §5-§6
-(`research/2026-11-17_r9_design.md`).
+"""World-model evaluator: forecasts against the simulator's truth, case by
+case. What it reports is computed in toy_wm/wm/report.py.
 
   uv run python -m toy_wm.wm.evaluate --ckpt RUN/ckpt.pt \\
-      --sets teach:runs/r9/e_teach,pol:DIR,pert:DIR \\
-      --branch runs/r9/e_branch --device cuda:0 --batch 512 \\
-      --max-episodes-per-set 0 --out RUN/eval
+      --sets pol:DIR,arr:DIR,stack:DIR --branch DIR --device cuda:0 \\
+      --batch 512 --max-episodes-per-set 0 --out RUN/eval
 
 The model sees frames, proprioception and EXECUTED actions (`exec_actions`
 when the episode stores them, else `actions`) and nothing else. Truth is
@@ -12,7 +11,7 @@ the stored `priv_state` (EVALUATION SIDE ONLY, never a model input) through
 `toy_wm/wm/windows.py`, whose definitions are used unchanged.
 
 Per evaluation set (episode directories):
-- K-read: G(E(frame t)) on every frame (frame t-1 of frame 0 is frame 0;
+- K-read (current frame): G(E(frame t)) on every frame (frame t-1 of frame 0 is frame 0;
   proprio at t) against the true object (x, z) of that frame, by colour
   slot. Effector read-out reported as a diagnostic.
 - Forecasts: every window anchor t of `windows.window_anchors`; z_t is the
@@ -21,12 +20,12 @@ Per evaluation set (episode directories):
   1, 2, 4, 6 (h = 8, 16, 32, 48). Joined row by row with
   `windows.episode_cases` and scored with `forecast_stats` /
   `identity_stats`; also identity restricted to close pairs (true objects
-  END CLOSE_LO_U..CLOSE_HI_U apart, both inclusive).
+  END 6..16 u apart, both inclusive).
 - Whole-episode open loop: from frame 0, floor(T / 8) applications;
   error of each object at the last rolled step; hits at 3 and 5 u for the
   commanded object (scene obj_slot) and for all objects. Episodes with any
   shake impulse are skipped and counted, as are episodes with T < 8.
-E-branch (`toy_wm/wm/branch.py` output): encode the anchor, roll two
+The counterfactual set ("E-branch", `toy_wm/wm/branch.py` output): encode the anchor, roll two
 applications under each of the five action sequences, read out mid (8)
 and end (16). F-i / F-ii via `branch_pairs` / `branch_stats`; the ranking
 read (largest object displacement from the start per alternative: the
@@ -34,7 +33,7 @@ true start for the truth, the model's own read-out of the anchor frame for
 the forecast).
 
 Outputs (in --out): eval.json, cases.npz, branch_cases.npz. The two npz
-files alone recompute every bar (`compute_bars`) and pair checkpoints case by case:
+files are the per-case record:
   cases.npz       one row per forecast case: windows.CASE_KEYS (window_id
                   made unique over the sets) + set_id, close_pair,
                   pred_xz, err; kread_* (one row per frame x object);
@@ -50,14 +49,6 @@ files alone recompute every bar (`compute_bars`) and pair checkpoints case by ca
                   and every object's |pred_diff| < F_II_TOL); rank_* (one
                   row per anchor: true/pred largest displacement per
                   alternative); branch_set_names.
-
-Bars (design §6): read pooled over the sets with shake windows left out.
-F-i and F-ii pool the four alternatives (cases (anchor, alternative,
-object) and (anchor, alternative) respectively) and are also reported per
-alternative. A-iii's bar is the per-object rate. Since design amendment
-#2 the A-iii bar of record is the close-pair version (ends 6..16 u apart);
-the version as first written ("as_defined") is still reported, and both
-verdicts are given.
 """
 
 import argparse
@@ -74,34 +65,17 @@ from toy_wm.train.dataset import _schedule_of
 from toy_wm.wm.branch import BRANCHES, exec_actions_of
 from toy_wm.wm.state import (CHUNK, STATE_DIM, STATE_OBJ, denorm_pos,
                              object_xz_frames)
-from toy_wm.wm.windows import (CONTACT_U, DISTINCT_U, F_I_TOL, F_II_TOL,
-                               HIT_RADII, HORIZONS, IDENTITY_SEP_U, MOVED_U,
-                               REGIMES, SAME_U, STRIDE, branch_pairs,
-                               branch_stats, concat_cases, episode_cases,
-                               episode_paths, forecast_stats, identity_stats,
+from toy_wm.wm.report import (BRANCH_ROW_KEYS, BC_rows, MAX_APPS,
+                              close_pair_flags, definitions, err_block,
+                              f_block, forecast_report, kread_report,
+                              openloop_report, ranking, summary_lines)
+from toy_wm.wm.windows import (F_I_TOL, F_II_TOL, branch_pairs, branch_stats,
+                               concat_cases, episode_cases, episode_paths,
                                parse_sets, select, shake_steps,
                                window_anchors)
 from toy_wm.world.raster import OBS_PX
 
-MAX_APPS = 6                      # 48 steps
-CLOSE_LO_U = 6.0                  # close-pair identity: ends 6..16 u apart
-CLOSE_HI_U = 16.0
-OPENLOOP_RADII = (3.0, 5.0)
-RANK_MARGIN_U = 2.0               # Hit@1 only where true top >= runner-up + 2
 N_OBJ = 2
-
-# design §6 bars: (horizon, radius, threshold)
-K_READ_R, K_READ_THR = 1.0, 0.99
-A_I = {"h": 8, "moved": (2.0, 0.95), "still": (1.0, 0.99)}
-A_II = {"h": 32, "moved": (3.0, 0.90), "still": (1.5, 0.98)}
-A_III_H, A_III_THR = 32, 0.995
-A_IV_HS, A_IV_FRAC = (8, 16, 32), 0.5
-F_I_THR, F_II_THR = 0.85, 0.95
-
-V_WORLD = "WORLD MODEL"
-V_PRED = "PREDICTOR, NOT ACTION-FOLLOWING"
-V_ROLL = "ROLL FAILS"
-V_NONE = "NO MODEL"
 
 
 # ------------------------------------------------------------ model calls
@@ -348,25 +322,6 @@ def eval_set(model, set_id: int, d: str, device: str, batch: int,
             "ol_skipped_short": ol_skip_short, "seconds": secs}
 
 
-def close_pair_flags(cases: dict) -> np.ndarray:
-    """Per case: the window's two true objects END CLOSE_LO_U..CLOSE_HI_U
-    apart (both inclusive). Rows of a window must both be present."""
-    n = cases["window_id"].size
-    out = np.zeros(n, bool)
-    if n == 0:
-        return out
-    order = np.lexsort((cases["obj"], cases["window_id"]))
-    a, b = order[0::2], order[1::2]
-    if order.size % 2 or np.any(cases["window_id"][a]
-                                != cases["window_id"][b]):
-        raise ValueError("close_pair_flags: rows do not pair by window")
-    d = np.linalg.norm(cases["end_xz"][a] - cases["end_xz"][b], axis=1)
-    f = (d >= CLOSE_LO_U) & (d <= CLOSE_HI_U)
-    out[a] = f
-    out[b] = f
-    return out
-
-
 # ------------------------------------------------------------- E-branch
 
 def load_branch(bdir: str) -> tuple:
@@ -454,7 +409,7 @@ def eval_branch(model, bdir: str, device: str, batch: int) -> tuple:
         em = np.linalg.norm(p_mid[:, b] - t_mid[:, b], axis=-1).ravel()
         ee = np.linalg.norm(p_end[:, b] - t_end[:, b], axis=-1).ravel()
         diag[BRANCHES[b]] = {
-            "mid_err": _err_block(em), "end_err": _err_block(ee)}
+            "mid_err": err_block(em), "end_err": err_block(ee)}
     summ = {"dir": bdir, "n_anchors": int(n),
             "sets": [s["name"] for s in rep["sets"]],
             "per_alternative": per_alt,
@@ -473,274 +428,6 @@ def eval_branch(model, bdir: str, device: str, batch: int) -> tuple:
     summ["pooled"] = f_block(BC_rows(BC))
     preds = {"start": p_start, "mid": p_mid, "end": p_end}
     return BC, summ, preds
-
-
-BRANCH_ROW_KEYS = ("anchor", "alt", "obj", "colour", "set_id", "regime",
-                   "heldout", "true_end", "pred_end", "true_mid", "pred_mid",
-                   "true_b0_end", "pred_b0_end", "true_diff", "pred_diff",
-                   "fi_gap", "obj_distinct", "anchor_distinct", "anchor_same",
-                   "fi_hit", "fii_hit")
-
-
-def BC_rows(BC: dict) -> dict:
-    """The per-row part of a branch_cases dict."""
-    return {k: BC[k] for k in BRANCH_ROW_KEYS}
-
-
-def f_block(bc: dict) -> dict:
-    """F-i / F-ii counts over branch rows (any selection)."""
-    fi_num = int((bc["fi_hit"] & bc["obj_distinct"]).sum())
-    fi_den = int(bc["obj_distinct"].sum())
-    o0 = bc["obj"] == 0
-    fii_num = int((bc["fii_hit"] & bc["anchor_same"] & o0).sum())
-    fii_den = int((bc["anchor_same"] & o0).sum())
-    return {"f_i": _ratio(fi_num, fi_den), "f_ii": _ratio(fii_num, fii_den)}
-
-
-def _ratio(num: int, den: int) -> dict:
-    return {"num": int(num), "den": int(den),
-            "rate": (num / den) if den else None}
-
-
-def _err_block(e: np.ndarray) -> dict:
-    e = np.asarray(e, dtype=np.float64)
-    if not e.size:
-        return {"n": 0, "median": None, "p90": None, "max": None}
-    return {"n": int(e.size), "median": float(np.median(e)),
-            "p90": float(np.percentile(e, 90)), "max": float(e.max())}
-
-
-def _ranks(x: np.ndarray) -> np.ndarray:
-    """Average ranks (ties share the mean rank)."""
-    order = np.argsort(x, kind="mergesort")
-    r = np.empty(x.size)
-    xs = x[order]
-    i = 0
-    while i < x.size:
-        j = i
-        while j + 1 < x.size and xs[j + 1] == xs[i]:
-            j += 1
-        r[order[i:j + 1]] = (i + j) / 2.0
-        i = j + 1
-    return r
-
-
-def spearman(a: np.ndarray, b: np.ndarray):
-    """Spearman rank correlation (average ranks); None if either side is
-    constant."""
-    ra, rb = _ranks(np.asarray(a, float)), _ranks(np.asarray(b, float))
-    if ra.std() == 0 or rb.std() == 0:
-        return None
-    return float(np.corrcoef(ra, rb)[0, 1])
-
-
-def ranking(true_disp: np.ndarray, pred_disp: np.ndarray) -> dict:
-    """Hit@1 (forecast argmax = true argmax) on anchors whose true top is
-    >= RANK_MARGIN_U above the true runner-up; mean per-anchor Spearman
-    over the five alternatives (anchors with a constant side skipped)."""
-    n = true_disp.shape[0]
-    hits, eligible, rhos = 0, 0, []
-    for i in range(n):
-        s = np.sort(true_disp[i])
-        if s[-1] - s[-2] >= RANK_MARGIN_U:
-            eligible += 1
-            hits += int(np.argmax(pred_disp[i]) == np.argmax(true_disp[i]))
-        r = spearman(true_disp[i], pred_disp[i])
-        if r is not None:
-            rhos.append(r)
-    return {"hit_at_1": _ratio(hits, eligible),
-            "spearman_mean": float(np.mean(rhos)) if rhos else None,
-            "spearman_anchors": len(rhos), "anchors": int(n),
-            "margin_u": RANK_MARGIN_U}
-
-
-# ------------------------------------------------------------- the report
-
-def _identity(c: dict, flag: str) -> dict:
-    c2 = dict(c)
-    c2["identity_ok_window"] = c[flag]
-    return identity_stats(c2, c["pred_xz"])
-
-
-def forecast_block(c: dict) -> dict:
-    s = forecast_stats(c, c["pred_xz"])
-    s["identity"] = _identity(c, "identity_ok_window")
-    s["identity_close_pair"] = _identity(c, "close_pair")
-    return s
-
-
-def forecast_report(c: dict) -> dict:
-    """Per horizon: bar rows (shake windows out), the shake windows, by
-    regime and by pairing (bar rows)."""
-    out = {}
-    for h in HORIZONS:
-        ch = select(c, c["h"] == h)
-        keep = select(ch, ~ch["shake_excluded"])
-        out[str(h)] = {
-            "no_shake": forecast_block(keep),
-            "shake_windows": forecast_block(select(ch, ch["shake_excluded"])),
-            "by_regime": {r: forecast_block(select(keep, keep["regime"] == i))
-                          for i, r in enumerate(REGIMES)},
-            "by_pairing": {
-                "trained": forecast_block(select(keep, ~keep["heldout"])),
-                "heldout": forecast_block(select(keep, keep["heldout"]))},
-        }
-    return out
-
-
-def kread_report(err: np.ndarray) -> dict:
-    e = np.asarray(err, dtype=np.float64)
-    blk = _err_block(e)
-    blk["hit_1u"] = _ratio(int((e <= K_READ_R).sum()), int(e.size))
-    return blk
-
-
-def openloop_report(ol: dict, skipped_shake: int, skipped_short: int) -> dict:
-    out = {"skipped_shake_episodes": int(skipped_shake),
-           "skipped_short_episodes": int(skipped_short)}
-    for name, m in (("commanded", ol["cmd"].astype(bool)),
-                    ("all_objects", np.ones(ol["err"].size, bool))):
-        e = ol["err"][m]
-        blk = _err_block(e)
-        for r in OPENLOOP_RADII:
-            blk[f"hit_{r:g}u"] = _ratio(int((e <= r).sum()), int(e.size))
-        out[name] = blk
-    return out
-
-
-# ------------------------------------------------------------------ bars
-
-def _rate_bar(num: int, den: int, thr: float) -> dict:
-    rate = (num / den) if den else None
-    return {"num": int(num), "den": int(den), "rate": rate, "threshold": thr,
-            "met": bool(rate is not None and rate >= thr)}
-
-
-def compute_bars(C: dict, BC: dict) -> dict:
-    """Design §6 bars from the contents of cases.npz (C) and
-    branch_cases.npz (BC) alone. Pooled over every set present; shake
-    windows out."""
-    names = [str(s) for s in C["set_names"]]
-    out = {}
-    kr = {}
-    for si, nm in enumerate(names):
-        e = C["kread_err"][C["kread_set_id"] == si]
-        kr[nm] = _rate_bar(int((e <= K_READ_R).sum()), int(e.size),
-                           K_READ_THR)
-    out["k_read"] = {"radius": K_READ_R, "per_set": kr,
-                     "met": bool(kr) and all(v["met"] for v in kr.values())}
-    keep = ~C["shake_excluded"]
-    for key, spec in (("a_i", A_I), ("a_ii", A_II)):
-        blk = {"h": spec["h"]}
-        for cls in ("moved", "still"):
-            r, thr = spec[cls]
-            m = keep & (C["h"] == spec["h"]) & (
-                C["moved"] if cls == "moved" else ~C["moved"])
-            e = C["err"][m]
-            blk[cls] = _rate_bar(int((e <= r).sum()), int(e.size), thr)
-            blk[cls]["radius"] = r
-        blk["met"] = blk["moved"]["met"] and blk["still"]["met"]
-        out[key] = blk
-    c32 = {k: C[k][keep & (C["h"] == A_III_H)]
-           for k in ("window_id", "obj", "end_xz", "pred_xz",
-                     "identity_ok_window", "close_pair")}
-    ai3 = {"h": A_III_H}
-    for name, flag in (("as_defined", "identity_ok_window"),
-                       ("close_pair", "close_pair")):
-        s = _identity(c32, flag)
-        den = 2 * s["n_windows"]
-        num = int(round(s["per_object"] * den)) if den else 0
-        b = _rate_bar(num, den, A_III_THR)
-        b["n_windows"] = s["n_windows"]
-        b["per_window"] = s["per_window"]
-        ai3[name] = b
-    out["a_iii"] = ai3
-    a4 = {"frac": A_IV_FRAC}
-    for h in A_IV_HS:
-        m = keep & (C["h"] == h) & C["moved"]
-        if not m.any():
-            a4[str(h)] = {"n": 0, "median": None, "met": False}
-            continue
-        med = float(np.median(C["err"][m]))
-        fp = float(np.median(C["err_persist"][m]))
-        fc = float(np.median(C["err_cv"][m]))
-        better = min(fp, fc)
-        a4[str(h)] = {"n": int(m.sum()), "median": med, "persist_median": fp,
-                      "cv_median": fc, "better_floor": better,
-                      "ratio": (med / better) if better > 0 else None,
-                      "met": bool(med <= A_IV_FRAC * better)}
-    a4["met"] = all(a4[str(h)]["met"] for h in A_IV_HS)
-    out["a_iv"] = a4
-    fb = f_block(BC_rows(BC))
-    out["f_i"] = _rate_bar(fb["f_i"]["num"], fb["f_i"]["den"], F_I_THR)
-    out["f_ii"] = _rate_bar(fb["f_ii"]["num"], fb["f_ii"]["den"], F_II_THR)
-    out["met"] = bars_met(out)
-    out["verdict"] = {"as_defined": verdict(out["met"], "a_iii"),
-                      "close_pair": verdict(out["met"], "a_iii_close")}
-    return out
-
-
-def bars_met(b: dict) -> dict:
-    return {"k_read": b["k_read"]["met"], "a_i": b["a_i"]["met"],
-            "a_ii": b["a_ii"]["met"],
-            "a_iii": b["a_iii"]["as_defined"]["met"],
-            "a_iii_close": b["a_iii"]["close_pair"]["met"],
-            "a_iv": b["a_iv"]["met"], "f_i": b["f_i"]["met"],
-            "f_ii": b["f_ii"]["met"]}
-
-
-def verdict(met: dict, identity_key: str) -> str:
-    """Design §6 verdict word from per-bar met flags (identity_key picks
-    the identity bar: 'a_iii' as defined or 'a_iii_close')."""
-    if not met["k_read"] or not met["a_i"]:
-        return V_NONE
-    if not (met["a_ii"] and met[identity_key] and met["a_iv"]):
-        return V_ROLL
-    # F-i or F-ii missed with the A bars met: the forecast does not track
-    # the action (design amendment #3 closes the gap §6 left for F-ii).
-    if not (met["f_i"] and met["f_ii"]):
-        return V_PRED
-    return V_WORLD
-
-
-def _pct(r) -> str:
-    return "   -   " if r is None else f"{100 * r:6.2f}%"
-
-
-def bars_table(b: dict) -> list:
-    """Printable lines of the §6 bars."""
-    L = []
-
-    def line(name, x):
-        L.append(f"  {name:<26} {x['num']:>8} / {x['den']:<8} "
-                 f"{_pct(x['rate'])}  (>= {100 * x['threshold']:.1f}%)  "
-                 f"{'met' if x['met'] else 'MISSED'}")
-    for nm, x in b["k_read"]["per_set"].items():
-        line(f"K-read {nm} @1u", x)
-    for key, lab in (("a_i", "A-i"), ("a_ii", "A-ii")):
-        for cls in ("moved", "still"):
-            x = b[key][cls]
-            line(f"{lab} h{b[key]['h']} {cls} @{x['radius']:g}u", x)
-    for nm in ("as_defined", "close_pair"):
-        x = b["a_iii"][nm]
-        line(f"A-iii h32 identity {nm}"
-             + (" (of record)" if nm == "close_pair" else ""), x)
-    for h in A_IV_HS:
-        x = b["a_iv"][str(h)]
-        if x["median"] is None:
-            L.append(f"  A-iv h{h:<3} no moved cases  MISSED")
-            continue
-        L.append(f"  A-iv h{h:<3} median {x['median']:.3f} u vs floor "
-                 f"{x['better_floor']:.3f} (persist {x['persist_median']:.3f},"
-                 f" cv {x['cv_median']:.3f}); <= half: "
-                 f"{'met' if x['met'] else 'MISSED'}")
-    line("F-i (pooled b1-b4)", b["f_i"])
-    line("F-ii (pooled b1-b4)", b["f_ii"])
-    L.append(f"  verdict (close-pair identity, of record since amendment "
-             f"#2): {b['verdict']['close_pair']}")
-    L.append(f"  verdict (identity as first written): "
-             f"{b['verdict']['as_defined']}")
-    return L
 
 
 # ------------------------------------------------------------------ main
@@ -765,7 +452,7 @@ def evaluate(model, sets: list, branch_dir: str, device: str, batch: int,
                 "frames_per_s": round(r["frames"] / r["seconds"], 1)}
             rep["kread"][name] = kread_report(r["kread"]["err"])
             rep["effector"][name] = {
-                "xz_err": _err_block(r["effector"]["err"]),
+                "xz_err": err_block(r["effector"]["err"]),
                 "latched_acc": float(r["effector"]["latched_ok"].mean())}
             rep["forecast"][name] = forecast_report(r["cases"])
             rep["openloop"][name] = openloop_report(
@@ -792,29 +479,7 @@ def evaluate(model, sets: list, branch_dir: str, device: str, batch: int,
         sum(r["ol_skipped_shake"] for r in per),
         sum(r["ol_skipped_short"] for r in per))
     rep["branch"] = bsum
-    rep["bars"] = compute_bars(C, BC)
     return rep, C, BC
-
-
-def definitions() -> dict:
-    return {"stride": STRIDE, "horizons": list(HORIZONS), "chunk": CHUNK,
-            "max_apps": MAX_APPS, "moved_u": MOVED_U,
-            "identity_sep_u": IDENTITY_SEP_U,
-            "close_pair_u": [CLOSE_LO_U, CLOSE_HI_U], "contact_u": CONTACT_U,
-            "hit_radii": list(HIT_RADII), "distinct_u": DISTINCT_U,
-            "same_u": SAME_U, "f_i_tol": F_I_TOL, "f_ii_tol": F_II_TOL,
-            "openloop_radii": list(OPENLOOP_RADII),
-            "rank_margin_u": RANK_MARGIN_U, "regimes": list(REGIMES),
-            "bars": {"k_read": [K_READ_R, K_READ_THR], "a_i": A_I,
-                     "a_ii": A_II, "a_iii": [A_III_H, A_III_THR],
-                     "a_iv": [list(A_IV_HS), A_IV_FRAC], "f_i": F_I_THR,
-                     "f_ii": F_II_THR},
-            "notes": "bars pooled over the sets, shake windows out; F-i / "
-                     "F-ii pooled over b1-b4; A-iii bar = per-object rate; "
-                     "close-pair identity: ends 6..16 u inclusive; ranking "
-                     "forecast displacement is from the model's own read-out "
-                     "of the anchor frame; open loop skips episodes with any "
-                     "shake impulse"}
 
 
 def write_outputs(out: str, rep: dict, C: dict, BC: dict) -> None:
@@ -832,7 +497,7 @@ def load_npz(path: str) -> dict:
 
 def main():
     from toy_wm.wm.model import load_checkpoint
-    p = argparse.ArgumentParser(description="R9 world-model evaluator")
+    p = argparse.ArgumentParser(description="world-model evaluator")
     p.add_argument("--ckpt", required=True)
     p.add_argument("--sets", required=True, help="name:DIR[,name:DIR...]")
     p.add_argument("--branch", required=True, help="E-branch directory")
@@ -868,8 +533,7 @@ def main():
     write_outputs(a.out, rep, C, BC)
     print(f"{eps} episodes, {frames} frames + {rep['branch']['n_anchors']} "
           f"branch anchors in {secs:.1f} s ({eps / secs:.2f} episodes/s)")
-    print("design §6 bars (pooled, shake windows out):")
-    print("\n".join(bars_table(rep["bars"])))
+    print("\n".join(summary_lines(rep)))
     print(f"-> {a.out}")
 
 

@@ -1,5 +1,5 @@
 /**
- * The instruction and question grammar of toy_wm/lang/tasks.py, in TS,
+ * The instruction and question grammar of toy_wm/lang/tasks, in TS,
  * for two page jobs that are NOT model inputs:
  *  - example chips: prompts built from the generators' own templates for
  *    the current scene (so every chip is something System 2 was trained

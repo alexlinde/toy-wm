@@ -2,7 +2,7 @@
 small teacher corpus simulated in-process (60 commanded + 20 commanded2
 episodes, --bands all; states only — the oracle needs no pixels).
 
-The oracle is written separately from toy_wm/lang/tasks.py: references
+The oracle is written separately from toy_wm/lang/tasks: references
 are resolved by quantifiers over (object, destination) candidates rather
 than by sorting, the enumeration is rebuilt from raw state rows, and the
 done label is recomputed from positions, rest heights and the engine's

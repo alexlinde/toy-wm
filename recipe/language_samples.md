@@ -1,6 +1,6 @@
 # What the language layer is trained and tested on: stacking and scene questions
 
-Source of truth: `toy_wm/lang/tasks.py` (sample generators),
+Source of truth: `toy_wm/lang/tasks/` (sample generators),
 `toy_wm/lang/facts.py` (single-frame rules), `toy_wm/lang/loop.py` (answer ->
 policy ids). This page covers the stack instructions, the refusals, the two
 questions about what rests on what, and the sampling flags of
@@ -30,10 +30,10 @@ are the object reference kinds used as destinations:
 | `obj_shape` | `the <block\|cube\|ball>` |
 | `obj_position` | `the left one`, `the right one`, `the <leftmost\|rightmost> <block\|cube\|ball>` |
 
-Clause = `<verb> <object phrase> <on|onto|to> <destination phrase>` as before
+Clause = `<verb> <object phrase> <on|onto|to> <destination phrase>`
 (e.g. `put the green ball on the red block`, `move the left one onto the
 block`). Resolution of an object destination = the object it picks out, by the
-existing object rules (a tie / no match = `none`).
+object rules (a tie / no match = `none`).
 
 Phrasing strata (per clause, 16 stack combinations of object kind x object
 destination kind):
@@ -41,13 +41,13 @@ destination kind):
   `position+obj_colour`, `colour_shape+obj_shape`, `colour+obj_colour_shape`;
 - trained: the other 12.
 
-Trace: as before, per clause `<object phrase> is <colour|none> .` then
+Trace: per clause `<object phrase> is <colour|none> .` then
 `<destination phrase> is <colour|none> .`; then, only if every phrase
 resolved and a stack is not allowed, ONE reason step. Answer:
 - allowed: `<colour> <colour>` (target, base), or two-clause
   `<colour> <dest> then <colour> <colour>`;
 - a phrase does not resolve (named thing absent / ambiguous): `none`
-  (unchanged, takes precedence);
+  (takes precedence);
 - not allowed: `cannot`.
 
 Allowed forms: one stack clause whose base is a block and is not the target;

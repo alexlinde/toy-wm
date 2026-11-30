@@ -40,11 +40,11 @@ STEP_S = CONSTANTS.control_dt()          # one control step, seconds (1/15)
 REGIMES = ("free", "contact", "carry", "release")
 REGIME_ID = {r: i for i, r in enumerate(REGIMES)}
 
-# §6 hit radii reported for every horizon (bars: A-i moved 2 / still 1;
-# A-ii moved 3 / still 1.5; 5 u is the task tolerance, for scale)
+# hit radii reported for every horizon (5 u is the task tolerance, for
+# scale)
 HIT_RADII = (1.0, 1.5, 2.0, 3.0, 5.0)
 
-# E-branch (§6 F-i / F-ii)
+# counterfactual set (F-i / F-ii)
 DISTINCT_U = 3.0      # some object's true end differs from b0's by >= this
 SAME_U = 1.0          # every object's true end differs by < this
 F_I_TOL = 3.0         # forecast difference within this of the true one
@@ -237,11 +237,12 @@ def hit_rates(err: np.ndarray) -> dict:
 
 
 def forecast_stats(cases: dict, pred_end_xz: np.ndarray) -> dict:
-    """§6 position statistics for forecasts of the cases' end positions.
+    """Position statistics for forecasts of the cases' end positions.
     pred_end_xz: [n_cases, 2] world units, row-aligned with `cases`. The
     caller selects the rows (horizon, set, shake exclusion, regime).
     Returns moved / still: n, hits at HIT_RADII, error median / p90 /
-    mean; and the two floors on the moved cases for A-iv."""
+    mean; and the two floors (nothing moves; constant velocity) on the
+    moved cases."""
     pred = np.asarray(pred_end_xz, dtype=np.float64)
     n = cases["end_xz"].shape[0]
     if pred.shape != (n, 2):
@@ -259,7 +260,7 @@ def forecast_stats(cases: dict, pred_end_xz: np.ndarray) -> dict:
 
 
 def identity_stats(cases: dict, pred_end_xz: np.ndarray) -> dict:
-    """§6 A-iii on the cases' identity windows (true objects end >=
+    """Identity on the cases' identity windows (true objects end >=
     IDENTITY_SEP_U apart). An object keeps identity when its forecast is
     nearer its own true end than the other object's. Returns per-object
     and per-window (both objects keep identity) rates. Rows of one window
@@ -291,7 +292,7 @@ def identity_stats(cases: dict, pred_end_xz: np.ndarray) -> dict:
 
 
 def branch_pairs(true_b0: np.ndarray, true_alt: np.ndarray) -> dict:
-    """Truth side of §6 F-i / F-ii for one alternative against b0.
+    """Truth side of F-i / F-ii for one alternative against b0.
     true_*: [N, n_obj, 2] end positions. Returns the true differences
     [N, n_obj, 2], their norms, the per-object distinct mask (norm >=
     DISTINCT_U), the per-anchor distinct mask (some object distinct) and
@@ -310,7 +311,7 @@ def branch_pairs(true_b0: np.ndarray, true_alt: np.ndarray) -> dict:
 
 def branch_stats(true_b0: np.ndarray, true_alt: np.ndarray,
                  pred_b0: np.ndarray, pred_alt: np.ndarray) -> dict:
-    """§6 F-i / F-ii for one alternative against b0 (all [N, n_obj, 2]).
+    """F-i / F-ii for one alternative against b0 (all [N, n_obj, 2]).
     F-i: over (anchor, object) cases whose true difference is >=
     DISTINCT_U, hit when |forecast diff - true diff| <= F_I_TOL. F-ii:
     over SAME anchors, hit when every object's |forecast diff| <
