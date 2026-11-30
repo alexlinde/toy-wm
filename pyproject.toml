@@ -1,7 +1,7 @@
 [project]
 name = "toy-wm"
 version = "0.1.0"
-description = "toy-wm: mini-world recipe lab (R0-R5 ladder). See SPEC.md."
+description = "toy-wm: a small robot world, a language-conditioned policy and a pixel world model. See SPEC.md."
 requires-python = ">=3.12"
 dependencies = [
     "numpy>=2.0,<3",

@@ -64,7 +64,8 @@ at 128 px, live at https://toy-wm.vercel.app (write-up at `/model`).
 - `../../SPEC.md` §1–§10: the contract and its amendments.
 - `../../research/`: designs of record with amendment logs
   (`2026-11-14_r8_design.md` is R8), read scripts and per-scene JSON
-  in `research/artifacts/`.
+  in `research/artifacts/` at tag `wm-v2` (removed from the tree
+  2026-11-30).
 - Run directories: `gs://toy-wm-artifacts/toy-wm/datasets/`
   (`toywm_runs_r0r5`, `toywm_r6`, `toywm_r7`, `toywm_r7b`,
   `toywm_r7c`, `toywm_r8`, all `v0`).
