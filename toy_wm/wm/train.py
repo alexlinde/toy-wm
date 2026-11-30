@@ -1,10 +1,6 @@
 """R9 world-model trainer CLI (design §3): `python -m toy_wm.wm.train`.
 
-All arguments required. --variant names one of the pinned variants (the
-five flat predictors of R9 amendment #8 and `slots` of amendment #28;
-toy_wm/wm/model.py VARIANTS); batches are drawn
-at that variant's supervision spacing from a variant-independent anchor
-set, so runs of different variants see the same anchors seed for seed.
+All arguments required; the model is the pinned one (toy_wm/wm/model.py).
 Linear warm-up then cosine to zero, AdamW and the
 cudnn determinism flags as the policy trainer (toy_wm/train/train.py);
 deterministic given --seed in the same way (seeded torch global RNG for
@@ -12,14 +8,12 @@ the init, a seeded CPU generator for the anchor draws). The FINAL
 checkpoint OUT/ckpt.pt is the one of record (no model selection, no EMA).
 Every --log-every steps a JSON line (step, the loss parts averaged over
 the window_steps since the last line, lr, seconds, steps/s) is appended to
-OUT/train_log.jsonl and printed (the parts are the model's loss_parts:
-`slots` adds presence and ped). OUT/train_done.json closes the run.
+OUT/train_log.jsonl and printed (the parts are the model's loss_parts). OUT/train_done.json closes the run.
 
 --tf32 on lets CUDA matrix products and convolutions use TF32 (about three
 significant digits inside each product, float32 sums); --compile other
 than none wraps the loss in torch.compile with that mode (the 32-step roll
-is hundreds of small operations). Both as the oracle trainer
-(research/artifacts/r9d_oracle.py, amendment #15); recorded in the
+is hundreds of small operations; amendment #15). Both are recorded in the
 checkpoint and train_done.json.
 """
 
@@ -34,8 +28,8 @@ import torch
 
 from toy_wm.util import dep_versions, git_sha
 from toy_wm.wm.dataset import load_wm_corpus
-from toy_wm.wm.model import (VARIANTS, build_model, config_to_dict,
-                             predictor_params, save_checkpoint, wm_config)
+from toy_wm.wm.model import (WorldModel, config_to_dict, predictor_params,
+                             save_checkpoint, wm_config)
 from toy_wm.world.constants import CONSTANTS_HASH
 from toy_wm.world.rng import seed_from_path
 
@@ -44,8 +38,6 @@ MASK63 = (1 << 63) - 1
 
 def main():
     p = argparse.ArgumentParser(description="toy-wm R9 world-model trainer")
-    p.add_argument("--variant", required=True, choices=VARIANTS,
-                   help="pinned predictor variant (R9 amendment #8)")
     p.add_argument("--demos", required=True,
                    help="DIR[@N][,DIR[@N]...]: corpora, @N = first N "
                         "episodes in index order")
@@ -92,8 +84,8 @@ def main():
     ds, report = load_wm_corpus(specs, a.device)
     print("DATASET:", json.dumps(report, indent=1), flush=True)
 
-    cfg = wm_config(a.variant)
-    model = build_model(cfg).to(a.device)
+    cfg = wm_config()
+    model = WorldModel(cfg).to(a.device)
     part_names = ("total",) + model.loss_parts
     n_params = sum(q.numel() for q in model.parameters())
     n_train = sum(q.numel() for q in model.parameters() if q.requires_grad)

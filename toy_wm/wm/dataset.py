@@ -11,11 +11,10 @@ A sample is an anchor (episode, t) with 0 <= t <= T - CHUNK whose FREE
 steps L = min(HORIZON, T - t, s - t) are >= CHUNK (s: the first impulse
 step s >= t of a shake applied inside the saved segment; none otherwise).
 Equivalently J_valid = min(UNROLL, L // CHUNK) >= 1 later points at the
-8-step spacing. The anchor set does not depend on the predictor variant
-(R9 amendment #8): every variant draws the same anchors.
+8-step spacing.
 
 A batch is drawn at a supervision spacing `every` (the model's
-cfg.sup_every: 8, or 4 for step_dense) and returns, for the 1 + P time
+cfg.sup_every, 8) and returns, for the 1 + P time
 points t, t+every, ..., t+HORIZON (P = HORIZON / every):
 
   INPUTS (batch["inputs"], the only tensors the model reads)

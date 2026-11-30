@@ -5,7 +5,6 @@ forecasts (the resting point on top of the FORECAST base, the same
 Euclidean norm and 0.25 u rounding as the tile and pedestal scores); and
 placement scores bit-identical to the code before #44 on frozen cases."""
 
-import importlib.util
 import json
 import math
 import os
@@ -18,10 +17,11 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from toy_wm.data.collect import any_scene_from_dict, run_collection  # noqa: E402
+from toy_wm.wm import chooser as H  # noqa: E402
 from toy_wm.wm import evaluate as EV  # noqa: E402
 from toy_wm.wm import branch as BR  # noqa: E402
 from toy_wm.wm.dataset import load_wm_corpus  # noqa: E402
-from toy_wm.wm.model import build_model, save_checkpoint, wm_config  # noqa: E402
+from toy_wm.wm.model import WorldModel, save_checkpoint, wm_config  # noqa: E402
 from toy_wm.wm.state import denorm_pos  # noqa: E402
 from toy_wm.world.constants import CONSTANTS as C  # noqa: E402
 from toy_wm.world.scenes import object_half_width  # noqa: E402
@@ -31,20 +31,6 @@ from toy_wm.world.world import World  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STACK_SUITE = os.path.join(ROOT, "suites", "suite_f5_stack_v1.json")
 HELDOUT_SUITE = os.path.join(ROOT, "suites", "suite_f5_heldout_v1.json")
-
-
-@pytest.fixture(scope="module")
-def H():
-    sys.path.insert(0, os.path.join(ROOT, "research", "artifacts"))
-    try:
-        spec = importlib.util.spec_from_file_location(
-            "r9h_chooser_stack_t",
-            os.path.join(ROOT, "research", "artifacts", "r9h_chooser.py"))
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-    finally:
-        sys.path.pop(0)
-    return mod
 
 
 def _suite_scene(path, pred):
@@ -64,7 +50,7 @@ def _stack_scene(target_shape):
 
 # ------------------------------------------------------------ the chooser
 
-def test_stack_score_measures_to_the_top_of_the_forecast_base(H):
+def test_stack_score_measures_to_the_top_of_the_forecast_base():
     for shape in ("ball", "block"):
         sc = _stack_scene(shape)
         assert sc.pair[1] == DEST_OBJ
@@ -101,15 +87,12 @@ def test_stack_score_measures_to_the_top_of_the_forecast_base(H):
                                          math.hypot(p[2] - p[0], p[3] - p[1]))
 
 
-def test_stack_refusals(H):
+def test_stack_refusals():
     sc = _stack_scene("ball")
     with pytest.raises(ValueError, match="moves with the base"):
         H.goal_of(sc, C)
     with pytest.raises(ValueError, match="positions"):
         H.score_of((1.0, 2.0, 3.0, 4.0), sc, C)
-    w = World(sc, C)
-    with pytest.raises(ValueError, match="KIN"):
-        H.kin_positions(w, sc, np.zeros((8, 3), np.float32), C)
     # a base that is not a block refuses (scenes4 cannot bind one; a
     # stand-in scene checks the chooser's own guard)
     fake = types.SimpleNamespace(goal_kind="obj", target_idx=0, base_idx=1,
@@ -137,7 +120,7 @@ OLD_CASES = [
 ]
 
 
-def test_placement_scores_bit_identical_to_before(H):
+def test_placement_scores_bit_identical_to_before():
     with open(HELDOUT_SUITE) as f:
         rows = json.load(f)["scenes"]
     kinds = set()
@@ -153,7 +136,7 @@ def test_placement_scores_bit_identical_to_before(H):
                      ("ped", "ball")}
 
 
-def test_sim_positions_carry_the_base(H):
+def test_sim_positions_carry_the_base():
     sc = _stack_scene("ball")
     w = World(sc, C)
     plan = np.zeros((8, 3), np.float32)
@@ -167,9 +150,9 @@ def test_sim_positions_carry_the_base(H):
     assert abs(pos[4] - sc.goal_x) < 1e-6      # a resting base stays put
 
 
-def test_wm_forecast_reads_the_base_slot(H):
+def test_wm_forecast_reads_the_base_slot():
     torch.manual_seed(3)
-    m = build_model(wm_config("slots")).eval()
+    m = WorldModel(wm_config()).eval()
     sc = _stack_scene("block")
     w = World(sc, C)
     frame = w.render_obs()
@@ -229,7 +212,7 @@ def test_stack_episodes_through_the_dataset(stack_set):
         start = last + 1
     assert start == rep["frames"]
     torch.manual_seed(0)
-    m = build_model(wm_config("slots"))
+    m = WorldModel(wm_config())
     gen = torch.Generator().manual_seed(0)
     total, parts = m.loss(ds.batch(ds.draw(4, gen), m.cfg.sup_every))
     assert torch.isfinite(total) and set(parts) == set(m.loss_parts)
@@ -246,7 +229,7 @@ def test_stack_episodes_through_branch_and_evaluate(stack_set, tmp_path):
         json.dump(rep, f)
     torch.manual_seed(0)
     ck = str(tmp_path / "ckpt.pt")
-    save_checkpoint(ck, build_model(wm_config("slots")),
+    save_checkpoint(ck, WorldModel(wm_config()),
                     {"step": 0, "seed": 0, "corpora": ["x"], "corpus_report": {}})
     out = str(tmp_path / "eval")
     old = sys.argv

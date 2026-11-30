@@ -16,7 +16,7 @@ import { DETAILS, UI } from "../app/content";
 
 // The exported world model (scripts/export_wm_web.py) against the lab:
 // web/fixtures/wm_io.json is written by the lab code on recorded episodes
-// (research/artifacts/r9h_chooser.py's wm: path is the reference).
+// (toy_wm/wm/chooser.py is the reference).
 // Tolerances: latent and read-out (normalised units) 1e-4; positions in
 // world units 1e-3 u (the export gate measured ~3e-5 u ORT vs torch);
 // the chooser's scores on the lab's positions to 1e-9, its choice exact.
@@ -175,7 +175,7 @@ describe("browser forecast vs the lab (onnxruntime-node)", () => {
 });
 
 describe("chooser vs the lab", () => {
-  it("goal point as r9h_chooser.goal_of (a stack's per plan)", () => {
+  it("goal point as chooser.py goal_of (a stack's per plan)", () => {
     for (const r of rows) {
       if (r.instr[1] === DEST_OBJ) {
         expect(() => goalOf(goalScene(r), r.instr)).toThrow();

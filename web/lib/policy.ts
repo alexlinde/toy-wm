@@ -17,7 +17,7 @@
  * (sampleChunks): candidate 0 from the episode's stream, as the draw of
  * record, candidate j from its own stream (candidateSeed), and executes
  * the first EXEC_HORIZON steps of the one the hook picks. As in the lab
- * (research/artifacts/r9h_chooser.py), candidate 0's stream does not
+ * (toy_wm/wm/chooser.py), candidate 0's stream does not
  * depend on k; unlike the lab, the streams are PCG32 + Box-Muller and
  * run on through the episode instead of being re-seeded per re-plan.
  */
@@ -332,7 +332,7 @@ export class PolicyRunner {
   /** sampleChunk over k rows in one batched eps call per DDIM step:
    * xT [k*3*H] (row-major [k][3][H]) -> k chunks [H*3], each row's
    * arithmetic exactly as sampleChunk's (heads/dp.py _ddim_loop on a
-   * batch, as r9h_chooser draws its candidates). */
+   * batch, as chooser.py draws its candidates). */
   async sampleChunks(cond: ort.Tensor, xT: Float32Array, k: number):
       Promise<Float32Array[]> {
     if (!this.eps || !this.manifest) throw new Error("model not loaded");

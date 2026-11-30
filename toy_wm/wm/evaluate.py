@@ -34,8 +34,7 @@ true start for the truth, the model's own read-out of the anchor frame for
 the forecast).
 
 Outputs (in --out): eval.json, cases.npz, branch_cases.npz. The two npz
-files alone recompute every bar (`compute_bars`, used here and by
-research/artifacts/r9_read.py) and pair checkpoints case by case:
+files alone recompute every bar (`compute_bars`) and pair checkpoints case by case:
   cases.npz       one row per forecast case: windows.CASE_KEYS (window_id
                   made unique over the sets) + set_id, close_pair,
                   pred_xz, err; kread_* (one row per frame x object);

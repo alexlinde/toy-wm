@@ -1,5 +1,4 @@
-"""R9 evaluator (toy_wm/wm/evaluate.py), read (research/artifacts/r9_read.py)
-and sheets (scripts/wm_sheets.py) on a tiny freshly collected fixture.
+"""R9 evaluator (toy_wm/wm/evaluate.py) and sheets (scripts/wm_sheets.py) on a tiny freshly collected fixture.
 
 The fixture frames are STAMPED: pixel (0, 0) of frame t of episode e of set
 s holds (s, e, t). Stand-in models decode the stamp, so an "oracle" can
@@ -23,11 +22,10 @@ from toy_wm.data.rollout import PerturbSpec, ShakeSpec  # noqa: E402
 from toy_wm.data.schema import read_episode  # noqa: E402
 from toy_wm.wm import branch as BR  # noqa: E402
 from toy_wm.wm import evaluate as EV  # noqa: E402
-from toy_wm.wm.floors import horizon_report, load_set_cases  # noqa: E402
 from toy_wm.wm.state import (STATE_DIM, STATE_OBJ, norm_pos,  # noqa: E402
                              object_xz_frames)
-from toy_wm.wm.windows import (HORIZONS, concat_cases, episode_paths,  # noqa
-                               select)
+from toy_wm.wm.windows import (HORIZONS, concat_cases, episode_cases,  # noqa
+                               episode_paths, error_summary, select)
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 
@@ -40,7 +38,6 @@ def _load_module(name, rel):
     return m
 
 
-RD = _load_module("r9_read", "research/artifacts/r9_read.py")
 SH = _load_module("wm_sheets", "scripts/wm_sheets.py")
 
 
@@ -243,9 +240,11 @@ def test_policy_actions_instead_of_executed_fail_the_oracle(fx):
 def test_persistence_reproduces_the_floor(fx):
     _s, rep, C, BC = _run(fx, "persist", 50)
     np.testing.assert_allclose(C["err"], C["err_persist"], atol=1e-9)
-    # identical cases to windows.py / floors.py, set by set
+    # identical cases to windows.py, set by set
     for si, (nm, d) in enumerate(fx["sets"]):
-        ref, _n = load_set_cases(d)
+        ref = concat_cases([
+            episode_cases(arrays, meta, i, 0) for i, (arrays, meta) in
+            enumerate(read_episode(p) for p in episode_paths(d))])
         rows = {k: v for k, v in C.items()
                 if not k.startswith(("kread_", "ol_", "set_n", "set_d"))}
         mine = select(rows, C["set_id"] == si)
@@ -254,13 +253,14 @@ def test_persistence_reproduces_the_floor(fx):
             np.testing.assert_array_equal(mine[k], ref[k])
         np.testing.assert_allclose(mine["err_persist"], ref["err_persist"])
         for h in HORIZONS:
-            fr = horizon_report(select(ref, ref["h"] == h))
+            fr = select(ref, (ref["h"] == h) & ~ref["shake_excluded"])
+            moved = fr["moved"]
             got = rep["forecast"][nm][str(h)]["no_shake"]
-            assert got["moved"]["n"] == fr["moved"]
-            assert got["still"]["n"] == fr["still"]
-            if fr["moved"]:
+            assert got["moved"]["n"] == int(moved.sum())
+            assert got["still"]["n"] == int((~moved).sum())
+            if moved.any():
                 assert got["moved"]["err"]["median"] == pytest.approx(
-                    fr["floors_moved"]["persist"]["median"])
+                    error_summary(fr["err_persist"][moved])["median"])
     # A-iv: persistence sits exactly on the persistence floor -> missed
     for h in ("8", "16", "32"):
         x = rep["bars"]["a_iv"][h]
@@ -275,12 +275,11 @@ def test_batch_size_does_not_change_cases(fx, oracle):
         np.testing.assert_array_equal(C1[k], C2[k])
 
 
-@pytest.mark.parametrize("variant", ["jump", "step_dense", "slots"])
-def test_outputs_recompute_bars_and_cli(fx, tmp_path, variant):
-    from toy_wm.wm.model import build_model, save_checkpoint, wm_config
+def test_outputs_recompute_bars_and_cli(fx, tmp_path):
+    from toy_wm.wm.model import WorldModel, save_checkpoint, wm_config
     torch.manual_seed(0)
     ck = str(tmp_path / "ckpt.pt")
-    save_checkpoint(ck, build_model(wm_config(variant)),
+    save_checkpoint(ck, WorldModel(wm_config()),
                     {"step": 0, "seed": 0, "corpora": ["x"],
                      "corpus_report": {}})
     out = str(tmp_path / "eval")
@@ -298,7 +297,7 @@ def test_outputs_recompute_bars_and_cli(fx, tmp_path, variant):
         sys.argv = old
     with open(os.path.join(out, "eval.json")) as f:
         ev = json.load(f)
-    assert ev["ckpt_meta"] == {"variant": variant, "seed": 0,
+    assert ev["ckpt_meta"] == {"variant": "slots", "seed": 0,
                                "corpora": ["x"], "step": 0}
     C = EV.load_npz(os.path.join(out, "cases.npz"))
     BC = EV.load_npz(os.path.join(out, "branch_cases.npz"))
@@ -306,19 +305,6 @@ def test_outputs_recompute_bars_and_cli(fx, tmp_path, variant):
     assert again == ev["bars"]
     assert C["err"].size == sum(
         ev["sets"][n]["cases"] for n, _d in fx["sets"])
-    # the read script on the one output as three fake seeds, two arms
-    rj = str(tmp_path / "read.json")
-    sys.argv = ["r9_read", "--arm", f"A:{out},{out},{out}",
-                "--arm", f"B:{out},{out},{out}", "--main", "A", "--out", rj]
-    try:
-        RD.main()
-    finally:
-        sys.argv = old
-    with open(rj) as f:
-        rd = json.load(f)
-    assert rd["arms"]["A"]["per_seed"][0] == ev["bars"]
-    assert rd["c_i"][0]["pooled"]["main_only"] == 0
-    assert rd["c_i"][0]["word"] == "NULL"
     # sheets: rollouts and branch with this checkpoint
     sys.argv = ["wm_sheets", "rollouts", "--ckpt", ck, "--eval", out,
                 "--sets", spec, "--n-sample", "2", "--n-worst", "2",
@@ -337,60 +323,20 @@ def test_outputs_recompute_bars_and_cli(fx, tmp_path, variant):
     assert os.path.exists(tmp_path / "br" / "branch_00.png")
 
 
-def _bars(**met):
-    """A bars-shaped dict whose met flags are given (default True)."""
-    def r(ok):
-        return {"num": 1 if ok else 0, "den": 1, "rate": 1.0 if ok else 0.0,
-                "threshold": 0.5, "met": ok, "radius": 1.0}
-    m = {k: met.get(k, True) for k in RD.BAR_KEYS}
-    return {"k_read": {"per_set": {"s": r(m["k_read"])}, "met": m["k_read"]},
-            "a_i": {"h": 8, "moved": r(m["a_i"]), "still": r(True),
-                    "met": m["a_i"]},
-            "a_ii": {"h": 32, "moved": r(m["a_ii"]), "still": r(True),
-                     "met": m["a_ii"]},
-            "a_iii": {"as_defined": r(m["a_iii"]),
-                      "close_pair": r(m["a_iii_close"])},
-            "a_iv": {"met": m["a_iv"]},
-            "f_i": r(m["f_i"]), "f_ii": r(m["f_ii"])}
+def test_verdict_words():
+    keys = ("k_read", "a_i", "a_ii", "a_iii", "a_iii_close", "a_iv", "f_i",
+            "f_ii")
 
-
-def test_verdict_words_and_every_seed_rule():
-    V = RD.arm_verdicts
-    assert V([_bars()] * 3)["as_defined"] == EV.V_WORLD
-    assert V([_bars(), _bars(), _bars(f_i=False)])["as_defined"] == EV.V_PRED
-    assert V([_bars(f_i=False, f_ii=False)] * 3)["as_defined"] == EV.V_PRED
-    assert V([_bars(), _bars(a_iv=False), _bars()])["as_defined"] == EV.V_ROLL
-    assert V([_bars(a_ii=False)] * 3)["as_defined"] == EV.V_ROLL
-    assert V([_bars(k_read=False), _bars(), _bars()])["as_defined"] \
-        == EV.V_NONE
-    assert V([_bars(a_i=False, f_i=False)] * 3)["as_defined"] == EV.V_NONE
-    assert V([_bars(f_ii=False)] * 3)["as_defined"] == EV.V_PRED
+    def V(**missed):
+        met = {k: missed.get(k, True) for k in keys}
+        return EV.verdict(met, "a_iii"), EV.verdict(met, "a_iii_close")
+    assert V() == (EV.V_WORLD, EV.V_WORLD)
+    assert V(f_i=False)[0] == V(f_ii=False)[0] == EV.V_PRED
+    assert V(a_iv=False)[0] == V(a_ii=False)[0] == EV.V_ROLL
+    assert V(k_read=False)[0] == V(a_i=False, f_i=False)[0] == EV.V_NONE
     # identity: as defined vs close-pair give different words
-    v = V([_bars(a_iii=False)] * 3)
-    assert v["as_defined"] == EV.V_ROLL and v["close_pair"] == EV.V_WORLD
-    v = V([_bars(), _bars(a_iii_close=False), _bars()])
-    assert v["as_defined"] == EV.V_WORLD and v["close_pair"] == EV.V_ROLL
-
-
-def test_mcnemar_and_c_i_pairing():
-    assert RD.mcnemar_exact(0, 0) == 1.0
-    assert RD.mcnemar_exact(10, 0) == pytest.approx(2 * 0.5 ** 10)
-    assert RD.mcnemar_exact(3, 5) == RD.mcnemar_exact(5, 3)
-
-    def bc(hits):
-        n = len(hits)
-        return {"anchor": np.arange(n), "alt": np.ones(n, int),
-                "obj": np.zeros(n, int), "obj_distinct": np.ones(n, bool),
-                "fi_hit": np.array(hits, bool), "true_diff": np.ones((n, 2))}
-    a = {"name": "A", "_seeds": [{"BC": bc([1] * 20)}] * 3}
-    b = {"name": "B", "_seeds": [{"BC": bc([0] * 20)}] * 3}
-    c = RD.c_i(a, b)
-    assert c["pooled"]["main_only"] == 60 and c["word"] == "LEVER"
-    assert RD.c_i(b, a)["word"] == "NULL"       # ref better: not a lever
-    other = bc([0] * 20)
-    other["true_diff"] = other["true_diff"] * 2
-    with pytest.raises(ValueError, match="truth differs"):
-        RD.mcnemar_pair(bc([1] * 20), other)
+    assert V(a_iii=False) == (EV.V_ROLL, EV.V_WORLD)
+    assert V(a_iii_close=False) == (EV.V_WORLD, EV.V_ROLL)
 
 
 def test_spearman_and_ranking():

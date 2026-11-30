@@ -1,7 +1,7 @@
 """Web export of the R9 pixel world model (`slots`, amendment #31): the
 forecast the page draws and the chooser it holds back. The checkpoint is
 an argument; everything else comes from the lab code
-(toy_wm/wm/model.py, research/artifacts/r9h_chooser.py's `wm:` path).
+(toy_wm/wm/model.py, toy_wm/wm/chooser.py).
 scripts/export_web.py and scripts/export_lang_web.py are not touched and
 none of their files are written.
 
@@ -25,7 +25,7 @@ web/public/model/wm/ (gitignored; stale *.onnx there are removed first)
                    gate results with their tolerances
   <id>_encode.onnx obs_t, obs_tm1 float32 [1,OBS_PX,OBS_PX,3] (raw 0-255),
                    proprio float32 [1,4] (raw: eff_x, eff_z, grip_prev,
-                   latched) -> z [1,391] (SlotsWorldModel.encode),
+                   latched) -> z [1,391] (WorldModel.encode),
                    read [1,11] (its read-out of z); normalisation inside
                    (dataset.norm_pixels / norm_proprio)
   <id>_roll.onnx   z [B,391], actions float32 [B,8,3] (executed actions:
@@ -39,23 +39,23 @@ each set; for a set whose episodes carry an `arrange` kind, the first
 episode of each kind). Per row: frame t and frame t-1 (t-1 = t at t = 0,
 as the evaluator), raw proprio, the instruction ids, the instructed
 colour, the other object's colour (`base_color`), the goal kind (tile |
-ped | obj) and the lab's goal point (r9h_chooser.goal_of; null for a
+ped | obj) and the lab's goal point (chooser.goal_of; null for a
 stack, whose goal moves with the base: R9 #44), the per-candidate goal
-points the score measured to (`goals`, r9h_chooser.goal_at on each
+points the score measured to (`goals`, chooser.goal_at on each
 candidate's forecast: the fixed point repeated for a tile or the
 pedestal, the top of the forecast base for a stack), and from the lab
-code: z and its read-out; K candidate plans drawn as r9h_chooser draws
+code: z and its read-out; K candidate plans drawn as the chooser draws
 them (policy --policy-ckpt, candidate 0 from the noise stream of record,
 candidate j from `.../cand{j}/...`, one batched DDIM-10 call) with their
 x_T; each candidate's z8 and read8 (binarised first 8 steps); the lab's
-positions (r9h_chooser.wm_positions: obj_x, obj_z, eff_x, eff_z, base_x,
+positions (chooser.wm_positions: obj_x, obj_z, eff_x, eff_z, base_x,
 base_z per candidate), scores (score_of) and the chosen
 index; and the recorded executed actions t..t+8 with their read8. Frames
 are stored once (a table indexed by the rows).
 
 Gates (the export fails loudly): ORT vs torch on z / read (encode) and on
 z8 / read8 at B = 1 and B = K (roll) below PARITY_TOL in normalised
-units; the ORT forecast in world units vs r9h_chooser.wm_positions below
+units; the ORT forecast in world units vs chooser.wm_positions below
 POS_TOL_U; the ORT forecast's chosen index equal to the lab's on every
 row. No simulator state enters any graph: the inputs are frames,
 proprioception and actions (priv_state is not read by this script).
@@ -66,7 +66,6 @@ import base64
 import glob
 import hashlib
 import json
-import math
 import os
 import sys
 
@@ -74,18 +73,17 @@ import numpy as np
 import torch
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(REPO, "research", "artifacts"))
 sys.path.insert(0, os.path.join(REPO, "scripts"))
 
-import r9h_chooser as H                                         # noqa: E402
 from export_web import load_model as load_policy               # noqa: E402
 from toy_wm.data.collect import any_scene_from_dict            # noqa: E402
 from toy_wm.train.dataset import instr_ids                     # noqa: E402
 from toy_wm.train.model import DDIM_STEPS                      # noqa: E402
 from toy_wm.train.policy import MASK63                         # noqa: E402
+from toy_wm.wm import chooser as H                             # noqa: E402
 from toy_wm.wm import evaluate as EV                           # noqa: E402
 from toy_wm.wm import slots as SL                              # noqa: E402
-from toy_wm.wm.model import SLOTS, load_checkpoint             # noqa: E402
+from toy_wm.wm.model import load_checkpoint                    # noqa: E402
 from toy_wm.wm.state import CHUNK, POS_SCALE, STATE_DIM, STATE_OBJ  # noqa: E402
 from toy_wm.world.constants import CONSTANTS, CONSTANTS_HASH, WORLD_VERSION  # noqa: E402
 from toy_wm.world.raster import OBS_PX                         # noqa: E402
@@ -146,7 +144,7 @@ def b64(a: np.ndarray) -> str:
 
 def binarise(plans: np.ndarray, steps: int) -> np.ndarray:
     """[K, >= steps, 3] -> float32 [K, steps, 3], grip at 0.5 as
-    r9h_chooser.binarised (dx, dz untouched)."""
+    chooser.binarised (dx, dz untouched)."""
     return np.stack([H.binarised(p[:steps]) for p in plans]).astype(np.float32)
 
 
@@ -204,7 +202,7 @@ def frame_rows(d: str, label: str, picks: list, frames: list) -> list:
 
 
 def lab_candidates(policy, row: dict, k: int) -> tuple:
-    """K candidates as r9h_chooser.Chooser._replan draws them at re-plan
+    """K candidates as chooser.draw_candidates draws them at re-plan
     t // 8 of the episode's seed path: x_T [K,3,16] and chunks [K,16,3]."""
     from toy_wm.train.dataset import norm_pixels, norm_proprio
     sp0 = row["seed_path"]
@@ -229,10 +227,9 @@ def lab_candidates(policy, row: dict, k: int) -> tuple:
 
 
 def lab_choice(pos: np.ndarray, scene, c) -> tuple:
-    """r9h_chooser's scores and choice from positions [K, 4]."""
+    """the chooser's scores and choice from positions [K, 4]."""
     scores = [H.score_of(tuple(p), scene, c) for p in pos]
-    best = min(range(len(scores)), key=lambda j: (scores[j][0], scores[j][1], j))
-    return scores, best
+    return scores, H.best_of(scores)
 
 
 # ------------------------------------------------------------------ export
@@ -294,8 +291,6 @@ def main():
         os.remove(stale)
 
     model, ck = load_checkpoint(a.ckpt, "cpu")
-    if model.cfg.variant != SLOTS:
-        raise SystemExit(f"{a.ckpt}: variant {model.cfg.variant!r}; this export is for {SLOTS!r}")
     policy, pck, _ = load_policy(a.policy_ckpt)
     if policy.cfg.horizon < ROLL_STEPS:
         raise SystemExit("policy horizon shorter than the roll")
@@ -346,7 +341,7 @@ def main():
                           float(np.abs(z8_1 - z8_t[:1]).max()))
         worst["read8"] = max(worst["read8"], float(np.abs(read8_o - read8_t).max()),
                              float(np.abs(read8_1 - read8_t[:1]).max()))
-        # the lab's own forecast and choice (r9h_chooser's wm: path)
+        # the lab's own forecast and choice (toy_wm/wm/chooser.py)
         pos_lab = np.asarray(H.wm_positions(model, r["frame"], r["prev"], r["proprio"],
                                             scene, chunks[:, :ROLL_STEPS], "cpu"))
         pos_ort = denorm(read8_o[:, H.read_columns(scene)])

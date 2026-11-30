@@ -1,13 +1,10 @@
-"""R9 pixel world model `slots` (amendment #28; toy_wm/wm/model.py
-SlotsWorldModel, toy_wm/wm/slots.py): shapes and latent layout, presence
-masking, the label / input separation, strict config, a few optimisation
-steps, the state oracle's equivalence with the pre-#28 code, and the
-chooser's pixel forecast."""
+"""R9 pixel world model (amendment #28; toy_wm/wm/model.py,
+toy_wm/wm/slots.py): shapes and latent layout, presence
+masking, the label / input separation, a few optimisation
+steps, and the chooser's pixel forecast."""
 
 import dataclasses
-import importlib.util
 import os
-import sys
 
 import numpy as np
 import pytest
@@ -15,18 +12,12 @@ import pytest
 torch = pytest.importorskip("torch")
 
 from toy_wm.data.collect import run_collection  # noqa: E402
+from toy_wm.wm import chooser as H  # noqa: E402
 from toy_wm.wm import slots as SL  # noqa: E402
 from toy_wm.wm.dataset import load_wm_corpus  # noqa: E402
-from toy_wm.wm.model import (SLOTS_LOSS_PARTS, SlotsWorldModel,  # noqa: E402
-                             WMConfig, WorldModel, build_model,
-                             config_from_dict, config_to_dict,
-                             load_checkpoint, predictor_params,
-                             save_checkpoint, wm_config)
+from toy_wm.wm.model import (LOSS_PARTS, WorldModel,  # noqa: E402
+                             predictor_params, wm_config)
 from toy_wm.wm.state import CHUNK, STATE_DIM, UNROLL, norm_pos  # noqa: E402
-from toy_wm.world.raster import OBS_PX  # noqa: E402
-
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FIXTURE = os.path.join(ROOT, "tests", "fixtures", "r9_oracle_slots_ref.pt")
 
 
 @pytest.fixture(scope="module")
@@ -45,7 +36,7 @@ def ds(corpus):
 
 def _model(seed):
     torch.manual_seed(seed)
-    return build_model(wm_config("slots"))
+    return WorldModel(wm_config())
 
 
 def _loud(m):
@@ -58,10 +49,8 @@ def _loud(m):
 
 def test_build_and_sizes():
     m = _model(0)
-    assert isinstance(m, SlotsWorldModel) and m.cfg.variant == "slots"
     assert SL.LATENT == 391 and SL.N_ENT == 6 and SL.TOK == 64
-    assert not m.rel and len(m.rounds) == SL.ROUNDS == 2
-    assert not hasattr(m, "pred_mlp") and not hasattr(m, "readout_mlp")
+    assert len(m.rounds) == SL.ROUNDS == 2
     lin = [q for q in m.ent_head if isinstance(q, torch.nn.Linear)]
     assert [q.in_features for q in lin] + [lin[-1].out_features] == \
         [128, 256, 6 * 64 + 4 + 1]
@@ -73,8 +62,8 @@ def test_build_and_sizes():
         [64 + 128 + 3, 256, 256, 64]
     assert predictor_params(m) == sum(q.numel()
                                       for q in m.rounds.parameters())
-    assert m.loss_parts == SLOTS_LOSS_PARTS
-    # the FiLM generators are frozen and zero, as every variant
+    assert m.loss_parts == LOSS_PARTS
+    # the FiLM generators are frozen and zero
     for gen in (m.trunk.film_obj, m.trunk.film_dest):
         assert all(not q.requires_grad for q in gen.parameters())
         assert float(gen[2].weight.abs().sum()) == 0.0
@@ -121,8 +110,9 @@ def test_tokens_are_scaled_by_own_soft_presence(ds):
     m = _model(2)
     b = ds.batch(torch.arange(2), CHUNK)
     inp = b["inputs"]
-    cond = WorldModel.encode(m, inp["obs_t"][:, 0], inp["obs_tm1"][:, 0],
-                             inp["proprio"][:, 0])
+    cond = m.trunk(inp["obs_t"][:, 0], inp["obs_tm1"][:, 0],
+                   inp["proprio"][:, 0],
+                   torch.zeros(2, m.cfg.film_dim))["cond"]
     h = m.ent_head(cond)
     raw = h[:, :6 * 64].reshape(2, 6, 64)
     sig = torch.sigmoid(h[:, 6 * 64:6 * 64 + 4])
@@ -185,7 +175,7 @@ def test_labels_never_reach_the_model(ds):
     m = _loud(_model(5))
     b = ds.batch(torch.arange(4), CHUNK)
     g = torch.Generator().manual_seed(2)
-    # (the mask also selects the forecast entries, as for every variant:
+    # (the mask also selects the forecast entries:
     # it is kept here and changed below, where only presence may move)
     bad = {**b, "labels": {
         "state": torch.rand(b["labels"]["state"].shape, generator=g),
@@ -253,7 +243,7 @@ def test_loss_terms_and_masks(ds):
     b = ds.batch(full, CHUNK)                        # one valid point each
     assert b["valid"][:, 0].all() and not b["valid"][:, 1:].any()
     total, parts = m.loss(b)
-    assert set(parts) == set(SLOTS_LOSS_PARTS)
+    assert set(parts) == set(LOSS_PARTS)
     assert torch.allclose(total, parts["read"] + parts["forecast"]
                           + 0.1 * parts["latent"] + parts["presence"]
                           + parts["ped"])
@@ -287,90 +277,16 @@ def test_a_few_steps_lower_the_loss(ds):
         assert float(parts[k]) < first[k]
 
 
-def test_strict_config_and_checkpoint(tmp_path, ds):
-    d = config_to_dict(wm_config("slots"))
-    assert config_from_dict(d) == wm_config("slots")
-    with pytest.raises(TypeError):
-        config_from_dict({**d, "tok": 64})
-    with pytest.raises(TypeError):
-        config_from_dict({k: v for k, v in d.items() if k != "sup_every"})
-    for bad in ({**d, "pred_hidden": 512}, {**d, "sup_every": 4},
-                {**d, "pred_step": 8}, {**d, "cond_dim": 64}):
-        with pytest.raises(ValueError, match="pinned"):
-            config_from_dict(bad)
-    with pytest.raises(ValueError):
-        WorldModel(wm_config("slots"))           # the flat class refuses it
-    with pytest.raises(ValueError):
-        SlotsWorldModel(wm_config("step_wide"))
-    with pytest.raises(ValueError, match="pinned"):
-        SlotsWorldModel(WMConfig(**{**d, "pred_layers": 3}))
-    m = _model(8).eval()
-    path = str(tmp_path / "ckpt.pt")
-    save_checkpoint(path, m, {"step": 1, "seed": 0, "corpora": ["x"],
-                              "corpus_report": {}})
-    m2, ck = load_checkpoint(path, "cpu")
-    assert isinstance(m2, SlotsWorldModel) and ck["config"]["variant"] == "slots"
-    b = ds.batch(torch.arange(2), CHUNK)
-    with torch.no_grad():
-        assert torch.equal(m.loss(b)[0], m2.loss(b)[0])
-    # a slots state dict does not load into another variant's config
-    ck2 = torch.load(path, weights_only=False)
-    ck2["config"] = config_to_dict(wm_config("step_wide"))
-    p2 = str(tmp_path / "bad.pt")
-    torch.save(ck2, p2)
-    with pytest.raises(RuntimeError):
-        load_checkpoint(p2, "cpu")
-
-
-def _load(name, rel):
-    path = os.path.join(ROOT, rel)
-    spec = importlib.util.spec_from_file_location(name, path)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def test_oracle_slots_equal_the_pre_28_code():
-    """The oracle's slots / slots_rel arches built from toy_wm/wm/slots.py
-    give, from the same seeded init, the outputs the oracle script gave
-    before the step moved into the package (fixture written from that
-    code at git e21235b): same state-dict keys, same encode, read-out and
-    roll."""
-    sys.path.insert(0, os.path.join(ROOT, "research", "artifacts"))
-    try:
-        O = _load("r9d_oracle_t", "research/artifacts/r9d_oracle.py")
-    finally:
-        sys.path.pop(0)
-    ref = torch.load(FIXTURE, weights_only=False)
-    torch.set_num_threads(1)
-    for arch in ("slots", "slots_rel"):
-        torch.manual_seed(0)
-        m = O.build_model(arch, 8).eval()
-        with torch.no_grad():
-            for q in m.rounds.parameters():
-                q.mul_(1.5)
-        r = ref[arch]
-        assert sorted(m.state_dict().keys()) == r["keys"]
-        with torch.no_grad():
-            z = m.encode_raw(r["ft"], r["fm"], None)
-            zr = m.rollout(z, r["acts"])
-            for got, want in ((z, r["z"]), (m.readout(z), r["r0"]),
-                              (zr, r["zr"]), (m.readout(zr), r["rr"])):
-                assert torch.allclose(got, want, rtol=0, atol=1e-6)
-
-
 def test_chooser_wm_forecast_is_the_evaluators_roll(ds):
-    """r9h_chooser's wm forecast = encode_raw of (frame t, frame t-1,
+    """The chooser's wm forecast = encode_raw of (frame t, frame t-1,
     proprio) rolled with each binarised plan, read at the instructed
     colour's slot, the effector and the other object's slot (#44)."""
     import types
-    sys.path.insert(0, os.path.join(ROOT, "research", "artifacts"))
-    try:
-        H = _load("r9h_chooser_t", "research/artifacts/r9h_chooser.py")
-    finally:
-        sys.path.pop(0)
-    assert H.parse_forecast("wm:a/ckpt.pt") == ("wm", ["a/ckpt.pt"])
+    assert H.parse_forecast("wm:a/ckpt.pt") == ("wm", "a/ckpt.pt")
+    assert H.parse_forecast("sim") == ("sim", None)
+    for bad in ("kin", "wm:", "oracle:x.pt"):
+        with pytest.raises(SystemExit):
+            H.parse_forecast(bad)
     m = _loud(_model(9)).eval()
     f = int(ds.anchor_frame[5])
     frame = ds.frames[f].numpy()

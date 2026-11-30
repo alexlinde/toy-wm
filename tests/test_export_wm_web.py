@@ -1,6 +1,6 @@
 """scripts/export_wm_web.py's pure parts (R9 #31): the two export graphs
 are the lab's own calls (encode_raw + read-out; rollout over one CHUNK +
-read-out, the evaluator's roll), the grip is binarised as r9h_chooser
+read-out, the evaluator's roll), the grip is binarised as the chooser
 does, and the --sets parser refuses malformed entries. On a seeded
 random-init `slots` model; no ONNX here (the exporter gates ORT parity)."""
 
@@ -13,7 +13,7 @@ import pytest
 import torch
 
 from toy_wm.wm import evaluate as EV
-from toy_wm.wm.model import build_model, wm_config
+from toy_wm.wm.model import WorldModel, wm_config
 from toy_wm.world.raster import OBS_PX
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -39,7 +39,7 @@ def X():
 def test_graphs_are_the_lab_calls(X):
     torch.manual_seed(0)
     torch.set_num_threads(1)
-    m = build_model(wm_config("slots")).eval()
+    m = WorldModel(wm_config()).eval()
     g = np.random.RandomState(0)
     ft = g.randint(0, 256, (1, OBS_PX, OBS_PX, 3)).astype(np.uint8)
     fm = g.randint(0, 256, (1, OBS_PX, OBS_PX, 3)).astype(np.uint8)

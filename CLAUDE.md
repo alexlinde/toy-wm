@@ -25,7 +25,7 @@ research/ before designing anything (LEARNINGS B11).
 ## Commands
 
 ```bash
-uv run python -m pytest                       # ~80 s, must stay green
+uv run python -m pytest                       # several minutes, must stay green
 uv run python scripts/make_suites.py --out-dir suites
 # demos (world v6: a block has a flat top, so a ball or a block can rest
 # on a block; R9 #44). --task commanded|commanded_rec|commanded2; --bands
@@ -62,6 +62,8 @@ uv run python -m toy_wm.train.train --demos instr:runs/DIR \
 # checkpoint whose destination embedding was grown by
 # scripts/grow_dest_emb.py; its sets and steps are in those amendments,
 # its chain is research/artifacts/r9t_chain.sh.
+# world model: trainer toy_wm.wm.train, evaluator toy_wm.wm.evaluate, the
+# page's switch (wm picks among the policy's plans) toy_wm.wm.chooser.
 ```
 
 ## Iron rules (each one paid for upstream — see LEARNINGS)
@@ -75,8 +77,8 @@ uv run python -m toy_wm.train.train --demos instr:runs/DIR \
   evaluation truth it may supply TRAINING LABELS, only for quantities
   a single frame shows (SPEC §9); anything else needs an amendment.
   One scoped exception is recorded: the R9 state-oracle probe (R9
-  design #11), an evaluation reference in `research/artifacts`, never
-  a model of record, a label source or a teacher.
+  design #11), an evaluation reference, never a model of record, a
+  label source or a teacher; its code is at tag `wm-v2`.
 - No default parameter values outside argparse (AST-linted by tests).
   Missing inputs fail loudly.
 - No videos → no trust: every collection/training round runs the 20+20

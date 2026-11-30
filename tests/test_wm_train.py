@@ -1,6 +1,6 @@
 """R9 world-model data selection (DIR@N), executed actions, refusals, shake
 masking (amendment #5), and the trainer CLI (toy_wm/wm/train.py) on a tiny
-fixture corpus, for every predictor variant (amendment #8)."""
+fixture corpus."""
 
 import json
 import os
@@ -18,7 +18,7 @@ from toy_wm.data.schema import read_episode  # noqa: E402
 from toy_wm.wm.dataset import (WMDataset, anchor_free_steps,  # noqa: E402
                                anchor_jvalid, load_wm_corpus,
                                parse_corpus_spec)
-from toy_wm.wm.model import (HORIZON, VARIANTS, load_checkpoint,  # noqa: E402
+from toy_wm.wm.model import (HORIZON, LOSS_PARTS, load_checkpoint,  # noqa: E402
                              predictor_params, wm_config)
 from toy_wm.world.rng import seed_from_path  # noqa: E402
 from toy_wm.wm.state import CHUNK, UNROLL  # noqa: E402
@@ -178,7 +178,7 @@ def test_shaken_episode_masks_forecast_points(corpus, tmp_path):
     b = ds.batch(torch.tensor([i4]), CHUNK)
     assert b["valid"][0].tolist() == [1.0, 1.0, 0.0, 0.0]
     assert not b["inputs"]["actions"][0, CHUNK * 2:].any()
-    # step_dense spacing: t + 4j valid for 4j <= 16 (j = 1..4), masked after
+    # a 4-step spacing: t + 4j valid for 4j <= 16 (j = 1..4), masked after
     b4 = ds.batch(torch.tensor([i4]), 4)
     assert b4["valid"][0].tolist() == [1.0] * 4 + [0.0] * 4
     assert not b4["inputs"]["actions"][0, 16:].any()
@@ -207,10 +207,9 @@ def test_driver_phase_shake_masks_nothing(corpus, tmp_path):
     assert torch.equal(ds.anchor_jvalid, ds0.anchor_jvalid)
 
 
-def _train(demos, out, steps, lr, log_every, seed, variant):
+def _train(demos, out, steps, lr, log_every, seed):
     from toy_wm.wm import train
-    argv = ["train.py", "--variant", variant, "--demos", demos,
-            "--steps", str(steps),
+    argv = ["train.py", "--demos", demos, "--steps", str(steps),
             "--batch", "8", "--seed", str(seed), "--lr", lr,
             "--warmup", "5", "--device", "cpu", "--out", out,
             "--log-every", str(log_every), "--compile", "none",
@@ -223,14 +222,11 @@ def _train(demos, out, steps, lr, log_every, seed, variant):
         sys.argv = old
 
 
-@pytest.mark.parametrize("variant", VARIANTS)
 def test_short_run_lowers_loss_and_writes_outputs(corpus, pert_corpus,
-                                                  tmp_path, monkeypatch,
-                                                  variant):
+                                                  tmp_path, monkeypatch):
     out = str(tmp_path / "run")
     demos = f"{corpus}@3,{pert_corpus}"
-    # record the anchor draws: the same for every variant (the seeded
-    # generator, independent of the variant)
+    # record the anchor draws: the seeded generator's, nothing else
     drawn = []
     real_draw = WMDataset.draw
 
@@ -239,7 +235,7 @@ def test_short_run_lowers_loss_and_writes_outputs(corpus, pert_corpus,
         drawn.append(idx.clone())
         return idx
     monkeypatch.setattr(WMDataset, "draw", rec_draw)
-    _train(demos, out, 40, "1e-3", 10, 0, variant)
+    _train(demos, out, 40, "1e-3", 10, 0)
     g = torch.Generator().manual_seed(seed_from_path("train/wm/0")
                                       & ((1 << 63) - 1))
     n_anchors = load_wm_corpus(demos.split(","), "cpu")[1]["anchors"]
@@ -249,13 +245,11 @@ def test_short_run_lowers_loss_and_writes_outputs(corpus, pert_corpus,
     rows = [json.loads(ln) for ln in open(os.path.join(out,
                                                        "train_log.jsonl"))]
     assert [r["step"] for r in rows] == [10, 20, 30, 40]
-    extra = ("presence", "ped") if variant == "slots" else ()
     for r in rows:
-        assert {"total", "read", "forecast", "latent", "seconds",
-                "steps_per_s", *extra} <= set(r)
+        assert {"total", "seconds", "steps_per_s", *LOSS_PARTS} <= set(r)
         assert r["total"] == pytest.approx(
             r["read"] + r["forecast"] + 0.1 * r["latent"]
-            + sum(r[k] for k in extra), rel=1e-5)
+            + r["presence"] + r["ped"], rel=1e-5)
     assert rows[-1]["total"] < rows[0]["total"]
     assert rows[-1]["read"] < rows[0]["read"]
     with open(os.path.join(out, "train_done.json")) as f:
@@ -263,47 +257,29 @@ def test_short_run_lowers_loss_and_writes_outputs(corpus, pert_corpus,
     assert done["steps"] == 40
     assert done["final_loss_parts"]["total"] == rows[-1]["total"]
     assert done["dataset"]["episodes"] == 5
-    assert done["variant"] == variant
-    assert done["config"]["variant"] == variant
+    assert done["variant"] == done["config"]["variant"] == "slots"
     model, ck = load_checkpoint(os.path.join(out, "ckpt.pt"), "cpu")
-    assert model.cfg == wm_config(variant)
-    assert ck["step"] == 40 and ck["seed"] == 0 and ck["variant"] == variant
+    assert model.cfg == wm_config()
+    assert ck["step"] == 40 and ck["seed"] == 0 and ck["variant"] == "slots"
     assert ck["corpora"] == demos.split(",")
     n_all = sum(q.numel() for q in model.parameters())
     n_tr = sum(q.numel() for q in model.parameters() if q.requires_grad)
     n_pr = predictor_params(model)
-    assert n_pr == sum(q.numel() for q in (
-        model.rounds if variant == "slots" else model.pred_mlp).parameters())
+    assert n_pr == sum(q.numel() for q in model.rounds.parameters())
     assert (done["n_params"], done["n_trainable"],
             done["n_predictor_params"]) == (n_all, n_tr, n_pr)
     assert (ck["n_params"], ck["n_trainable"],
             ck["n_predictor_params"]) == (n_all, n_tr, n_pr)
     # refuses to start over an existing run
     with pytest.raises(SystemExit, match="exists"):
-        _train(demos, out, 40, "1e-3", 10, 0, variant)
-
-
-def test_variant_is_required_and_pinned(corpus, tmp_path):
-    from toy_wm.wm import train
-    old = sys.argv
-    for extra in ([], ["--variant", "step_dense_wide"]):
-        sys.argv = ["train.py", *extra, "--demos", corpus, "--steps", "1",
-                    "--batch", "2", "--seed", "0", "--lr", "1e-3",
-                    "--warmup", "1", "--device", "cpu", "--out",
-                    str(tmp_path / "x"), "--log-every", "1",
-                    "--compile", "none", "--tf32", "off"]
-        try:
-            with pytest.raises(SystemExit):
-                train.main()
-        finally:
-            sys.argv = old
+        _train(demos, out, 40, "1e-3", 10, 0)
 
 
 def test_training_is_deterministic(corpus, tmp_path):
     a, b, c = (str(tmp_path / k) for k in "abc")
-    _train(f"{corpus}@2", a, 3, "1e-3", 3, 0, "step")
-    _train(f"{corpus}@2", b, 3, "1e-3", 3, 0, "step")
-    _train(f"{corpus}@2", c, 3, "1e-3", 3, 1, "step")
+    _train(f"{corpus}@2", a, 3, "1e-3", 3, 0)
+    _train(f"{corpus}@2", b, 3, "1e-3", 3, 0)
+    _train(f"{corpus}@2", c, 3, "1e-3", 3, 1)
     sa = load_checkpoint(os.path.join(a, "ckpt.pt"), "cpu")[1]["model_state"]
     sb = load_checkpoint(os.path.join(b, "ckpt.pt"), "cpu")[1]["model_state"]
     sc = load_checkpoint(os.path.join(c, "ckpt.pt"), "cpu")[1]["model_state"]

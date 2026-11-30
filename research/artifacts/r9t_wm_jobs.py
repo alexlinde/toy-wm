@@ -184,7 +184,7 @@ def build_jobs(a) -> tuple:
         o = f"{wm}/slots_s{k}"
         lane_of[f"slots_s{k}"] = i
         job(f"train_wm_slots_s{k}", "d_train",
-            [py, "-m", "toy_wm.wm.train", "--variant", "slots", "--demos", "{cat:%s}" % cs,
+            [py, "-m", "toy_wm.wm.train", "--demos", "{cat:%s}" % cs,
              "--steps", a.wm_steps, "--batch", "64", "--seed", k, "--lr", "1e-4", "--warmup", "500",
              "--device", "{dev}", "--compile", comp, "--tf32", tf32, "--out", o,
              "--log-every", a.wm_log_every],

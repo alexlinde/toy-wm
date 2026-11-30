@@ -270,7 +270,7 @@ one, two, three reductions). Estimate with the stack additions: ~32-33 GB, likel
 Jobs: 13 collections (host CPU, start at once: the eleven corpus-D sources with their recorded
 commands, embedded in `r9t_wm_jobs.py` and checked equal to the records on the VM; `stack_pol`
 and `stack_pol_shake`, 200 each, on `COLLECT_DEVICE`), the corpus step, the start gate (a host job
-polling `WAIT_FOR`), two trainings (r9m's `train_wm` command, `--variant slots`, 120,000 steps,
+polling `WAIT_FOR`), two trainings (r9m's `train_wm` command, 120,000 steps,
 batch 64, lr 1e-4, warmup 500, `--compile reduce-overhead --tf32 on`, only `--demos` different;
 seed 0 on the first of `CARDS`, seed 1 on the second; r9m's pace check kills a training projected
 past `PACE_MAX_H`). The display read is in chain C (it needs the adopted arm). State
@@ -325,7 +325,7 @@ and the display jobs depend on it, so C can start the moment an arm is adopted. 
   seeds 0-2: sys2 on f5_heldout, f5_recovery, f5x2_heldout, f5_stack; sys2h on f5_heldout,
   f5_recovery, f5_stack. The instruction-id references are `<POL_ROOT>/census/<ARM>_s<POL_SEED>/
   {heldout,nearmiss,stack}` (same card arithmetic as these runs). -> `fin/sys/<arm>_l<k>_<suite>/`.
-- `f_switch` (216): `r9h_chooser.py run`, K = 8, horizon 8, policies `<ARM>_s0..2`, arms k1 /
+- `f_switch` (216): `python -m toy_wm.wm.chooser`, K = 8, horizon 8, policies `<ARM>_s0..2`, arms k1 /
   wm (`wm:$WM`) / sim, sets dist (held-out suite, disturbed), top (held-out, stacked starts),
   stackdist (stack suite, disturbed), 8 scene ranges each. -> `fin/switch/s<k>/<set>_<arm>/p<i>/`.
 - `g_disp` (3): E-arr (`filter_episodes --first 200` over `<POL_ROOT>/census/<ARM>_s<POL_SEED>/

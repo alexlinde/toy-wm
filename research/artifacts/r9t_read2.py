@@ -13,7 +13,7 @@ Layout read (r9t_fin_chain.sh's):
          near-miss censuses of seeds 0-2 and lang/test_f5x2: the existing strata, every #44 knob
          at 0, comparable with #43) and FIN/lang/lang_s<k>_new.json (on the adopted arm's stack
          censuses and lang/test_stack_x2: the new strata, `new_strata`), k = 0, 1, 2.
-  switch FIN/switch/s<k>/<dist|top|stackdist>_<k1|wm|sim>/p*/ (r9h_chooser.py run parts:
+  switch FIN/switch/s<k>/<dist|top|stackdist>_<k1|wm|sim>/p*/ (toy_wm.wm.chooser parts:
          index.json, chooser.json), k = the adopted arm's policy seeds 0-2.
   system FIN/sys/<sys2|sys2h>_l<L>_<suite>/system.json, suites f5_heldout, f5_recovery,
          f5x2_heldout (sys2 only) and f5_stack (both); the instruction-id references are the
@@ -37,7 +37,6 @@ Registered (#44), quoted in RULES:
     test (p < 0.01, higher on every seed) is reported on the disturbed and stacked-start sets.
   SYSTEM: #40's table (r8_p4_sys_read: S-i .. S-iv and the reported lines) with stack rows."""
 import argparse
-import json
 import os
 import sys
 from fractions import Fraction

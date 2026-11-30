@@ -10,7 +10,7 @@ research/artifacts/r9t_fin_chain.sh; read by research/artifacts/r9t_read2.py.
       phrasings, sys2h = unfamiliar), language seeds 0-2, policy <ARM>_s0, suites f5_heldout,
       f5_recovery, f5x2_heldout (sys2 only, as R8) and the stack suite (both); the
       instruction-id references are session 1's censuses of <ARM>_s0;
-  (3) the switch of #38 (#30's test: r9h_chooser.py, K = 8, 8-step score): policies <ARM>_s0..2,
+  (3) the switch of #38 (#30's test: toy_wm.wm.chooser, K = 8, 8-step score): policies <ARM>_s0..2,
       arms k1 (no chooser), wm (the learned chooser, predictor WM), sim (simulator), sets dist
       (held-out suite, disturbed), top (held-out suite, stacked starts) and the new row
       stackdist (the stack suite, disturbed), each split into --chooser-parts scene ranges;
@@ -196,7 +196,7 @@ def build_jobs(a) -> tuple:
                         continue
                     o = f"{F}/switch/s{k}/{s}_{sw}/p{i}"
                     job(f"switch_s{k}_{s}_{sw}_p{i}", "f_switch",
-                        [py, "research/artifacts/r9h_chooser.py", "run", "--k", kk, "--device", "{dev}",
+                        [py, "-m", "toy_wm.wm.chooser", "--k", kk, "--device", "{dev}",
                          "--threads", "1", "--start", lo, "--limit", hi - lo, "--forecast", fc,
                          "--horizon", "8", "--suite", suite, "--arrange", arrange, "--disturb", disturb,
                          "--policy", pol_ckpt(pr, arm, k, a.arm_steps), "--debug", "0", "--out", o],
@@ -254,8 +254,8 @@ def cmd_preflight(a) -> int:
                 extra += [p.split(":", 1)[1] for p in c[i + 1].split(",")]
             elif x == "--forecast" and c[i + 1].startswith("wm:"):
                 extra.append(c[i + 1][3:])
-            elif x == "--policy" and c[1].endswith("r9h_chooser.py"):
-                extra.append(c[i + 1])                     # r9h_chooser takes a bare path
+            elif x == "--policy" and c[2] == "toy_wm.wm.chooser":
+                extra.append(c[i + 1])                     # the chooser takes a bare path
         if "wait_wm" in j["after"]:           # a predictor file: awaited by the gate, not required now
             extra = [p for p in extra if not any(
                 os.path.normpath(p).startswith(os.path.normpath(w) + os.sep) for w in wait_paths)]

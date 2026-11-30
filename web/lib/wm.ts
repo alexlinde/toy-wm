@@ -5,7 +5,7 @@
  * proprioception; never simulator state), encodes it into a 391-number
  * latent, steps the latent 8 control steps per candidate plan and reads
  * object positions out of it. The lab reference is
- * research/artifacts/r9h_chooser.py's `wm:` path (wm_positions); the
+ * toy_wm/wm/chooser.py (wm_positions); the
  * fixture web/fixtures/wm_io.json is written from it.
  *
  *  - WorldModelRunner: the two graphs (encode, 8-step roll; dynamic batch
@@ -32,7 +32,7 @@ import { DEST_OBJ, DEST_PED, N_OBJ_COLORS } from "./scenes4";
 export const WM_LATENT = 391;
 export const WM_STATE_DIM = 11;
 export const WM_ROLL_STEPS = 8;
-/** #20's score rounding (r9h_chooser.CAND_SIZE) */
+/** #20's score rounding (chooser.py CAND_SIZE) */
 export const CAND_SIZE = 0.25;
 
 /** web/public/model/wm/manifest.json (scripts/export_wm_web.py). */
@@ -102,7 +102,7 @@ export function readingOf(read: ArrayLike<number>, r: number): WMReading {
 }
 
 /** The first `steps` actions of a plan ([h][dim]) as executed: dx, dz as
- * drawn, grip binarised at 0.5 (r9h_chooser.binarised). */
+ * drawn, grip binarised at 0.5 (chooser.py binarised). */
 export function binarisedSteps(plan: ArrayLike<number>, steps: number):
     Float32Array {
   if (plan.length < steps * 3) {
@@ -219,7 +219,7 @@ export class WorldModelRunner {
              read8: out["read8"].data as Float32Array };
   }
 
-  /** The forecast of r9h_chooser.wm_positions for every plan ([h][dim],
+  /** The forecast of chooser.py wm_positions for every plan ([h][dim],
    * at least 8 steps; grip binarised here) from what the policy sees. */
   async forecast(frame: Uint8Array, prev: Uint8Array, proprio: Float32Array,
                  plans: ArrayLike<number>[]): Promise<Forecast> {
@@ -241,7 +241,7 @@ export class WorldModelRunner {
   }
 }
 
-// ---- the chooser (R9 #20 / #27; r9h_chooser.score_of) -----------------------
+// ---- the chooser (R9 #20 / #27; chooser.py score_of) -----------------------
 
 /** Python's round() on a float: half to even. */
 export function roundHalfEven(x: number): number {
@@ -263,7 +263,7 @@ export interface GoalScene {
   pedX: number;
 }
 
-/** r9h_chooser.goal_of: the delivered resting point (x, z) of the
+/** chooser.py goal_of: the delivered resting point (x, z) of the
  * instructed object's centre, for instruction ids [object colour,
  * destination: a tile colour id or DEST_PED]; null when the scene has no
  * such object or destination. A stack's resting point moves with the
@@ -288,12 +288,12 @@ export function goalOf(s: GoalScene, instr: number[]):
 export const CHOOSER_POSITIONS = ["obj_x", "obj_z", "eff_x", "eff_z",
                                   "base_x", "base_z"];
 
-/** One plan's positions as the chooser reads them (r9h_chooser
+/** One plan's positions as the chooser reads them (chooser.py
  * wm_positions): (obj_x, obj_z, eff_x, eff_z, base_x, base_z), base =
  * the other object (a stack's base). */
 export type ChooserPos = [number, number, number, number, number, number];
 
-/** r9h_chooser.score_of on pos = (obj_x, obj_z, eff_x, eff_z, ...):
+/** chooser.py score_of on pos = (obj_x, obj_z, eff_x, eff_z, ...):
  * (object to resting point, rounded to CAND_SIZE; gripper to object). */
 export function scoreOf(pos: readonly number[],
                         goal: [number, number]): [number, number] {
@@ -337,7 +337,7 @@ export type PlanScorer = (pos: ChooserPos) => PlanScore;
 /** The chooser's scoring rule for an instruction [object colour,
  * destination] in a scene, selected by destination kind; null when the
  * scene has no such object or destination (the hook then executes plan
- * 0). Tile and pedestal: r9h_chooser.score_of against goalOf's fixed
+ * 0). Tile and pedestal: chooser.py score_of against goalOf's fixed
  * resting point. Stack (research/artifacts/r9t_wm_stack.md): the same
  * score against the resting point on the plan's forecast base
  * (stackGoal). */
@@ -390,7 +390,7 @@ export function chooserPositions(f: Forecast, colour: number, base: number):
   return f.after.map((r) => positionsOf(r, colour, base));
 }
 
-/** r9h_chooser.stack_goal: the resting point of the target on top of the
+/** chooser.py stack_goal: the resting point of the target on top of the
  * FORECAST base (truth.rests_on's geometry): (base_x, base_z +
  * blockHalf + the target's half width). The base of a legal stack is a
  * block. */

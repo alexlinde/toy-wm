@@ -1,11 +1,10 @@
-"""R9 evaluation windows, cases, floors and the §6 arithmetic
-(toy_wm/wm/windows.py, toy_wm/wm/floors.py) on hand-made episodes."""
+"""R9 evaluation windows, cases and the §6 arithmetic
+(toy_wm/wm/windows.py) on hand-made episodes."""
 
 import numpy as np
 import pytest
 
 from toy_wm.wm import windows as W
-from toy_wm.wm.floors import horizon_report, set_report
 
 
 def test_window_anchors():
@@ -169,22 +168,6 @@ def test_branch_stats():
     assert s["n_distinct_cases"] == 1 and s["f_i"] == 1.0
     assert s["n_same_anchors"] == 1 and s["f_ii"] == 0.0
     assert s["f_ii_per_object"] == 0.5
-
-
-def test_floors_report_counts():
-    arrays, meta = _episode(24, 17)
-    c = W.concat_cases([W.episode_cases(arrays, meta, 0, 0)])
-    rep = set_report(c, 1)
-    h8 = rep["horizons"]["8"]
-    n8 = sum(1 for t, h in W.window_anchors(24) if h == 8)
-    assert h8["windows"] == n8
-    assert h8["moved"] + h8["still"] + h8["shake_excluded_cases"] == 2 * n8
-    assert h8["shake_excluded_windows"] == 2       # t = 12, 16
-    assert sum(h8["regime_cases"].values()) == h8["moved"] + h8["still"]
-    f = h8["floors_moved"]
-    assert f["better_median"] == min(f["persist"]["median"],
-                                     f["cv"]["median"])
-    assert horizon_report(W.select(c, c["h"] == 48))["cases"] == 0
 
 
 def test_parse_sets():

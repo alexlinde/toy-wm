@@ -26,7 +26,10 @@ regenerated from the repo at GPU cost.
 JSONs, readers, job generators and chains of closed rungs are no longer in
 `research/artifacts/`; the paths cited below and in the designs resolve at
 tag `wm-v2` (`git show wm-v2:research/artifacts/<file>`). What stays there
-is what produces, evaluates or exports the live system.
+is what produces, evaluates or exports the live system. Also at the tag
+only: the flat predictor variants of amendment #8, the state oracle
+(`r9d_oracle.py`) and the chooser's `kin` / `oracle` / `ens` forecasts; the
+chooser itself (`r9h_chooser.py`) is now `toy_wm/wm/chooser.py`.
 
 ## R9 stacking — a third kind of destination, new scene questions, world v6 — **READ 2026-11-23: STACKING WORKS (592 OF 600 FRESH SCENES ON THE PAGE'S SEED, 1,782 OF 1,800 OVER THREE); NO REGRESSION ON THE EARLIER TASKS; UNSTACKING DEMONSTRATIONS LIFT TAKING A PILE APART FROM 2,706 TO 3,172 OF 3,240; THE PAGE RUNS `stku100_s0` + `r9t_lang_s2` + `r9t_slots_s0`**
 

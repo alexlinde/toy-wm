@@ -1,6 +1,6 @@
 # R9 #44: the world model and the chooser for a stack instruction (note for the web twin)
 
-Lab code: `research/artifacts/r9h_chooser.py` (`goal_at`, `stack_goal`, `score_of`,
+Lab code: `toy_wm/wm/chooser.py` (`goal_at`, `stack_goal`, `score_of`,
 `read_columns`, `wm_positions`), `scripts/export_wm_web.py`. Tests:
 `tests/test_wm_stack.py`.
 
