@@ -1,4 +1,4 @@
-"""R9 world model (toy_wm/wm/model.py, dataset.py): the roll,
+"""World model (toy_wm/wm/model.py, dataset.py): the roll,
 stop-gradient, masking of invalid points, labels, the batch's inputs
 (priv_state never among them), config and checkpoint strictness. The
 structured step's own tests are in test_wm_slots.py."""

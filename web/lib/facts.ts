@@ -1,6 +1,5 @@
 /**
- * Single-frame scene facts: TS twin of toy_wm/lang/facts.py (R8 amendment
- * #9; stacking, R9 amendment #44). What one frame shows: positions,
+ * Single-frame scene facts: TS twin of toy_wm/lang/facts.py. What one frame shows: positions,
  * colours, shapes, what rests on what, whether the grip is closed, which
  * object is held. These are the language layer's LABELS in the lab; on
  * the page they are bookkeeping only (the grammar twin's golden tests and

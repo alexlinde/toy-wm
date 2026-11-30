@@ -1,5 +1,5 @@
-"""Grow a policy checkpoint's destination embedding by one row (R9 design
-#44): 5 destinations + NULL (6 rows) -> 6 destinations + NULL (7 rows).
+"""Grow a policy checkpoint's destination embedding by one row:
+5 destinations + NULL (6 rows) -> 6 destinations + NULL (7 rows).
 Rows 0-4 are copied, the new row 5 (DEST_OBJ, "on the other object") is a
 copy of row 4 (the pedestal's), the NULL row moves from 5 to 6. Applied to
 the model state AND the EMA shadow. The checkpoint carries no optimizer

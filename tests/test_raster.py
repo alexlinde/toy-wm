@@ -1,4 +1,4 @@
-"""World v4 observation (R8 design §3, v4a): OBS_PX x OBS_PX obs, the
+"""The observation: OBS_PX x OBS_PX obs, the
 SS x SS box-downsample of the HI x HI render; 2 px per unit."""
 
 import numpy as np

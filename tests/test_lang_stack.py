@@ -1,4 +1,4 @@
-"""System 2 additions of R9 amendment #44 on hand-built frames: the resting
+"""Language-layer stacking and scene questions on hand-built frames: the resting
 state "on the other object", delivered / finished for a stack clause, the
 stack grammar (object destinations, the refusal `cannot`), what now and done
 with stack clauses, `where` on an object and the what_on / is_on questions,
@@ -257,7 +257,7 @@ def test_generators_round_trip_and_close_the_vocabulary():
 
 
 def test_place_grounding_unchanged_without_stack():
-    """With stack_permille 0 no draw is spent: the pre-#44 sample."""
+    """With stack_permille 0 no draw is spent on stacking."""
     f = _facts(*BALL_ON_BLOCK)
     for j in range(50):
         a = T.gen_grounding(f, rng_for(f"pl/{j}"), "train", 300, 0, 300)

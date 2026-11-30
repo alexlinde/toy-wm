@@ -1,7 +1,6 @@
 """System 2 tokenizer, model, dataset and a tiny end-to-end train + evaluate
 run (toy_wm/lang). The corpus is 7 teacher episodes collected to temp
-dirs (3 commanded + 1 commanded2, --bands all; 3 commanded stack episodes,
-R9 #44)."""
+dirs (3 commanded + 1 commanded2, --bands all; 3 commanded stack episodes)."""
 
 import json
 import os
@@ -29,7 +28,7 @@ MIX = {"grounding": 0.4, "done": 0.3, "question": 0.3}
 #   question_new, question_stacked, whatnow)
 CFG = SampleCfg(0.5, 4.0, 2.0, 4.0, 0, 300, 0, 0, 0, 0, None)
 STACK_BANDS = ["red-obj", "green-obj", "blue-obj", "pink-obj"]
-# the shared sampling flags of train and evaluate (R8 P4 values + #44)
+# the shared sampling flags of train and evaluate (the recipe's values)
 SAMP = ["--done-pos-frac", "0.5", "--done-near-weight", "4",
         "--done-near-band", "2", "--done-contact-weight", "4",
         "--grounding-two-permille", "300", "--whatnow-none-permille", "30",
@@ -152,7 +151,7 @@ def test_whatnow_dataset_balance(corpus, tok):
 
 def test_every_pair_is_asked(corpus, tok):
     """Done and what-now draws ask never-trained pairs too (the option
-    that skipped them was stripped at R8 #23); the done pool is every
+    that skipped them is gone); the done pool is every
     candidate of every frame."""
     cfg = SampleCfg(0.5, 4.0, 2.0, 4.0, 0, 300, 0, 0, 0, 0,
                     WhatnowCfg(100, 500, 0, 500, 0, 300))
@@ -168,10 +167,10 @@ def test_every_pair_is_asked(corpus, tok):
 
 
 def test_stack_draws(corpus, tok):
-    """R9 #44 draws over the corpus (3 stack episodes among 7): stack
+    """Stacking draws over the corpus (3 stack episodes among 7): stack
     grounding with its refusal share, label-balanced stack done, stack
     what-now in both modes with every outcome class, the new question
-    types and the stacked-frame preference; with every #44 knob at 0
+    types and the stacked-frame preference; with every stacking knob at 0
     nothing of it appears."""
     assert len(corpus.stacked_frames) > 0
     cfg = SampleCfg(0.5, 4.0, 2.0, 4.0, 1000, 300, 1000, 300, 1000, 1000,

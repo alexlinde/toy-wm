@@ -1,4 +1,4 @@
-"""R7 amendment #12 (v5: R8 amendment #5): F4 near-miss recovery starts
+"""Near-miss starts
 (recovery_scene4) and the collect `commanded_rec` task."""
 
 import glob

@@ -3,8 +3,8 @@
 Composes the existing sub-teachers, one per instruction pair, executed
 in the given order:
   pedestal goal -> PickPlaceTeacher(ped top)        ("place")
-  stack goal    -> StackTeacher (stack_v1)           ("stack"; R9 design
-                   #44: only as the second clause, "B on A", A a block)
+  stack goal    -> StackTeacher (stack_v1)           ("stack";
+                   only as the second clause, "B on A", A a block)
   tile goal     -> PushTeacher         ("push"), or a
                    PickPlaceTeacher(ground) carry    ("carry"): pair 1
                    by the single-instruction auto4 rule (other object's
@@ -131,7 +131,7 @@ def plan_methods(scene, c: PhysicsConstants) -> tuple:
             out.append("place")
             continue
         if g == "obj":
-            # R9 design #44: "B on A" (always the second clause)
+            # "B on A" (always the second clause)
             out.append("stack")
             continue
         other = 1 - o

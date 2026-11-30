@@ -349,7 +349,7 @@ def replay_demo(d: dict, name: str, k: int) -> Replay:
                   float(np.mean(prog)), float(c.tol_success - max(final)))
 
 
-def episode_meta(d: dict, r: Replay, args_name: str, source: str,
+def episode_meta(d: dict, r: Replay, source: str,
                  page: dict, repo_root: str) -> dict:
     scene = r.scene
     n = len(d["actions"])
@@ -446,7 +446,7 @@ def import_file(path: str, out_dir: str, name: str, include: str) -> int:
                            d["verified"], r.lab_verified,
                            "dropped (not verified)"))
             continue
-        meta = episode_meta(d, r, name, source, doc["page"], repo_root)
+        meta = episode_meta(d, r, source, doc["page"], repo_root)
         ep_id, _ = write_episode(out_dir, r.arrays, meta)
         rows.append({"episode_id": ep_id, "seed_path": meta["seed_path"],
                      "scene_hash": meta["scene_hash"], "band": meta["band"],

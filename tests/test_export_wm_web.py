@@ -1,4 +1,4 @@
-"""scripts/export_wm_web.py's pure parts (R9 #31): the two export graphs
+"""scripts/export_wm_web.py's pure parts: the two export graphs
 are the lab's own calls (encode_raw + read-out; rollout over one CHUNK +
 read-out, the evaluator's roll), the grip is binarised as the chooser
 does, and the --sets parser refuses malformed entries. On a seeded

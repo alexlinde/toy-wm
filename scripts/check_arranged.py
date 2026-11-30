@@ -214,7 +214,7 @@ def check_dir(d: str) -> dict:
 
 
 def main():
-    p = argparse.ArgumentParser(description="R9 #22 arranged-start gate check")
+    p = argparse.ArgumentParser(description="arranged-start check")
     p.add_argument("--dir", action="append", required=True)
     p.add_argument("--out", required=True)
     a = p.parse_args()

@@ -1,4 +1,4 @@
-"""World-model state layout and labels (R9 design §3; pinned there).
+"""World-model state layout and labels (pinned).
 
 The read-out predicts STATE_DIM = 11 numbers per frame:
   [0:8]  per object colour id c (0..3): (xn, zn) of that colour's object,
@@ -7,8 +7,7 @@ The read-out predicts STATE_DIM = 11 numbers per frame:
 Positions are normalised like the policy's (v / 32 - 1).
 
 Labels are read from the stored `priv_state` LABEL SIDE ONLY: object x and
-z of a frame are quantities that single frame shows (SPEC §9; R9 design
-§9 item 2, signed 2026-11-17). priv_state never enters a model input.
+z of a frame are quantities that single frame shows. priv_state never enters a model input.
 The effector entries come from proprioception, which is a model input.
 
 CHUNK control steps are the unit of the public forecast (`predict`); training
@@ -58,7 +57,7 @@ def object_xz_frames(arrays: dict, n_obj: int, n_rows: int) -> np.ndarray:
 
 def object_v_frames(arrays: dict, n_obj: int, n_rows: int) -> np.ndarray:
     """float32 [n_rows, n_obj, 2]: object i's (vx, vz) in u/s. EVALUATION
-    ONLY (the constant-velocity floor of design §6 A-iv); never a label
+    ONLY (the constant-velocity floor); never a label
     and never an input."""
     if "priv_state" not in arrays:
         raise ValueError("object_v_frames: episode has no priv_state")
@@ -100,7 +99,7 @@ def state_targets(sc: dict, obj_xz: np.ndarray, proprio: np.ndarray) -> tuple:
 
 def ped_targets(sc: dict, rows: int) -> np.ndarray:
     """float32 [rows]: the pedestal's x, normalised, for each frame of an
-    episode (the `slots` variant's pedestal label, R9 amendment #28; the
+    episode (the pedestal label; the
     pedestal is drawn in every frame and never moves). Every scene of
     world v5 has one; a scene without `ped_x` refuses."""
     ped = sc.get("ped_x")

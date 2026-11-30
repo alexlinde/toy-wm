@@ -1,7 +1,7 @@
-"""Deterministic pure-numpy rasterizer (design §1; world v4, R8 design §3).
+"""Deterministic pure-numpy rasterizer.
 
 The arena is ARENA_U units square; the observation is OBS_PX x OBS_PX
-(world v4: 128 px, 2 px per unit). Frames are drawn at HI = OBS_PX * SS
+(128 px, 2 px per unit). Frames are drawn at HI = OBS_PX * SS
 (SS x supersample; 256 px) and box-downsampled by SS to the observation;
 the hi-res path is also what the viewer draws. World coords: x right, z up; image
 row 0 is the top of the arena. OBS_PX must be a multiple of ARENA_U.
@@ -13,7 +13,7 @@ import numpy as np
 from toy_wm.world.constants import CONSTANTS, PhysicsConstants
 
 ARENA_U = 64                 # arena width and height, units
-OBS_PX = 128                 # observation side, px (world v4)
+OBS_PX = 128                 # observation side, px
 SS = 2                       # supersample factor of the hi-res render
 HI = OBS_PX * SS             # hi-res side, px
 HI_PER_U = HI / ARENA_U      # hi-res px per unit
@@ -21,12 +21,12 @@ if ARENA_U != CONSTANTS.arena_size or OBS_PX % ARENA_U:
     raise ValueError(f"raster: ARENA_U {ARENA_U} must equal arena_size "
                      f"{CONSTANTS.arena_size} and divide OBS_PX {OBS_PX}")
 
-# Fixed palette (design §1; world v5, R8 amendment #5). Every pair of
+# Fixed palette. Every pair of
 # {background, ground (= pedestal), effector, effector gripping, the 4
 # object colours, the 4 tile colours (constants.tile_colors)} is >= 75
 # apart in RGB in the observation, except grip orange vs the yellow tile
 # (54; they never share a surface: one is the effector, the other ground
-# paint, and they have coexisted since R4). tests/test_f5.py enforces it.
+# paint). tests/test_f5.py enforces it.
 COLOR_BG = (18, 18, 24)
 COLOR_GROUND = (70, 70, 78)
 COLOR_EFFECTOR = (240, 240, 240)
@@ -65,7 +65,7 @@ def draw_scene_hi(c: PhysicsConstants, effector_xz: tuple, grip_closed: bool,
     """Render one frame at HI x HI.
 
     objects: list of dicts {shape, color_idx, x, z, angle} in draw order.
-    tiles: list of (x, rgb) ground-paint columns (world v3; visual only —
+    tiles: list of (x, rgb) ground-paint columns (visual only —
     the engine never sees them), or None.
     """
     img = np.empty((HI, HI, 3), dtype=np.uint8)

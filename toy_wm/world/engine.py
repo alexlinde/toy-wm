@@ -1,4 +1,4 @@
-"""World v2 engine — the owned, bit-exact physics (R3 design §1).
+"""The physics: an owned, bit-exact engine.
 
 THE CROSS-LANGUAGE CONTRACT: this file is the reference; web/lib/
 engine.ts is its line-for-line twin. Rules that make bit-exactness
@@ -323,7 +323,7 @@ class Engine:
     @staticmethod
     def _ball_over_block(a: Body, b: Body) -> bool:
         """Mixed pair with the ball's centre at or above the block's top
-        face (world v6)."""
+        face."""
         ball, blk = (a, b) if a.shape == "ball" else (b, a)
         return ball.z >= blk.z + blk.half
 
@@ -334,7 +334,7 @@ class Engine:
         a = self.bodies[i]
         b = self.bodies[j]
         # AABB-AABB via axis overlap; a ball over a block's top face meets
-        # the face (v6); every other mixed or ball-ball pair as two circles
+        # the face; every other mixed or ball-ball pair as two circles
         if a.shape == "block" and b.shape == "block":
             ox = (a.half + b.half) - abs(b.x - a.x)
             oz = (a.half + b.half) - abs(b.z - a.z)
@@ -349,7 +349,7 @@ class Engine:
                 nz = 1.0 if b.z > a.z else -1.0
                 pen = oz
         elif a.shape != b.shape and self._ball_over_block(a, b):
-            # world v6 (R9 design #44): a ball whose centre is at or above
+            # a ball whose centre is at or above
             # a block's top face meets that face (and its corners), so a
             # block has a flat top. Closest point of the face to the
             # ball's centre; normal from it to the centre.

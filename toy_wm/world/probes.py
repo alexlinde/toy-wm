@@ -1,5 +1,5 @@
-"""Physics probes P1-P4 (design §3): shared by the one-time sweep and the
-test suite. Each probe returns (pass, details)."""
+"""Physics probes P1-P4 (settling, tunnelling, pushing, latching), run by the
+tests. Each probe returns (pass, details)."""
 
 import numpy as np
 

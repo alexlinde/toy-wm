@@ -1,7 +1,6 @@
-"""Evaluation windows, cases and the design §6 arithmetic (R9 design §5-§6).
+"""Evaluation windows, cases and their arithmetic.
 
-Model-free and shared: the floors read (toy_wm/wm/floors.py) and the model
-evaluator use exactly these definitions.
+Model-free; toy_wm/wm/evaluate.py uses exactly these definitions.
 
 A WINDOW of an episode with T actions is (t, h): anchor t in 0, STRIDE,
 2*STRIDE, ... and horizon h in HORIZONS with t + h <= T. A CASE is
@@ -59,7 +58,7 @@ CASE_KEYS = ("episode", "window_id", "t", "h", "obj", "colour", "heldout",
 
 def episode_paths(d: str) -> list:
     """The episode .npz files of a collection directory, sorted by file
-    name (= content-hash id): the episode index order every R9 reader
+    name (= content-hash id): the episode index order every reader
     uses. Raises when there are none."""
     import glob
     import os

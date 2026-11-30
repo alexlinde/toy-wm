@@ -55,7 +55,7 @@ def test_aggregate_all_pass_and_all_fail():
 
 
 def test_v5_finish_rule_tile_and_pedestal():
-    """World v5 (R8 amendment #5): tol_success = tile_half_w = 5 u (the
+    """World v5: tol_success = tile_half_w = 5 u (the
     object's centre over the tile); a pedestal goal also needs the object
     resting on top."""
     from toy_wm.eval.truth import PlaceTracker

@@ -1,4 +1,4 @@
-"""World v5 (R8 design amendment #5): the colour family generalised in
+"""World v5: the colour family generalised in
 place — colour draws appended after the geometry, pairings and the
 never-trained set, the demos-mode --bands selection, the palette."""
 
@@ -119,7 +119,7 @@ def test_generator_objects_clear_tiles_by_7():
 # --------------------------------------------------------------- pairings
 
 def test_pairings_and_never_trained():
-    # world v6 (R9 design #44): 4 tile colours + pedestal + "obj" (a
+    # world v6: 4 tile colours + pedestal + "obj" (a
     # stack) = 6 destinations, 24 pairings; the 4 stack pairings trained
     assert len(PAIRINGS) == 24 and len(set(PAIR_LABELS)) == 24
     assert s4.N_DESTS == 6 and s4.DEST_OBJ == 5 and s4.DEST_PED == 4
@@ -267,7 +267,7 @@ def test_palette_separable_in_the_observation():
     seps = {frozenset((a, b)): math.dist(obs[a], obs[b])
             for a, b in itertools.combinations(obs, 2)}
     # the one exempt pair: grip orange vs the yellow tile (never on the
-    # same surface; kept from R4 on)
+    # same surface)
     exempt = frozenset(("effector_grip", "tile_yellow"))
     assert seps[exempt] >= 50.0, seps[exempt]
     dmin = min(v for k, v in seps.items() if k != exempt)
@@ -287,7 +287,7 @@ def test_rendered_scene_uses_scene_colours():
         assert tuple(C.tile_colors[c]) not in flat
 
 
-# ------------------------------------------------- stacking (R9 design #44)
+# ------------------------------------------------- stacking
 
 def test_stack_binding_legal_only_on_a_block():
     seen = set()

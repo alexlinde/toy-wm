@@ -1,4 +1,4 @@
-"""R9 #44 trainer side: destination id 5 (stack), per-frame base-x
+"""Stacking, trainer side: destination id 5 (stack), per-frame base-x
 labels, the legal-instruction sampler's table, and grow_dest_emb."""
 
 import os

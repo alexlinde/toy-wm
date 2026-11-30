@@ -39,7 +39,7 @@
  * saves it (DemoStore); Discard drops it. Either way the conversation
  * then carries on from the world as it is. A rebuild drops it too.
  *
- * The World model switch (R9 #31; lib/wm.ts) is off by default and
+ * The World model switch (lib/wm.ts) is off by default and
  * nothing of the world model loads until it is first turned on; the
  * driver then loads it at its next step boundary (with the same progress
  * display as the other models). While it is on, a plan hook on the

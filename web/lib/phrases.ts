@@ -34,8 +34,8 @@ export const OBJ_REF_KINDS =
 /** destination reference kinds of a tile / the pedestal (a place clause) */
 export const DEST_REF_KINDS = ["colour", "pedestal", "position",
                                "ped_relative"] as const;
-/** destination reference kinds that name an object (a stack clause, R9
- * amendment #44): the object reference kinds, as destinations */
+/** destination reference kinds that name an object (a stack clause):
+ * the object reference kinds, as destinations */
 export const OBJ_DEST_KINDS = ["obj_colour", "obj_colour_shape", "obj_shape",
                                "obj_position"] as const;
 export type ObjKind = (typeof OBJ_REF_KINDS)[number];
@@ -53,7 +53,7 @@ const isObjDestKind = (k: DestKind): k is ObjDestKind =>
 export const HELDOUT_COMBOS: [ObjKind, DestKind][] = [
   ["shape", "position"], ["position", "ped_relative"],
   ["colour_shape", "ped_relative"], ["position", "colour"]];
-/** the same for stack clauses (amendment #44): 4 of the 16 held out */
+/** the same for stack clauses: 4 of the 16 held out */
 export const HELDOUT_STACK_COMBOS: [ObjKind, DestKind][] = [
   ["shape", "obj_position"], ["position", "obj_colour"],
   ["colour_shape", "obj_shape"], ["colour", "obj_colour_shape"]];
@@ -314,7 +314,7 @@ export interface ChipWorld { xs: number[]; restingOn: string[] }
 
 /**
  * Example prompts for a scene, from tasks.py's templates and trained
- * reference combinations only (R9 #44 included). Do (four): a tile by
+ * reference combinations only. Do (four): a tile by
  * colour, the pedestal by colour + shape, a position reference, and a
  * stack ("put the <colour> <shape> on the <colour> block") where the scene
  * allows one, else a tile by its relation to the pedestal. Two steps

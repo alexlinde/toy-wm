@@ -1,4 +1,4 @@
-"""carry4_v2 — the F4 carry teacher for arranged starts (R9 amendment #22).
+"""carry4_v2 — the F4 carry teacher for arranged starts.
 
 PickPlaceTeacher (carry to the goal surface: ground for tile goals,
 ground + ped_height for pedestal goals) plus ONE rule, a pure stateless

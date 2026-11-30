@@ -1,7 +1,7 @@
-"""R1 trainer CLI (design §5). All value-bearing args required. Prints the
-val-split composition on every run (LEARNINGS A8). Fixed-length training;
+"""Policy trainer CLI. All value-bearing args required. Prints the
+val-split composition on every run. Fixed-length training;
 checkpoints are monitoring artifacts, the FINAL checkpoint (EMA for
-dp_mini) is the evaluated one — no model selection (fidelity diff D7).
+dp_mini) is the evaluated one — no model selection.
 
 One model recipe (train/model.py: dp head, ssm_aux trunk, filmg
 instruction conditioning) and one schedule (linear warm-up, then cosine
@@ -86,7 +86,7 @@ def val_loss(model: PolicyModel, val_ds, batch: int, device: str,
 
 
 def main():
-    p = argparse.ArgumentParser(description="toy-wm R1 trainer")
+    p = argparse.ArgumentParser(description="toy-wm policy trainer")
     p.add_argument("--demos", required=True,
                    help="famId:dir[,famId:dir...] e.g. 0:runs/c_push,1:runs/c2")
     p.add_argument("--steps", type=int, required=True)
@@ -101,13 +101,13 @@ def main():
     p.add_argument("--horizon", type=int, required=True,
                    help="T_p; deploy executes T_p/2 (chunk lever a)")
     p.add_argument("--init-ckpt", default="",
-                   help="R6: init model+EMA from this ckpt (fresh optimizer); "
+                   help="init model+EMA from this ckpt (fresh optimizer); "
                         "refuses an arch/config mismatch")
     p.add_argument("--train-only-demos", default="",
                    help="famId:dir[,...] corpora whose successes go to "
-                        "train ONLY (never val); R6 own rollouts")
+                        "train ONLY (never val)")
     p.add_argument("--cotrain-ground", type=int, default=0,
-                   help="R8 #38: K batch samples/step also run under a "
+                   help="K batch samples/step also run under a "
                         "random instruction of their scene (grounding loss "
                         "only, current-position targets)")
     a = p.parse_args()
@@ -170,7 +170,7 @@ def main():
     ema = EMA(model)
     if init_ema is not None:
         # init ckpt was loaded to CPU; the shadow must live on the model's
-        # device (R6 A3 crash 2026-11-07: cuda model vs cpu shadow).
+        # device.
         ema.shadow = {k: v.detach().clone().to(a.device)
                       for k, v in init_ema.items()}
 

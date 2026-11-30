@@ -17,13 +17,13 @@ def test_build_suite_deterministic():
 
 
 # ---- the committed world-v5 suites: stored results are keyed to these
-# files. Pinned at world v5 (2026-11-15, R8 amendment #5): new scenes
+# files. Pinned at world v5 (2026-11-15): new scenes
 # (colour draws, OBJ_TILE_CLEAR 7, near-miss offsets 7-12 u), scene dicts
 # v=5 with tile_colors / band (pairing label) / heldout, 180-scene
 # held-out census; the F4 suites were deleted. Re-pinned 2026-11-15 when
 # the retired `marker` key left scene dicts and suite headers (scenes,
 # ids, order and every other field unchanged; scene hashes move).
-# Re-pinned 2026-11-23 at world v6 (R9 design #44): suite headers carry
+# Re-pinned 2026-11-23 at world v6: suite headers carry
 # the world version and constants hash (every row and scene hash
 # unchanged); the stacking census suite_f5_stack_v1 added.
 KEPT_SUITE_SHA = {

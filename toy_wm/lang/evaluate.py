@@ -1,5 +1,4 @@
-"""System 2 evaluation by greedy decoding (amendment #9 bars G / D / Q,
-amendment #11 bar N).
+"""Language-layer evaluation by greedy decoding.
 
 On the given corpus dirs, with fixed sample counts and a seed:
 - grounding: half the samples from the trained reference combinations,
@@ -24,12 +23,11 @@ On the given corpus dirs, with fixed sample counts and a seed:
 every block also split by frames from never-trained-pairing episodes vs
 trained ones (`by_episode_pairing`).
 
-EXISTING vs NEW strata (R9 amendment #44). The four blocks above are drawn
-with every #44 knob at 0 (no stack clause, no new question type, no
-stacked-frame preference), which reproduces the pre-#44 draws exactly, so
-they stay comparable with earlier figures. The new strata are drawn on
-their own streams with the stack / new-question share forced to 1000 and
-the other #44 knobs as given:
+PLACEMENT vs STACKING strata ("existing" / "new" in the code). The four
+blocks above are drawn with every stacking knob at 0 (no stack clause, no
+what_on / is_on question, no stacked-frame preference). The stacking strata
+are drawn on their own streams with the stack / new-question share forced to
+1000 and the other stacking knobs as given:
 - stack_grounding (--n-stack-grounding, half trained / half held-out
   stack combinations): exact match per split (all, allowed-only),
   refusals (gold `cannot`: said `cannot`) by reason, `none` when due,
@@ -40,7 +38,7 @@ the other #44 knobs as given:
   and answer kind;
 - where_stacked (--n-where-stacked): `where` asked of an object resting
   on the other object (gold `<colour> <shape>`);
-`new_strata` lists the eight headline numbers the #44 bars read.
+`new_strata` lists the stacking strata's eight headline numbers.
 One JSON.
 
   python -m toy_wm.lang.evaluate --ckpt OUT/best.pt --corpus E1,E2 \\
@@ -100,7 +98,7 @@ def sample_cfg(a, with_whatnow: bool) -> SampleCfg:
 
 
 def existing_cfg(cfg: SampleCfg) -> SampleCfg:
-    """cfg with every amendment-#44 knob at 0: the pre-#44 draws."""
+    """cfg with every stacking knob at 0."""
     return dataclasses.replace(
         cfg, done_stack_permille=0, grounding_stack_permille=0,
         question_new_permille=0, question_stacked_permille=0,
@@ -422,8 +420,7 @@ def new_question_metrics(items: list) -> dict:
 
 
 def new_strata(m: dict) -> dict:
-    """The eight headline numbers the amendment-#44 bars read (>= 97%
-    each); None where the block was not drawn."""
+    """The stacking strata's eight headline numbers; None where the block was not drawn."""
     def get(*path):
         x = m
         for k in path:

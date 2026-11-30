@@ -1,4 +1,4 @@
-"""Episode schema, SCHEMA_VERSION = 1 (design §5).
+"""Episode schema.
 
 One compressed .npz per episode, named by content-hash prefix. priv_state
 is EVAL-ONLY: never a policy input on any rung. created_at is excluded
@@ -12,7 +12,7 @@ import os
 
 import numpy as np
 
-SCHEMA_VERSION = 2   # v2 (R2): adds the per-step `stage` array
+SCHEMA_VERSION = 2   # v2 adds the per-step `stage` array
 
 ARRAY_ORDER = ("obs", "proprio", "actions", "phase", "stage", "priv_state")
 # Optional extra array (burst-perturbed collections): the EXECUTED actions.

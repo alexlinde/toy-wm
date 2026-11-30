@@ -26,7 +26,7 @@ export interface EpisodeStatus {
 
 const f32 = Math.fround;
 
-/** truth.rests_on twin (R9 design #44 / #45), one step: the top body's
+/** truth.rests_on twin, one step: the top body's
  * centre over the base (|x_top - x_base| <= blockHalf) at the height of
  * resting on it (|z_top - (z_base + halfBase + halfTop)| <= 0.5). Read
  * as float32, as the lab's priv_state. */
@@ -41,7 +41,7 @@ export function restsOn(eng: Engine, topIdx: number, baseIdx: number,
  * other object's index and both half widths; null for a ball target. */
 export interface Load { other: number; halfTarget: number; halfOther: number }
 
-/** truth.settled twin (R9 design #45): if the other object rests on the
+/** truth.settled twin: if the other object rests on the
  * (block) target this step, |vx| <= vSettle (a loaded body reads |vz|
  * 0.7-1.0 u/s at the instant the state is read); otherwise the full
  * speed hypot(vx, vz) <= vSettle. */
@@ -73,7 +73,7 @@ export function stackOk(eng: Engine, ti: number, bi: number,
  *  - stack, "obj" (StackTracker): stackOk on the other object, the
  *    distance |x_target - x_base| at current positions.
  * A block target of a tile / pedestal goal settles by `settled` with its
- * load (#45); a ball target keeps the full speed test. The lab feeds the
+ * load; a ball target keeps the full speed test. The lab feeds the
  * float32 priv_state, so positions and speeds are rounded to float32
  * here too. */
 export class CommandTracker {

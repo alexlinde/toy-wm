@@ -1,4 +1,4 @@
-"""Shared visual trunk (R1 design §4; fidelity diff D1).
+"""The policy's and the world model's visual trunk.
 
 Per-frame shared small CNN (GroupNorm; three stride-2 blocks then one
 stride-1 block: an OBS_PX/8 feature map, receptive field 31 px = 15.5 u at
@@ -54,7 +54,7 @@ def _film_generator(in_dim: int) -> nn.Sequential:
 
 
 class Trunk(nn.Module):
-    """Keypoint-COORDINATE trunk (the R1-R6 "ssm" trunk; the ssm_aux
+    """Keypoint-COORDINATE trunk (the "ssm" trunk; the ssm_aux
     variant differs only by an aux head on the cond vector, which lives
     in PolicyModel). Returns the cond vector and the proprio features.
 

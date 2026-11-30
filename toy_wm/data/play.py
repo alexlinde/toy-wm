@@ -1,4 +1,4 @@
-"""play:v1 — a seeded random interaction policy (R9 amendment #5).
+"""play:v1 — a seeded random interaction policy.
 
 NOT a teacher and never imitated: it exists only to produce varied,
 physically rich episodes (pushes, grabs, lifts, carries, drops, throws,

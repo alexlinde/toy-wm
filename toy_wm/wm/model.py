@@ -1,7 +1,5 @@
-"""The R9 pixel world model (design `research/2026-11-17_r9_design.md` §3,
-amendments #14 and #28; every value here is design-pinned, a change is an
-amendment). Its variant name in configs and checkpoints is `slots`; the flat
-one-MLP predictors it replaced (amendment #8) are at tag wm-v2.
+"""The pixel world model. Every value is pinned; a change is an amendment
+(CLAUDE.md). Its variant name in configs and checkpoints is `slots`.
 
   E  encoder: the policy's keypoint Trunk on (frame t, frame t-1,
      proprioception), called with a ZERO FiLM vector (no instruction input:
@@ -29,7 +27,7 @@ all 32 steps (roll_points).
 Inputs and labels are kept apart: the model reads observations,
 proprioception and executed actions (batch["inputs"]) and nothing else;
 the read-out labels (batch["labels"], from `state_targets`, i.e. object
-x/z of a frame from priv_state on the LABEL side, SPEC §9) enter only the
+x/z of a frame from priv_state on the LABEL side) enter only the
 read-out loss term. priv_state is never a model input.
 """
 
@@ -47,12 +45,12 @@ from toy_wm.world.raster import OBS_PX
 from toy_wm.world.scenes4 import N_OBJ_COLORS
 
 ACT_DIM = 3
-LATENT_W = 0.1         # weight of the latent forecast term (design §3)
+LATENT_W = 0.1         # weight of the latent forecast term
 SMOOTH_L1_BETA = 1.0   # smooth-L1 transition point of the latent term
 HORIZON = CHUNK * UNROLL   # control steps of the training roll (32)
 KIND = "wm_r9"         # checkpoint kind tag
-PRESENCE_W = 1.0       # weight of the presence BCE term (amendment #28)
-PED_W = 1.0            # weight of the pedestal-x L1 term (amendment #28)
+PRESENCE_W = 1.0       # weight of the presence BCE term
+PED_W = 1.0            # weight of the pedestal-x L1 term
 VARIANT = "slots"      # the config's and checkpoint's variant name
 LOSS_PARTS = ("read", "forecast", "latent", "presence", "ped")
 if SL.ACT_DIM != ACT_DIM:
@@ -109,7 +107,7 @@ def config_from_dict(d: dict) -> WMConfig:
     bad = {k: (v, getattr(want, k)) for k, v in asdict(cfg).items()
            if getattr(want, k) != v}
     if bad:
-        raise ValueError(f"world-model config differs from the pinned R9 "
+        raise ValueError(f"world-model config differs from the pinned "
                          f"config (got, pinned): {bad}")
     return cfg
 
@@ -212,7 +210,7 @@ class WorldModel(SL.SlotStep, nn.Module):
 
     # ---- training loss -------------------------------------------------
     def loss(self, batch: dict) -> tuple:
-        """Design §3 loss for a batch from toy_wm/wm/dataset.py.
+        """The loss for a batch from toy_wm/wm/dataset.py.
 
         With P = n_sup_points(cfg) and d = cfg.sup_every (the batch must be
         drawn with every = d: ds.batch(idx, cfg.sup_every)):

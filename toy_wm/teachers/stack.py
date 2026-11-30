@@ -1,4 +1,4 @@
-"""stack_v1 — the stacking teacher (R9 design #44): "put the target on
+"""stack_v1 — the stacking teacher: "put the target on
 the other object" (the base, always a block).
 
 The crane of pick_place_v2 with the goal column and surface read from the

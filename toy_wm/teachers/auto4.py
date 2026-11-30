@@ -1,5 +1,4 @@
-"""auto4_v3 — the F4 single-instruction teacher for follow-up starts
-(R9 amendment #34).
+"""auto4_v3 — the F4 single-instruction teacher for follow-up starts.
 
 auto4_v2 (collect._auto4_policy) picks ONE sub-teacher per episode from
 the scene's generated start. That is wrong for a start that is not the

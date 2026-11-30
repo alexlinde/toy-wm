@@ -1,9 +1,9 @@
-"""R9 #44 (stacking, destination `obj`) through the world-model pipeline:
+"""Stacking (destination `obj`) through the world-model pipeline:
 stack episodes through the predictor's dataset, loss, E-branch and
 evaluator; the chooser's score for a stack instruction on synthetic
 forecasts (the resting point on top of the FORECAST base, the same
 Euclidean norm and 0.25 u rounding as the tile and pedestal scores); and
-placement scores bit-identical to the code before #44 on frozen cases."""
+placement scores bit-identical to frozen cases."""
 
 import json
 import math
@@ -102,7 +102,7 @@ def test_stack_refusals():
         H.score_of((0, 0, 0, 0, 10.0, 10.0), fake, C)
 
 
-# score_of on frozen cases, computed with the code BEFORE #44 (positions
+# score_of on frozen cases, computed before stacking existed (positions
 # then had four numbers): (heldout-suite scene index, pos, d hex, g hex)
 OLD_CASES = [
     (0, (22.135, 12.448, 40.452, 8.056), '0x1.e000000000000p+3', '0x1.2d610b8767054p+4'),

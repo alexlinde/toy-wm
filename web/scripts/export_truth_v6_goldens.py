@@ -1,5 +1,5 @@
 """Truth golden cases for the stack rule and the loaded-block settle rule
-(R9 design #44 / #45; web/fixtures/truth_v6_goldens.json).
+(web/fixtures/truth_v6_goldens.json).
 
 Each case: a scene (the fields the TS twin binds instructions on), the
 bound instruction(s) as (object slot, goal slot), and a sequence of engine
@@ -163,7 +163,7 @@ def main():
         cases.append(run_case(name, sc, [(0, "obj")], hold(s0, 15), note,
                               fire))
     # 4. a block delivered to its tile (cyan, tile_a at 30) with a ball
-    #    dropped onto it: the loaded block settles by |vx| (#45)
+    #    dropped onto it: the loaded block settles by |vx|
     on_b = rest_b + hb + hl + 0.4      # 0.4 u above resting on a block
     sc = scene(("block", "ball"), (1, 0), (TILE_A, TILE_A + 1.0))
     st = physics_states(sc, [rest_b, on_b], STEPS)

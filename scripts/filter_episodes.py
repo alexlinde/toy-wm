@@ -15,7 +15,7 @@ Two selection modes, one per call:
 
   --first N                                     (one or more --src, comma separated)
       Keep the first N episodes of each source in file-name order (the
-      content-hash order every R9 reader uses, toy_wm/wm/windows.py
+      content-hash order every reader uses, toy_wm/wm/windows.py
       episode_paths), merged into one directory. Refuses an id that occurs
       in two sources and a source with fewer than N episodes.
 

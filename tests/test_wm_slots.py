@@ -1,4 +1,4 @@
-"""R9 pixel world model (amendment #28; toy_wm/wm/model.py,
+"""Pixel world model (toy_wm/wm/model.py,
 toy_wm/wm/slots.py): shapes and latent layout, presence
 masking, the label / input separation, a few optimisation
 steps, and the chooser's pixel forecast."""
@@ -280,7 +280,7 @@ def test_a_few_steps_lower_the_loss(ds):
 def test_chooser_wm_forecast_is_the_evaluators_roll(ds):
     """The chooser's wm forecast = encode_raw of (frame t, frame t-1,
     proprio) rolled with each binarised plan, read at the instructed
-    colour's slot, the effector and the other object's slot (#44)."""
+    colour's slot, the effector and the other object's slot."""
     import types
     assert H.parse_forecast("wm:a/ckpt.pt") == ("wm", "a/ckpt.pt")
     assert H.parse_forecast("sim") == ("sim", None)

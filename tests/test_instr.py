@@ -348,7 +348,7 @@ def test_film_generators_are_additive_and_both_get_gradient():
             assert w.grad is not None and float(w.grad.abs().sum()) > 0
 
 
-# ------------------------------------------- R8 #38 grounding co-training
+# ------------------------------------------- grounding co-training
 
 def test_alt_instr_tables_match_the_real_binder():
     for sp in ("test/alt/0", "test/alt/1", "test/alt/2"):

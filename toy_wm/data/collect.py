@@ -1,4 +1,4 @@
-"""Collector CLI (design §5, §6). All value-bearing args are required.
+"""Collector CLI. All value-bearing args are required.
 
 Modes:
   suite — roll the policy over every scene of a committed suite
@@ -12,7 +12,7 @@ Modes:
           allowed[i % len(allowed)] among that scene's allowed ones; an
           index with none (or, for commanded_rec, an infeasible
           near-miss) is skipped and counted.
-          Stacking (R9 design #44): `trained`, `heldout` and `all` keep
+          Stacking: `trained`, `heldout` and `all` keep
           their placement-only meanings exactly (the same instruction
           sequence for a namespace as before stacking). The keyword
           `stack` selects a scene's LEGAL stack instructions (the base a
@@ -25,7 +25,7 @@ Modes:
           has no stack instructions.
 
 Failures are recorded, never dropped: success-only filtering is a named
-downstream choice (LEARNINGS A9).
+downstream choice.
 """
 
 import argparse
@@ -58,7 +58,7 @@ from toy_wm.world.scenes4 import (DEST_OBJ, INSTRUCTIONS4X2,
 
 # demos-mode --bands keywords (each used alone). trained / heldout / all:
 # placement instructions only (meanings unchanged by stacking); stack: the
-# scene's legal stack instructions (R9 design #44)
+# scene's legal stack instructions
 BAND_KEYWORDS = ("trained", "heldout", "all", "stack")
 
 
@@ -214,10 +214,10 @@ def make_policy(name: str, seed_path: str, device: str):
     if name == "teacher:auto4_v2":
         return _auto4_policy()
     if name == "teacher:auto4_v3":
-        # R9 amendment #34: push-or-carry re-derived every step from what
+        # push-or-carry re-derived every step from what
         # is observed, plus the push from the pedestal top
         # (toy_wm/teachers/auto4.py)
-        # A stack instruction (R9 design #44) is served by stack_v1.
+        # A stack instruction is served by stack_v1.
         from toy_wm.teachers.auto4 import Auto4V3Teacher
         scene = _POLICY_SCENE.get("scene")
         if scene is None or not hasattr(scene, "goal_kind"):
@@ -231,7 +231,7 @@ def make_policy(name: str, seed_path: str, device: str):
     if name == "teacher:auto4x2_v2":
         return _auto4x2_policy()
     if name == "teacher:stack_v1":
-        # R9 design #44: stack instructions only
+        # stack instructions only
         from toy_wm.teachers.stack import StackTeacher
         scene = _POLICY_SCENE.get("scene")
         if scene is None or getattr(scene, "goal_kind", None) != "obj":
@@ -239,7 +239,7 @@ def make_policy(name: str, seed_path: str, device: str):
                              "scene")
         return StackTeacher(CONSTANTS)
     if name == "teacher:carry4_v2":
-        # R9 amendment #22: carry for every destination, plus the
+        # carry for every destination, plus the
         # clear-the-stack rule (toy_wm/teachers/carry4.py)
         from toy_wm.teachers.carry4 import Carry4Teacher
         scene = _POLICY_SCENE.get("scene")
@@ -249,7 +249,7 @@ def make_policy(name: str, seed_path: str, device: str):
                              + (CONSTANTS.ped_height
                                 if scene.goal_kind == "ped" else 0.0))
     if name == "play:v1":
-        # R9 amendment #5: seeded task-free play (never imitated)
+        # seeded task-free play (never imitated)
         from toy_wm.data.play import PlayPolicy
         return PlayPolicy(CONSTANTS, seed_path)
     if name.startswith("ckpt:"):
@@ -393,7 +393,7 @@ def demo_scenes(task: str, namespace: str, n_scenes: int, bands: list,
         elif task == "commanded2":
             scenes.append(bind_instructions2(base, pick))
         else:
-            # R7 amendment #12: near-miss start for the picked instruction
+            # near-miss start for the picked instruction
             try:
                 rec = demo_recovery4(namespace, i, pick[0], pick[1],
                                      CONSTANTS, suite_hashes)
@@ -546,7 +546,7 @@ def main():
                    help="shake steps are uniform integers in [0, window)")
     p.add_argument("--arrange", default=None, choices=list(ARRANGE_KINDS),
                    help="start arrangement (single kind; omitted = off): "
-                        "wall | top | under | occupied (R9 amendment #22)")
+                        "wall | top | under | occupied | onped | ontile | parked")
     p.add_argument("--takeover-driver", default=None,
                    help="takeover demos (group: all three or none; demos "
                         "mode): driver policy spec")

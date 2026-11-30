@@ -1,4 +1,4 @@
-"""Web export of the R9 pixel world model (`slots`, amendment #31): the
+"""Web export of the pixel world model: the
 forecast the page draws and the chooser it holds back. The checkpoint is
 an argument; everything else comes from the lab code
 (toy_wm/wm/model.py, toy_wm/wm/chooser.py).
@@ -10,7 +10,7 @@ none of their files are written.
       --policy-ckpt runs/r8p4/wide/take_s0/train/ckpt_040000.pt \\
       --sets pol:runs/r8p4/wide/take_s0/heldout_f5,arr:runs/r9m/e_arr \\
       --episodes-per-set 4 --frames 0,16 --k 8 \\
-      --accuracy-note "R9 #29: moved objects within 2 u at 8 steps, 95.2% \\
+      --accuracy-note "moved objects within 2 u at 8 steps, 95.2% \\
 E-pol, 54.9% E-arr" \\
       --out-model-dir web/public/model/wm --out-fixtures-dir web/fixtures
 
@@ -40,7 +40,7 @@ episode of each kind). Per row: frame t and frame t-1 (t-1 = t at t = 0,
 as the evaluator), raw proprio, the instruction ids, the instructed
 colour, the other object's colour (`base_color`), the goal kind (tile |
 ped | obj) and the lab's goal point (chooser.goal_of; null for a
-stack, whose goal moves with the base: R9 #44), the per-candidate goal
+stack, whose goal moves with the base), the per-candidate goal
 points the score measured to (`goals`, chooser.goal_at on each
 candidate's forecast: the fixed point repeated for a tile or the
 pedestal, the top of the forecast base for a stack), and from the lab
@@ -419,7 +419,7 @@ def main():
                     "positions": ["obj_x", "obj_z", "eff_x", "eff_z", "base_x", "base_z"],
                     "dest_obj": DEST_OBJ,
                     "stack_goal": "(base_x, base_z + half_base + half_target) on the "
-                                  "forecast base of each plan (R9 #44)"},
+                                  "forecast base of each plan"},
         "ckpt": {"path": rel(ckp), "sha256": sha256_file(a.ckpt), "step": ck.get("step"),
                  "seed": ck.get("seed")},
         "policy_ckpt": {"path": rel(pckp), "sha256": sha256_file(a.policy_ckpt),

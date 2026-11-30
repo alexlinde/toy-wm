@@ -1,4 +1,5 @@
-"""R9 evaluator (toy_wm/wm/evaluate.py) and sheets (scripts/wm_sheets.py) on a tiny freshly collected fixture.
+"""World-model evaluator (toy_wm/wm/evaluate.py) and sheets
+(scripts/wm_sheets.py) on a tiny freshly collected fixture.
 
 The fixture frames are STAMPED: pixel (0, 0) of frame t of episode e of set
 s holds (s, e, t). Stand-in models decode the stamp, so an "oracle" can

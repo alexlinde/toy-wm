@@ -79,7 +79,7 @@ def test_push_parks_near_goal_centre():
 
 
 def test_observable_state_allowlist():
-    """Design §4: field additions require an amendment. This test is the pin."""
+    """Field additions require an amendment. This test is the pin."""
     fields = tuple(f.name for f in dataclasses.fields(ObservableState))
     assert fields == OBSERVABLE_STATE_FIELDS
     ofields = tuple(f.name for f in dataclasses.fields(ObsObject))
@@ -89,7 +89,7 @@ def test_observable_state_allowlist():
 
 
 # auto4_v2 action/phase/stage digest over the 24 _auto4_episodes, pinned
-# when auto4_v3 was added (R9 amendment #34): v2 and the data made with it
+# when auto4_v3 was added: v2 and the data made with it
 # must not change.
 AUTO4_V2_DIGEST = \
     "57250641823b59ff3b6b3a0953a72da1d4c3faa600e13a362a9afd41058f9d9a"

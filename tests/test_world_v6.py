@@ -1,4 +1,4 @@
-"""R9 design #44 contract: world v6 contact (a block's top is flat for a
+"""World v6: contact (a block's top is flat for a
 ball), the stack truth rule and the stacking census."""
 
 
@@ -200,7 +200,7 @@ def test_commanded2_stack_clause():
     assert fired[-1] and not any(fired[:-1])
 
 
-# ------------------------------- loaded targets (R9 design #45)
+# ------------------------------- loaded targets
 
 def _scene_shapes(tshape, oshape, goal):
     """A demo scene whose target (slot 0) / other have these shapes,

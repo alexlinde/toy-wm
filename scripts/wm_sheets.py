@@ -1,4 +1,4 @@
-"""R9 eyes-on sheets (design §6 "Eyes"): PNG contact sheets.
+"""Contact sheets of the world model's forecasts and of the counterfactual set.
 
   # no model: do the five E-branch alternatives do what their names say?
   uv run python scripts/wm_sheets.py branch-truth --branch runs/r9/e_branch \\
@@ -410,7 +410,7 @@ def cmd_rollouts(a) -> None:
 
 
 def main():
-    p = argparse.ArgumentParser(description="R9 eyes-on sheets")
+    p = argparse.ArgumentParser(description="world-model contact sheets")
     sub = p.add_subparsers(dest="cmd", required=True)
     bt = sub.add_parser("branch-truth", help="E-branch truth, no model")
     bm = sub.add_parser("branch", help="E-branch with forecasts")

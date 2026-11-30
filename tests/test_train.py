@@ -1,5 +1,5 @@
-"""R1 trainer tests (design §9). Skip cleanly when the train dependency
-group is absent so the R0 gate stays valid without torch."""
+"""Policy trainer tests. Skip cleanly when the train dependency
+group (torch) is absent."""
 
 import glob
 import json
@@ -155,7 +155,7 @@ def test_config_dict_roundtrip_strict():
         config_from_dict({**d, "stage_token": False})     # unknown field
     with pytest.raises(TypeError):
         config_from_dict({k: v for k, v in d.items() if k != "trunk"})
-    # retired variants are refused (R8 #23 strip)
+    # any other recipe is refused
     for k, v in (("arm", "act"), ("trunk", "ssm"), ("trunk", "ssm_feat"),
                  ("instr", "film")):
         with pytest.raises(ValueError, match="retired"):
@@ -204,12 +204,12 @@ def _psum(ck):
 # corpus (batch 4, seed 0); re-pinned at world v4 (2026-11-14: 128 px obs,
 # four-block trunk); re-pinned at world v5 (2026-11-15: v5 corpus scenes
 # and --bands all, single-instruction ids with 5x32 / 6x32 tables, 22-d
-# and 3-d aux heads); unchanged by the R8 #23 strip (this was the filmg
+# and 3-d aux heads); (this was the filmg
 # golden; the plain-film one went with the option); re-pinned when the
 # additive FiLM generators (film_obj + film_dest) replaced the joint one
 # (different parameter set and init draws)
-# re-pinned 2026-11-16 (R8 #38): aux object-x labels are per-frame current positions
-# re-pinned 2026-11-23 (R9 #44): 7-row destination table (the extra row
+# re-pinned 2026-11-16: aux object-x labels are per-frame current positions
+# re-pinned 2026-11-23: 7-row destination table (the extra row
 # adds to psum; the step loss is unchanged)
 GOLDEN_STEP = {"loss": 1.4951483011245728, "psum": 1658.8333886782677}
 

@@ -1,4 +1,4 @@
-"""R9 amendment #22: start arrangements, the carry4_v2 teacher, the gate
+"""Start arrangements, the carry4_v2 teacher, the gate
 script, and the off-switch (arrange=None reproduces the plain rollout)."""
 
 import dataclasses
@@ -105,7 +105,7 @@ def test_occupied_placement():
 
 
 def test_followup_placements():
-    # R9 amendment #34: onped / ontile / parked
+    # onped / ontile / parked
     seen = {"onped": 0, "ontile": 0, "parked_tile": 0, "parked_ped": 0}
     for i in range(60):
         s, w, meta = _arranged("onped", i)
@@ -421,7 +421,7 @@ def test_gate_script_accepts_set_without_arrange_meta(tmp_path):
     assert r["other_lifted_count"] == 0
 
 
-# ------------------------------------------------ auto4_v3 (amendment #34)
+# ------------------------------------------------ auto4_v3
 
 def _v3(scene):
     return _policy(scene, "teacher:auto4_v3")

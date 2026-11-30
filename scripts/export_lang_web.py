@@ -49,11 +49,11 @@ web/fixtures/ (committed)
                      and phrasings), and n samples per call kind drawn with
                      the lab's own generators (LangDataset, sampling
                      settings from the checkpoint's training args, the
-                     R9 #44 shares from the grammar note's EVALUATE
-                     column) from --corpus: grounding (trained and
+                     stacking shares of recipe/language_samples.md's
+                     EVALUATE column) from --corpus: grounding (trained and
                      held-out reference combinations), done, question,
-                     what now, each drawn twice: with every #44 knob at
-                     0 (the pre-#44 strata, evaluate.existing_cfg) and
+                     what now, each drawn twice: with every stacking knob
+                     at 0 (evaluate.existing_cfg) and
                      with the stack / new-question share at 1000 (stack
                      grounding incl. `cannot` refusals, stack done, stack
                      what now, what_on / is_on and stacked frames;
@@ -73,8 +73,7 @@ web/fixtures/ (committed)
                      The rows above were picked so the checkpoints (prelim, then r8_lang_s1)
                      covers single and two-clause success, a refusal, a
                      false done and a timeout (the last two are the
-                     teacher's own two-instruction failures, amendment
-                     #13); with another checkpoint, check the printed
+                     teacher's own two-instruction failures); with another checkpoint, check the printed
                      terminations still cover them (the TS test asserts
                      it) and re-pick rows if not.
                      web/tests/lang_loop.test.ts replays each through the
@@ -344,10 +343,9 @@ def draw_state(corpus, g: int) -> dict:
 
 # ---------------------------------------------------------------- samples
 
-# The amendment-#44 sampling shares the fixture draws with: the EVALUATE
+# The stacking sampling shares the fixture draws with: the EVALUATE
 # column of recipe/language_samples.md. The stack /
-# new-question shares themselves are forced by evaluate.existing_cfg (0,
-# the pre-#44 draws) and evaluate.new_cfg (1000, the new strata); these
+# new-question shares themselves are forced by evaluate.existing_cfg (0) and evaluate.new_cfg (1000, the new strata); these
 # are the shares within those draws.
 EVAL_GROUNDING_REFUSAL_PERMILLE = 250
 EVAL_WHATNOW_STACK_TWO_PERMILLE = 300
@@ -356,7 +354,7 @@ EVAL_QUESTION_STACKED_PERMILLE = 500
 
 def sample_cfg_from(ck: dict) -> SampleCfg:
     """The checkpoint's own training draw settings (fails if absent) with
-    the evaluate column's #44 shares; keyword arguments throughout, so a
+    the evaluate column's stacking shares; keyword arguments throughout, so a
     field added to SampleCfg / WhatnowCfg cannot shift silently."""
     a = ck["args"]
     return SampleCfg(
@@ -380,7 +378,7 @@ def sample_cfg_from(ck: dict) -> SampleCfg:
 
 
 # the fixture's draws: (kind, split, stratum); stratum "old" draws with
-# every #44 knob at 0 (evaluate.existing_cfg), "new" with the stack /
+# every stacking knob at 0 (evaluate.existing_cfg), "new" with the stack /
 # new-question share at 1000 (evaluate.new_cfg)
 DRAWS = (("grounding", "train", "old"), ("grounding", "heldout_refs", "old"),
          ("done", "train", "old"), ("question", "train", "old"),
@@ -632,7 +630,7 @@ def main():
     p.add_argument("--n-per-kind", type=int, required=True,
                    help="fixture samples per draw (grounding trained refs, "
                         "grounding held-out refs, done, question, what now; "
-                        "each for the pre-#44 and the #44 strata)")
+                        "each for the placement and the stacking strata)")
     p.add_argument("--pool", type=int, required=True,
                    help="candidate draws per kind (coverage selection)")
     p.add_argument("--seed", type=int, required=True,

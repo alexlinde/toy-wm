@@ -1,5 +1,5 @@
 """scripts/filter_episodes.py: exclusion by a gate entry and first-N subsets
-(R9 amendment #28), on small synthetic sets (index.json + empty .npz)."""
+, on small synthetic sets (index.json + empty .npz)."""
 
 import json
 import os

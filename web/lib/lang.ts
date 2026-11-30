@@ -189,7 +189,7 @@ export const THEN = "then";
 export const DONE = "done";
 export const NONE = "none";
 /** the refusal: every named thing is there, but the stack asked for is
- * not allowed (R9 amendment #44; tasks.CANNOT) */
+ * not allowed (tasks.CANNOT) */
 export const CANNOT = "cannot";
 
 /** (object colour word, destination word: a tile colour, "pedestal", or

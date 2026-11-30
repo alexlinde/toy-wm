@@ -1,4 +1,4 @@
-"""The System 2 -> policy loop (toy_wm/lang/loop.py, R8 amendment #11) and the
+"""The System 2 -> policy loop (toy_wm/lang/loop.py) and the
 system evaluation entry point (toy_wm/lang/system.py): loop logic with
 scripted fakes, the plan reset on a pair switch, pairing with the token-fed
 run (collect --mode suite), oracle System 2 + teacher end to end, and a
@@ -366,7 +366,7 @@ def test_oracle_teacher_end_to_end(tmp_path):
 
 
 def test_stack_rows_oracle_teacher(tmp_path):
-    """R9 #44: on stacking-census rows the words name the stack (an object
+    """On stacking-census rows the words name the stack (an object
     destination), the true pair maps to DEST_OBJ, and oracle System 2 +
     the teacher stack the object (the loop's done truth and the still
     period's StackTracker agree)."""

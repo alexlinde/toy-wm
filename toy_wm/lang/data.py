@@ -1,4 +1,4 @@
-"""Episode corpora -> System 2 samples (R8 amendment #9, Data).
+"""Episode corpora -> language-layer samples.
 
 Every time step of every episode is eligible. A sample is
 (frame uint8 [128,128,3], token ids, loss masks, aux labels, metadata),
@@ -19,7 +19,7 @@ Loading reads each .npz once (parallel over episodes with `load_workers`).
 DONE SAMPLING. All eight (object, destination) candidates of every frame
 are indexed once (frame, slot, destination code, distance, label =
 finished, delivered); destination codes 0 / 1 = tile_a / tile_b, 2 = the
-pedestal, 3 = the other object (a stack clause, amendment #44). A done
+pedestal, 3 = the other object (a stack clause). A done
 sample first draws whether it asks a stack clause (probability
 done_stack_permille / 1000; no draw is spent when it is 0), then its label
 (yes with probability done_pos_frac), then a candidate of that label among
@@ -41,10 +41,10 @@ QUESTIONS. A type from tasks.draw_qtype (question_new_permille / 1000 of
 the new types what_on / is_on); for the location types (where, what_on,
 is_on), with probability question_stacked_permille / 1000 (when the corpus
 has such frames) the frame is drawn among the frames where one object
-rests on the other, else uniformly. With both knobs 0 the draw is the
-pre-#44 one exactly.
+rests on the other, else uniformly. With both knobs 0 the draw has no
+stack clause.
 
-WHAT-NOW SAMPLING (amendment #11; WhatnowSampler). With probability
+WHAT-NOW SAMPLING (WhatnowSampler). With probability
 stack_permille / 1000 (no draw spent when 0) a STACK draw (below); else a
 place draw. Place draws: frames split into two populations: X2 = frames
 of two-instruction place episodes, S1 = frames of single-instruction place
@@ -73,8 +73,7 @@ block: any such cell of the scene) with probability stack_two_permille /
 classes, frames and cells as above.
 
 Every (object colour, destination) pair is asked, never-trained pairings
-included (the training option that skipped those questions, variant C of
-R8 #17, was not adopted and was stripped at #23).
+included.
 
 Per-sample metadata: task kind, reference kinds / question type, done
 distance and band, the episode's pairing label (band), never-trained

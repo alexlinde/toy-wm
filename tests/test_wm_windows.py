@@ -1,4 +1,4 @@
-"""R9 evaluation windows, cases and the §6 arithmetic
+"""Evaluation windows, cases and their arithmetic
 (toy_wm/wm/windows.py) on hand-made episodes."""
 
 import numpy as np

@@ -20,7 +20,7 @@ import {
  * runs/r9u/{pol,census}/stk100_s0), language layer `r9t_lang_s2` (seed 2
  * of 3; chosen in #50 as the only seed meeting every bar of #44, and it
  * meets every bar again on this policy's episodes: R9 #46, #50, #53) and
- * predictor `r9t_slots_s0` (R9 #46, #47). 128 px world v6. Every figure
+ * predictor `r9t_slots_s0`. 128 px world v6. Every figure
  * below is the lab's measurement (policy alone: R9 #52,
  * runs/r9u/page_policy_numbers.json; language layer alone: R9 #53,
  * runs/r9t/fin/read_lang.json; whole system: R9 #53,
@@ -53,7 +53,7 @@ export const LAB = {
    * tile as destination (every pairing, trained or not) */
   pedStart: { k: 691, n: 720 } as Frac,
   pooledPedStart: { k: 2092, n: 2160 } as Frac,
-  // ---- stacking, the policy alone (R9 #52, this seed) -------------------
+  // ---- stacking, the policy alone (this seed) -------------------
   /** put the object on the other one (a block), 600 fresh scenes */
   stack: { k: 592, n: 600 } as Frac,
   /** the same instructions, shoved mid-episode */
@@ -70,7 +70,7 @@ export const LAB = {
   pooledStackWall: { k: 1017, n: 1044 } as Frac,
   pooledStackOnPed: { k: 1633, n: 1800 } as Frac,
   // ---- the whole system (typed words -> System 2 -> policy) ------------
-  // runs/r9t/fin/read_system.json (R9 #53), both sides on the GPU box;
+  // runs/r9t/fin/read_system.json, both sides on the GPU box;
   // this pair = language seed 2 with policy seed 0.
   /** this pair: trained instructions, fresh scenes + near-miss starts */
   systemSingle: { k: 1018, n: 1024 } as Frac,
@@ -95,7 +95,7 @@ export const LAB = {
   pooledTwo: { k: 750, n: 816 } as Frac,
   pooledNewPhrasing: { k: 2055, n: 2082 } as Frac,
   pooledSystemStack: { k: 1776, n: 1800 } as Frac,
-  // ---- harder starts, the policy alone (R9 #52, this seed) --------------
+  // ---- harder starts, the policy alone (this seed) --------------
   /** the instructed object starts against a side wall */
   wallStart: { k: 577, n: 606 } as Frac,
   /** unstacking: the instructed object starts resting on top of the other
@@ -132,7 +132,7 @@ export const LAB = {
   whatOn: { k: 1503, n: 1503 } as Frac,
   /** "is the … on …" */
   isOn: { k: 1497, n: 1497 } as Frac,
-  // ---- the forecast (R9 #46, #47: world model `slots` seed 0, from pixels)
+  // ---- the forecast (world model `slots` seed 0, from pixels)
   /** the predictor the page runs (its manifest id) */
   wmId: "r9t_slots_s0",
 };

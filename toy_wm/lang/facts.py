@@ -1,5 +1,4 @@
-"""Single-frame scene facts and the single-frame done rule (R8 amendment #9;
-stacking, R9 amendment #44).
+"""Single-frame scene facts and the single-frame done rule.
 
 System 2 sees one frame, so its labels are what one frame shows:
 positions, colours, shapes, what rests on what, whether the grip is
@@ -41,7 +40,7 @@ in this order, the first that holds:
             above the ground, perched off-centre on the other object).
 
 Destinations: a tile colour, `pedestal`, or an object colour (= on that
-object, the stack destination of amendment #44).
+object, a stack destination).
 
 Delivered (`delivered`, geometric): |x_obj - x_dest| <= tol_success, not
 held, and resting_on == the destination (a tile colour: resting on the
@@ -50,7 +49,7 @@ colour: resting on that object, which already asks |dx| <= block_half <
 tol_success). Used for resting_on, the "where" question and what-now's
 clause status.
 
-Done (`finished`, the DONE task's label; R8 coordinator revision of #11):
+Done (`finished`, the DONE task's label):
 delivered AND let go of: the effector's surface is at least CLEAR_GAP from
 the object's (effector_separation, the engine's formula). The same rule
 for a stack clause.

@@ -1,4 +1,4 @@
-"""play:v1 (R9 amendment #5): determinism, action range, that it touches
+"""play:v1: determinism, action range, that it touches
 things, the demos / takeover / shake collection paths, and that the world-
 model loader reads what it collects."""
 

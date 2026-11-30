@@ -122,7 +122,7 @@ describe("example chips (tasks.py templates)", () => {
   });
 });
 
-describe("stack chips (R9 #44)", () => {
+describe("stack chips", () => {
   it("a scene with a legal stack offers one stack, one two-step that ends "
      + "in it, and the new question forms; a scene without offers none",
      async () => {

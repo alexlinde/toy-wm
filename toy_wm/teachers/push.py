@@ -1,15 +1,15 @@
-"""The push teacher (R1 design §7; stop radius of R7b).
+"""The push teacher.
 
 A pure function of ObservableState. Phases are DERIVED from current
 observable geometry each step (memoryless): overshoot recovery falls out
 of the side function flipping. The push is a velocity-capped servo into
 gentle contact — a full-speed kinematic effector launches balls
 ballistically — with a trail branch (2-frame velocity estimate, the
-observable kind, design §4) that stops pumping a coasting ball.
+observable kind) that stops pumping a coasting ball.
 Anti-idle by construction: every branch emits motion; RETREAT travels
 14 u so it never parks before success-hold completes.
 
-push_v2 (R7b design 2026-11-13): the stop radius is STOP_FRAC * tol, so
+push_v2: the stop radius is STOP_FRAC * tol, so
 the object parks near the goal centre (finished states at the tolerance
 edge are indistinguishable from near-misses in pixels). push_v1 (0.8 * tol)
 is at tag wm-v2.
@@ -22,7 +22,7 @@ from toy_wm.teachers.base import (PHASE_APPROACH, PHASE_DESCEND, PHASE_PUSH,
 from toy_wm.world.constants import PhysicsConstants
 from toy_wm.world.world import ObservableState
 
-STOP_FRAC = 0.33       # RETREAT radius / tol_success (push_v2, R7b)
+STOP_FRAC = 0.33       # RETREAT radius / tol_success
 APPROACH_CLEAR = 1.0   # u behind the contact line
 HOVER_MARGIN = 3.0     # u above tallest object top + effector radius
 SLOW_DIST = 6.0        # u: endgame slowdown radius
@@ -101,7 +101,7 @@ class PushTeacher(Policy):
         sgn_pre = 1.0 if err > 0 else -1.0
         in_contact = abs(x_e - (x_o - sgn_pre * (w_o + c.effector_radius))) \
             < 1.5 and abs(z_e - (c.ground_z + w_o)) < 1.5
-        # Narrowed to the TRUE train-jam (R4.5 §2b(b)): another body in
+        # Narrowed to the TRUE train-jam: another body in
         # contact ahead of the target on the goal side — the spring-back
         # case where pressing on breaks settle-hold. A free near-miss
         # gets RE-ENGAGED instead (the demonstrated go-back-and-nudge).
@@ -142,7 +142,7 @@ class PushTeacher(Policy):
 
         if not on_side:
             # climb-first if ANY object (not just the target — a parked
-            # stage-1 object counts, R2 fix) lies in the traverse span
+            # object counts) lies in the traverse span
             if z_e < hover_z - 1.0 and self._blocked(s, x_e, x_a):
                 return self._move(s, x_e, hover_z + 2.0), PHASE_APPROACH
             return self._move(s, x_a, hover_z), PHASE_APPROACH
@@ -150,15 +150,15 @@ class PushTeacher(Policy):
         if (x_a - x_e) * sgn > 6.0:
             # on-side but far behind the approach point: come in HIGH
             # (engaging from afar at contact height plows through anything
-            # in the span — R2 fix; benign for R1 single-corridor scenes)
+            # in the span)
             if z_e < hover_z - 1.0 and self._blocked(s, x_e, x_a):
                 return self._move(s, x_e, hover_z + 2.0), PHASE_APPROACH
             return self._move(s, x_a, hover_z), PHASE_APPROACH
 
         if abs(z_e - z_contact) > 1.2:
             # descend behind the (clamped) approach point — DECELERATING
-            # in the final DESCEND_SLOW u (teacher v2, R3 design §2: the
-            # R1/R2 wedge-launch class traced to full-speed descents that
+            # in the final DESCEND_SLOW u (an object
+            # wedged and launched traces back to full-speed descents that
             # the student imitates imprecisely; same treatment PUSH has)
             gap = z_e - z_contact
             agap = gap if gap > 0.0 else -gap

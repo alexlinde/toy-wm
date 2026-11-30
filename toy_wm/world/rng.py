@@ -1,14 +1,13 @@
-"""Shared deterministic RNG for seeded scene generation (amendment #3).
+"""Shared deterministic RNG for seeded scene generation.
 
 This is the cross-language contract behind "a seed path reproduces a
 scene": a web frontend implementing the same ~30 lines renders the
 identical scene from the same seed path. The generator is PCG32
 (pcg32_random_r / pcg32_srandom_r, O'Neill 2014 reference
 implementation, Apache-2.0/MIT), with the SAME fixed stream constant as
-the sibling project toy-cot (rng.py there; web/src/lib/rng.ts is its TS
-twin) — the two projects' generators are draw-for-draw identical.
+the sibling project toy-cot — the two projects' generators are draw-for-draw identical.
 
-Contract rules (toy-cot's, adopted verbatim):
+Contract rules:
 - The contract draws are INTEGER-ONLY: integer arithmetic is bit-exact
   across languages with zero care required. Scene generation derives
   floats from integer draws by quantization onto power-of-two grids
@@ -30,7 +29,7 @@ MASK32 = (1 << 32) - 1
 
 _PCG_MULT = 6364136223846793005
 # Fixed stream constant (pcg32_srandom initseq). Arbitrary but part of
-# the cross-language contract; same value as toy-cot.
+# the cross-language contract.
 PCG_INITSEQ = 54
 
 

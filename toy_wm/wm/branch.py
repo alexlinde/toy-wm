@@ -1,4 +1,5 @@
-"""E-branch, the counterfactual set (R9 design §5; F-i / F-ii of §6).
+"""The counterfactual set ("E-branch"): the same moment, several action
+sequences.
 
   uv run python -m toy_wm.wm.branch \
       --sets teach:runs/r9/e_teach,pol:DIR,pert:DIR --per-set 500 \
@@ -446,7 +447,7 @@ def build(sets: list, per_set: int, min_per_regime: int, branch_len: int,
 
 
 def main():
-    p = argparse.ArgumentParser(description="R9 E-branch builder")
+    p = argparse.ArgumentParser(description="counterfactual set builder")
     p.add_argument("--sets", required=True, help="name:DIR[,name:DIR...]")
     p.add_argument("--per-set", type=int, required=True)
     p.add_argument("--min-per-regime", type=int, required=True)

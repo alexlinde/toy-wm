@@ -2,7 +2,7 @@
  * The deterministic part of the language layer's samples: TS twin of
  * toy_wm/lang/tasks.py grounding_from_clauses, whatnow_from_pairs,
  * oracle_done and the answer of every question form (question_sample,
- * _what_on, _is_on; R9 amendment #44 for stacking and the two new
+ * _what_on, _is_on for stacking and the two
  * question types). Given a frame's facts (lib/facts.ts) and a prompt, it
  * writes the trace and answer a perfect System 2 would. NOT a model input
  * and not used to answer anything on the page: the page shows what the
@@ -249,7 +249,7 @@ export function questionSample(f: FrameFacts, w: string[]):
     return ux(xa) < ux(xb) ? q([a, "is", "left", "of", b, "."], [a])
       : q([b, "is", "left", "of", a, "."], [b]);
   }
-  // what_on (amendment #44)
+  // what_on
   if (eq(w.slice(0, 3), ["what", "is", "on"])) {
     const ref = w.slice(3);
     const r = onRef(ref);
@@ -260,7 +260,7 @@ export function questionSample(f: FrameFacts, w: string[]):
       : m.length === 1 ? [m[0].colour, m[0].shape] : ["two"];
     return q(["on", ...ref, "is", ...ans, "."], ans);
   }
-  // is_on (amendment #44): `is the <colour> <shape> on <ref>`
+  // is_on: `is the <colour> <shape> on <ref>`
   if (w.length >= 7 && w[0] === "is" && w[1] === "the" && w[4] === "on"
       && OBJ_COLOURS.includes(w[2])
       && (SHAPE_WORDS as readonly string[]).includes(w[3])) {

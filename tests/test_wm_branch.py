@@ -1,4 +1,4 @@
-"""R9 E-branch (toy_wm/wm/branch.py): replay equality on freshly collected
+"""The counterfactual set (toy_wm/wm/branch.py): replay equality on freshly collected
 teacher episodes (with bursts and shakes), b0 = the recorded
 continuation, deep-copy branches = fresh replays, hold / mirror / grip
 flip semantics, and the seeded anchor draw."""

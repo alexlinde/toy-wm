@@ -10,7 +10,7 @@
  * pinned-noise DDIM chunk instead (fixtures/policy_io.json).
  *
  * A plan hook (lib/wm.ts: the world model's forecast and the chooser of
- * R9 #31) may be attached; with none attached (the default) every
+ * toy_wm/wm) may be attached; with none attached (the default) every
  * re-plan is exactly the path above. With a hook of k = 1 the draw is the
  * same (sampleChunk on the same stream) and the hook only looks at it.
  * With k > 1 the re-plan draws k candidates in one batched DDIM call

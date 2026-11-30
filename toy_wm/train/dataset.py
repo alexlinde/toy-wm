@@ -1,9 +1,9 @@
-"""Corpus -> chunk dataset (R1 design §2, §4).
+"""Corpus -> chunk dataset.
 
 Episodes load in collection order from index.json; success-only filter is
 applied HERE, named and counted; the val split is the LAST `val_episodes`
-by collection index; composition is printed by the trainer on every run
-(LEARNINGS A8/A9). Samples are (2-frame obs, proprio, T_p-action chunk,
+by collection index; composition is printed by the trainer on every run.
+Samples are (2-frame obs, proprio, T_p-action chunk,
 supervision mask `sup`); tails pad by repeating the last action and stay
 supervised (DP-faithful); only positions after an in-chunk disturbance are
 unsupervised, with their labels replaced by the last legitimate action.
@@ -26,10 +26,10 @@ from toy_wm.world.scenes4 import (DEST_OBJ, DEST_PED, GOALS4, INSTRUCTIONS4,
                                   INSTRUCTIONS4_STACK, N_DESTS, N_OBJ_COLORS,
                                   N_TILE_COLORS)
 
-# Instruction token ids (world v5, R8 amendment #5; single instruction):
+# Instruction token ids (single instruction):
 # int64 [obj, dest] = (object colour id 0-3, destination id: the goal
 # tile's colour id 0-3, DEST_PED 4 for the pedestal or DEST_OBJ 5 for "on
-# the other object", a stack, R9 design #44). NULL ids pad the
+# the other object", a stack). NULL ids pad the
 # embedding tables (a NULL instruction is refused at deploy). The policy
 # takes ONE instruction; two-instruction scenes are driven one pair at a
 # time by the caller.
@@ -118,7 +118,7 @@ def instr_ids(sc: dict) -> np.ndarray:
 # aux_targets_instr layout (22-d): per object colour id c, [3c:3c+3] =
 # (present, x0n, is_block); per tile colour id c, [AUX_OBJ_END + 2c:+2] =
 # (present, xn); then the pedestal (present, xn). x0n is the START x in
-# the static function; the trainer replaces it per frame (R8 #38).
+# the static function; the trainer replaces it per frame.
 AUX_OBJ_END = 3 * N_OBJ_COLORS                     # 12
 AUX_PED = AUX_OBJ_END + 2 * N_TILE_COLORS          # 20
 AUX_DIM_INSTR = AUX_PED + 2                        # 22
@@ -128,8 +128,7 @@ def aux_targets_instr(sc: dict) -> np.ndarray:
     """Instruction-INDEPENDENT ssm_aux targets, per colour (layout above).
     x normalised like x0 (x/32 - 1); colours absent from the scene are
     all-zero (present = mask). Static (frame-0) labels: the trainer
-    replaces the object-x entries per frame (frame_object_labels, R8
-    #38)."""
+    replaces the object-x entries per frame (frame_object_labels)."""
     _need_scene(sc, "aux_targets_instr")
     oc, tc = _colour_ids(sc, "aux_targets_instr")
     aux = np.zeros(AUX_DIM_INSTR, dtype=np.float32)
@@ -164,7 +163,7 @@ def aux_targets_ground(sc: dict) -> np.ndarray:
     the instruction points): 3-d = (present, commanded object's x0n,
     commanded destination's xn; for a stack the base object's x). Static
     (frame-0) labels: the trainer replaces the object-x entry, and the
-    destination x of a stack, per frame (R8 #38, R9 #44). Validates the scene
+    destination x of a stack, per frame. Validates the scene
     through instr_ids (two-instruction scenes raise)."""
     instr_ids(sc)
     return np.array([1.0,
@@ -182,11 +181,11 @@ def alt_instr_tables(sc: dict) -> tuple:
     """(ids int64 [N_ALT, 2], ground float32 [N_ALT, 3], legal bool
     [N_ALT]): instr_ids and aux_targets_ground of the scene under each of
     ALT_INSTRUCTIONS = its six placement instructions (INSTRUCTIONS4
-    order) then its two stack instructions (R9 #44). A stack whose base
+    order) then its two stack instructions. A stack whose base
     is a ball is ILLEGAL: legal False, ids all-NULL, ground zeros; the
     trainer samples legal rows only. STATIC (frame-0) table: the grounded
     object x (and a stack's base x) is the START x; the trainer
-    overwrites it per frame (frame_object_labels, R8 design #38). Takes any bound
+    overwrites it per frame (frame_object_labels). Takes any bound
     single-instruction scene dict (same validation as instr_ids). Both
     functions read only objects/colours/tile_x*/ped_x/obj_slot/goal_slot,
     so rebinding the two slot keys is exact (band, goal_x etc. unused)."""
@@ -209,7 +208,7 @@ def object_x_frames(arrays: dict, n_obj: int, T: int) -> np.ndarray:
     """float32 [T, n_obj]: object i's CURRENT x at frame t (t = 0..T-1),
     from the stored `priv_state` (layout [eff_x, eff_z] then per body
     [x, z, angle, vx, vz]; body i is scene["objects"][i]). LABEL SIDE
-    ONLY: priv_state never enters a model input (SPEC A7; R8 design #38).
+    ONLY: priv_state never enters a model input.
     The quantity is `ObsObject.x`. Raises if priv_state is missing, has
     the wrong width or fewer than T rows."""
     if "priv_state" not in arrays:
@@ -231,8 +230,7 @@ def frame_object_labels(sc: dict, obj_x: np.ndarray) -> tuple:
     then every object-x entry (the per-colour object x, the commanded
     object's x, the x of the object each alternative instruction names)
     and every stack destination x (the OTHER object's x) is replaced by
-    that object's x at the frame (obj_x [T, 2], x/32 - 1). R8 design #38,
-    R9 #44."""
+    that object's x at the frame (obj_x [T, 2], x/32 - 1)."""
     obj_x = np.asarray(obj_x, dtype=np.float32)
     T = obj_x.shape[0]
     if obj_x.ndim != 2 or obj_x.shape[1] != 2:
@@ -374,8 +372,7 @@ def load_corpus(demo_specs, horizon: int, val_episodes: int,
 def load_corpus_ext(demo_specs, train_only_specs, horizon: int,
                     val_episodes: int, device: str) -> tuple:
     """train_only_specs: list of (family_id, dir) whose successful episodes
-    go ENTIRELY to train and never to val (R6 self-imitation: own rollouts
-    must not enter the val set; val stays the original demo rule).
+    go ENTIRELY to train and never to val (the val split is of --demos only).
     demo_specs: list of (family_id, demos_dir) — a single-family corpus
     is a 1-list; family_id is a corpus LABEL (report keys only, since the
     task token was removed). Val split = last `val_episodes` successful episodes PER

@@ -1,8 +1,8 @@
-"""System 2 drives the policy (R8 amendment #11 as revised by the
-coordinator: parse once, then monitor; nothing else is hand-written).
+"""The language layer drives the policy: parse once, then monitor; nothing else
+is hand-written.
 
   t = 0      grounding(words, frame) -> one or two pairs (`none`,
-             `cannot` (a stack that is not allowed, amendment #44) or an
+             `cannot` (a stack that is not allowed) or an
              answer that is not one or two pairs: refusal). A pair's
              destination is a tile colour, `pedestal`, or an object colour
              (on that object: the policy's DEST_OBJ). The pairs are
@@ -67,13 +67,13 @@ TERM_DONE = "done"
 TERM_REFUSED = "refused"
 TERM_TIMEOUT = "timeout"
 TERMINATIONS = (TERM_DONE, TERM_REFUSED, TERM_TIMEOUT)
-# a done call COUNTS after this many consecutive yes answers (amendment
-# #11; the one-call rule lost 17 rows and none gained, #22). The web
+# a done call COUNTS after this many consecutive yes answers (a
+# one-call rule lost 17 rows and gained none). The web
 # exporter writes it into the language manifest (`k_done`).
 K_DONE = 2
 # missed done: the single-frame done rule (finished, every true pair) held
 # this many consecutive frames and no `done` came by the time limit
-# (amendment #11, S-ii)
+# (S-ii)
 MISSED_DONE_RUN = 16
 # the still period ends unfired (false done) after this many x hold_steps
 STILL_CAP_FACTOR = 2

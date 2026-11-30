@@ -1,4 +1,4 @@
-"""Golden-vector pin for the cross-language RNG contract (amendment #3).
+"""Golden-vector pin for the cross-language RNG contract.
 
 Vectors verified draw-for-draw identical to toy-cot's rng.py (PCG32
 reference implementation, initseq 54) on 2026-08-20, 6 seeds x 1000

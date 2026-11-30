@@ -1,4 +1,4 @@
-"""The System 2 model: toy-cot's ToyVLM retargeted to a 128 px frame.
+"""The language-layer model: the sibling project toy-cot's ToyVLM retargeted to a 128 px frame.
 
 Ported faithfully (toy-cot model.py / utils_loss.py): a small CNN with
 always-on (x, y) coordinate channels and a squeeze-and-excitation block ->

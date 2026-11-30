@@ -1,4 +1,4 @@
-"""R9 world-model data loading (design §3-§4).
+"""World-model data loading.
 
 Corpora are given as `DIR` (every episode) or `DIR@N` (the first N
 episodes in the corpus index order; fewer than N refuses). No success
@@ -27,15 +27,14 @@ points t, t+every, ..., t+HORIZON (P = HORIZON / every):
                     point.
   LABELS (batch["labels"], read-out loss only; never a model input)
     state, state_mask [B, 1+P, STATE_DIM] from `state_targets`: object
-                    x and z of THAT frame (priv_state, label side, SPEC
-                    §9) and the effector from proprioception.
+                    x and z of THAT frame (priv_state, label
+                    side) and the effector from proprioception.
     ped             [B, 1+P] the scene's pedestal x, normalised
-                    (`ped_targets`; the `slots` variant's label, R9
-                    amendment #28; its presence labels are the colour
+                    (`ped_targets`; a label; the presence labels are the colour
                     entries of state_mask).
   valid             [B, P] float: point j = 1..P (offset every*j) is in
                     the episode AND no shake impulse step s has
-                    t <= s < t + every*j (R9 amendment #5: impulses are
+                    t <= s < t + every*j (impulses are
                     applied before the world step at s,
                     windows.shake_steps; the impulse cannot be predicted
                     from the actions), i.e. every*j <= L. Valid points
@@ -203,7 +202,7 @@ def _episode(path: str) -> dict:
     if arrays["proprio"].shape != (T + 1, 4):
         raise ValueError(f"{path}: proprio {arrays['proprio'].shape}")
     sc = meta["scene"]
-    # LABEL SIDE: object x, z of each frame (SPEC §9); not an input.
+    # LABEL SIDE: object x, z of each frame; not an input.
     obj_xz = object_xz_frames(arrays, len(sc["objects"]), T + 1)
     tgt, mask = state_targets(sc, obj_xz, arrays["proprio"])
     ped = ped_targets(sc, T + 1)

@@ -1,6 +1,6 @@
 /**
- * The learned world model in the browser (R9 #31): `slots` seed 0 of R9
- * #28, exported by scripts/export_wm_web.py (web/public/model/wm/). It
+ * The learned world model in the browser: seed 0,
+ * exported by scripts/export_wm_web.py (web/public/model/wm/). It
  * reads what the policy reads at a re-plan (frame t, frame t-1, raw
  * proprioception; never simulator state), encodes it into a 391-number
  * latent, steps the latent 8 control steps per candidate plan and reads
@@ -10,7 +10,7 @@
  *
  *  - WorldModelRunner: the two graphs (encode, 8-step roll; dynamic batch
  *    over candidates) and forecast().
- *  - The chooser of R9 #20 / #27 (planScorer, scoreOf, chooseBest,
+ *  - The chooser (planScorer, scoreOf, chooseBest,
  *    goalOf): each candidate scored by its 8-step forecast, instructed
  *    object nearest its destination (rounded to 0.25 u, Python's
  *    round-half-even), tie to the gripper nearest the object, then the
@@ -32,7 +32,7 @@ import { DEST_OBJ, DEST_PED, N_OBJ_COLORS } from "./scenes4";
 export const WM_LATENT = 391;
 export const WM_STATE_DIM = 11;
 export const WM_ROLL_STEPS = 8;
-/** #20's score rounding (chooser.py CAND_SIZE) */
+/** score rounding, world units (chooser.py CAND_SIZE) */
 export const CAND_SIZE = 0.25;
 
 /** web/public/model/wm/manifest.json (scripts/export_wm_web.py). */
@@ -241,7 +241,7 @@ export class WorldModelRunner {
   }
 }
 
-// ---- the chooser (R9 #20 / #27; chooser.py score_of) -----------------------
+// ---- the chooser (chooser.py score_of) -----------------------
 
 /** Python's round() on a float: half to even. */
 export function roundHalfEven(x: number): number {
@@ -313,7 +313,7 @@ export function goalDistance(pos: readonly number[],
 }
 
 /** The kind of destination an instruction names: a tile, the pedestal,
- * or the other object (a stack, R9 #44). */
+ * or the other object (a stack). */
 export type DestKind = "tile" | "ped" | "obj";
 
 export function destKindOf(dest: number): DestKind {

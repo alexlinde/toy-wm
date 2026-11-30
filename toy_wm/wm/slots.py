@@ -1,5 +1,4 @@
-"""The object-structured step of the pixel world model (R9 amendments #14 and
-#28): latent layout, message passing and read-out heads. The encoder and the
+"""The object-structured step of the pixel world model: latent layout, message passing and read-out heads. The encoder and the
 loss are in toy_wm/wm/model.py.
 
 Six entities: 0 effector (gripper), 1-4 the four colour slots (colour id
@@ -53,7 +52,7 @@ def mlp(*dims: int) -> nn.Sequential:
 
 
 class _Round(nn.Module):
-    """One message-passing round: the edge and node MLPs (amendment #14)."""
+    """One message-passing round: the edge and node MLPs."""
 
     def __init__(self):
         super().__init__()

@@ -1,4 +1,4 @@
-"""System evaluation (R8 amendment #11, Phase 3): System 2 drives the policy
+"""Whole-system evaluation: the language layer drives the policy
 over every row of a suite (loop.run_episode), one episode per row.
 
   python -m toy_wm.lang.system --suite suites/suite_f5_heldout_v1.json \\

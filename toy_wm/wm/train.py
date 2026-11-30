@@ -1,4 +1,4 @@
-"""R9 world-model trainer CLI (design §3): `python -m toy_wm.wm.train`.
+"""World-model trainer CLI: `python -m toy_wm.wm.train`.
 
 All arguments required; the model is the pinned one (toy_wm/wm/model.py).
 Linear warm-up then cosine to zero, AdamW and the
@@ -13,7 +13,7 @@ OUT/train_log.jsonl and printed (the parts are the model's loss_parts). OUT/trai
 --tf32 on lets CUDA matrix products and convolutions use TF32 (about three
 significant digits inside each product, float32 sums); --compile other
 than none wraps the loss in torch.compile with that mode (the 32-step roll
-is hundreds of small operations; amendment #15). Both are recorded in the
+is hundreds of small operations). Both are recorded in the
 checkpoint and train_done.json.
 """
 
@@ -37,7 +37,7 @@ MASK63 = (1 << 63) - 1
 
 
 def main():
-    p = argparse.ArgumentParser(description="toy-wm R9 world-model trainer")
+    p = argparse.ArgumentParser(description="toy-wm world-model trainer")
     p.add_argument("--demos", required=True,
                    help="DIR[@N][,DIR[@N]...]: corpora, @N = first N "
                         "episodes in index order")

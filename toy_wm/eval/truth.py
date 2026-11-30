@@ -1,4 +1,4 @@
-"""The success predicates + truth-table aggregation (design §8).
+"""The success predicates + truth-table aggregation.
 
 There is exactly one implementation of each predicate in the codebase: the
 rollout terminator and every evaluator share these trackers.
@@ -18,7 +18,7 @@ def target_slice(target_idx: int) -> tuple:
 
 def rests_on(c: PhysicsConstants, priv: np.ndarray, top_idx: int,
              base_idx: int, half_top: float, half_base: float) -> bool:
-    """THE resting geometry (R9 design #44/#45), one step: the top body's
+    """THE resting geometry, one step: the top body's
     centre over the base (|x_top - x_base| <= block_half) at the height
     of resting on it (|z_top - (z_base + half_base + half_top)| <= 0.5,
     make_tracker's slack)."""
@@ -30,7 +30,7 @@ def rests_on(c: PhysicsConstants, priv: np.ndarray, top_idx: int,
 
 def settled(c: PhysicsConstants, priv: np.ndarray, target_idx: int,
             load) -> bool:
-    """The settle test of a tile / pedestal target (R9 design #45). load:
+    """The settle test of a tile / pedestal target. load:
     None, or (other_idx, half_target, half_other) when the target is a
     BLOCK. If the other object rests_on the target this step, |vx| <=
     v_settle (a loaded body reads |vz| 0.7-1.0 u/s at the instant the
@@ -92,7 +92,7 @@ class PlaceTracker(SuccessTracker):
 
 def stack_ok(c: PhysicsConstants, priv: np.ndarray, target_idx: int,
              base_idx: int, half_target: float, half_base: float) -> bool:
-    """THE stack predicate (R9 design #44), one step: the target
+    """THE stack predicate, one step: the target
     rests_on the base and both bodies are horizontally settled (|vx| <=
     v_settle). Vertical speed is NOT used: a body resting on another
     reads 0.7-1.0 u/s at the instant the state is read (one substep of
@@ -216,7 +216,7 @@ def make_tracker(c: PhysicsConstants, scene):
     from toy_wm.world.scenes import object_half_width
 
     def load_of(tidx):
-        # R9 design #45: a block target may carry the other object
+        # a block target may carry the other object
         if scene.objects[tidx].shape != "block":
             return None
         oidx = 1 - tidx

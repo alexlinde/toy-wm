@@ -1,4 +1,4 @@
-"""Truth evaluator CLI (design §8): rolls an arm over a suite census,
+"""Truth evaluator CLI: rolls an arm over a suite census,
 writes truth_table.json (per-scene rows + per-band/overall aggregates)."""
 
 import argparse

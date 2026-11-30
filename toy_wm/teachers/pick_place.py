@@ -1,10 +1,8 @@
-"""pick_place_v2 — the F4 grip teacher (R3 design §2-§3; R4 build:
-TOP-LATCH rework).
+"""pick_place_v2 — the carry teacher: it latches from above.
 
 v1 side-latched (approach beside, advance into contact): the carried
 object hung at effector height and plowed through anything parked en
-route, and ground-level placements released off-center (the R3 F3
-endgame class). v2 is crane-style: hover ABOVE the target, decelerating
+route, and ground-level placements released off-center. v2 is crane-style: hover ABOVE the target, decelerating
 vertical descent onto its top, grip — the object under-hangs by
 (w + effector_radius), so a fixed high carry clears every static and
 parked object, and PLACE descends the object straight onto the goal

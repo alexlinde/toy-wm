@@ -1,4 +1,4 @@
-"""System 2 — the language layer (R8 design §5, amendments #9, #11).
+"""The language layer ("System 2" in the code).
 
 A small from-scratch vision-language model, ported from toy-cot: one
 128 px frame + a closed-vocabulary prompt -> an optional <THINK> trace

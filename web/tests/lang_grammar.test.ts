@@ -16,7 +16,7 @@ import {
 import { Shape } from "../lib/scenes";
 
 // The language-layer grammar twin against Python goldens
-// (web/scripts/export_lang_grammar_goldens.py; R9 amendment #44: stacking
+// (web/scripts/export_lang_grammar_goldens.py; stacking
 // and the two new question types). Independent of any checkpoint.
 
 interface Frame {
@@ -45,7 +45,7 @@ const factsOf = (fr: Frame): FrameFacts => frameFacts(
   fr.bodies, fr.eff, fr.grip, fr.held);
 const facts = fx.frames.map(factsOf);
 
-describe("vocabulary and word sets (vocab.py, tasks.py at #44)", () => {
+describe("vocabulary and word sets (vocab.py, tasks.py)", () => {
   const tok = new Tokenizer(fx.vocab);
   it("146 entries: 13 specials and the 133 declared words, cannot / "
      + "twice / first among them", () => {

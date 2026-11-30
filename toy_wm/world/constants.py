@@ -1,9 +1,9 @@
-"""THE physics-and-truth constants module (R0 design §2).
+"""THE physics-and-truth constants module.
 
 Every physical and truth constant lives here, in one frozen dataclass.
 The single canonical instance CONSTANTS is constructed at the bottom of
-this file and nowhere else. Values were pinned once by the R0 sweep
-(scripts/sweep_physics.py; design amendment #1) and are never
+this file and nowhere else. Values were pinned once by a sweep of the
+physics (research/r0_sweep.json) and are never
 hand-tuned: any change is a design-doc amendment + world_version bump.
 """
 
@@ -11,9 +11,9 @@ import hashlib
 import json
 from dataclasses import asdict, dataclass
 
-# v4 (2026-11-14, R8 design §3, v4a): observation 128 px (2 px per unit,
+# World versions. v4 (2026-11-14): observation 128 px (2 px per unit,
 # toy_wm/world/raster.py OBS_PX); physics and truth unchanged.
-# v5 (2026-11-15, R8 design amendment #5): finish rule tol_success 3 -> 5
+# v5 (2026-11-15): finish rule tol_success 3 -> 5
 # (= tile_half_w: the object's centre is over the tile); tile palette of
 # 4 colours (scenes draw two distinct per scene; object palette of 4 in
 # raster.OBJECT_COLORS).
@@ -22,7 +22,7 @@ WORLD_VERSION = 6
 
 @dataclass(frozen=True)
 class PhysicsConstants:
-    # -- simulation (world v2: owned bit-exact engine, R3 design §1) --
+    # -- simulation --
     gravity: float            # u/s^2, downward (positive number)
     dt: float                 # physics substep, seconds
     substeps: int             # physics substeps per control step
@@ -46,10 +46,10 @@ class PhysicsConstants:
     # -- pedestal (F3 pick_place static; x is per-scene) --
     ped_half_w: float         # pedestal half-width
     ped_height: float         # pedestal height above ground
-    # -- tiles (world v3, R4 design §1: visual-only ground paint;
+    # -- tiles (visual-only ground paint;
     #    ZERO physics — the engine never sees them) --
     tile_half_w: float        # tile half-width, u
-    tile_colors: tuple        # RGB per tile colour id (world v5): 0 yellow,
+    tile_colors: tuple        # RGB per tile colour id: 0 yellow,
     #                           1 magenta, 2 cyan, 3 brown
     # -- arena --
     arena_size: int           # arena side, units (obs px: raster.OBS_PX)
@@ -65,7 +65,7 @@ class PhysicsConstants:
     v_settle: float           # |v_target| threshold, u/s
     hold_steps: int           # consecutive control steps at goal
     t_max: int                # max control steps, single-stage tasks
-    t_max_two_stage: int      # max control steps, two-stage tasks (R2 am.)
+    t_max_two_stage: int      # max control steps, two-stage tasks
 
     def control_dt(self) -> float:
         return self.dt * self.substeps
@@ -77,10 +77,9 @@ def constants_hash(c: PhysicsConstants) -> str:
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
-# Pinned by the R0 sweep 2026-08-20 (research/r0_sweep.json;
-# design amendment #1). Do not edit outside an amendment.
-# v2 initial values chosen to match measured pymunk-v1 behavior
-# (preserving task difficulty); re-pinned by the R3 sweep (amendment).
+# Pinned by a sweep on 2026-08-20 (research/r0_sweep.json), re-pinned when
+# the owned engine replaced pymunk (values matched to its measured
+# behaviour). Do not edit outside an amendment (CLAUDE.md).
 CONSTANTS = PhysicsConstants(
     gravity=120.0,
     dt=1.0 / 120.0,

@@ -2,11 +2,10 @@
 
 100 training steps, squaredcos_cap_v2 betas, epsilon-prediction,
 clip_sample; sampled with DDIM (eta = 0) over 10 of the 100 timesteps (the
-DDPM-100 ancestral sampler was retired at the R8 #23 strip; the betas /
-alphas / abar_prev buffers stay because checkpoints carry them). Denoiser is a small 1D
+betas / alphas / abar_prev buffers stay because checkpoints carry them). Denoiser is a small 1D
 temporal U-Net over the [B, 3, H] action sequence with FiLM conditioning
 on (cond, timestep-embedding). No diffusers dependency — the schedule
-and sampler are ~60 lines, reimplemented small (LEARNINGS C).
+and sampler are ~60 lines, reimplemented small.
 """
 
 import math
@@ -51,7 +50,7 @@ class FiLMResBlock1D(nn.Module):
 
 class UNet1D(nn.Module):
     """H=16: 16 -> 8 -> 4 -> 8 -> 16; dims (64, 128, 256) scaled from DP's
-    (512, 1024, 2048) — fidelity diff D1 (scale class)."""
+    (512, 1024, 2048)."""
 
     def __init__(self, act_dim: int, cond_dim: int, time_dim: int, kernel: int):
         super().__init__()

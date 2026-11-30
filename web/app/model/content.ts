@@ -37,16 +37,16 @@ export const RECIPE = {
     stage1: { episodes: 3_000, frames: 161_000, nearMiss: 600,
               steps: 274_000, lr: "1e-4", hours: 3.5, seeds: 3 },
     /* `pedStart`: demonstrations that start with the object on the
-       pedestal (R9 #36); `pedStartCost`: what adding them costs, three
+       pedestal; `pedStartCost`: what adding them costs, three
        seeds pooled, in points, on starts with the object underneath the
-       other one, against a wall, and with the other object parked (#37);
+       other one, against a wall, and with the other object parked;
        `stack` / `stackAwkward`: stack demonstrations from fresh scenes
        and from awkward starts (`awkward`: the base parked on a tile or
        the pedestal, the object against a wall, the object on the
        pedestal; R9 #44, #45); `unstack`: demonstrations that start with
        the object to move resting on the other one and send it to a tile
-       or the pedestal (runs/r9t/set_top, R9 #48, #52); 100,000 steps
-       (R9 #49, #52) */
+       or the pedestal (runs/r9t/set_top); 100,000 steps
+       */
     stage2: { takeover: 1_200, pedStart: 400, stack: 1_200,
               stackAwkward: 400, unstack: 400,
               awkward: { parked: 134, wall: 133, onPed: 133 },

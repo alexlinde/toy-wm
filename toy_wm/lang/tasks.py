@@ -1,5 +1,4 @@
-"""Sample generators for System 2 (R8 amendments #9, #11; stacking and two
-more question types, R9 amendment #44): GROUNDING (with a trace), DONE (no
+"""Sample generators for the language layer: GROUNDING (with a trace), DONE (no
 trace), QUESTIONS (with a trace) and WHAT NOW (with a trace; one or two
 instruction clauses joined by `then`).
 
@@ -48,7 +47,7 @@ TRACE GRAMMAR (traced tasks):
   effector at least CLEAR_GAP clear of the object), a stack clause
   included (`is <colour> on <object colour>`).
 
-STACK LEGALITY (amendment #44; `legality`). Clauses are checked in prompt
+STACK LEGALITY (`legality`). Clauses are checked in prompt
 order, the first failure gives the step and the answer `cannot`:
   the base is the target itself      `<colour> twice .`
   the base is a ball                 `<base colour> is a ball .`
@@ -84,19 +83,19 @@ KINDS = ("grounding", "done", "question", "whatnow")
 OBJ_REF_KINDS = ("colour", "colour_shape", "shape", "position")
 # destination reference kinds of a tile / the pedestal (a PLACE clause)
 DEST_REF_KINDS = ("colour", "pedestal", "position", "ped_relative")
-# destination reference kinds that name an object (a STACK clause,
-# amendment #44): the object reference kinds, as destinations
+# destination reference kinds that name an object (a STACK clause):
+# the object reference kinds, as destinations
 OBJ_DEST_KINDS = ("obj_colour", "obj_colour_shape", "obj_shape",
                   "obj_position")
 OBJ_KIND_OF_DEST = dict(zip(OBJ_DEST_KINDS, OBJ_REF_KINDS))
 ALL_DEST_KINDS = DEST_REF_KINDS + OBJ_DEST_KINDS
 # language hold-out: these (object-ref kind, destination-ref kind)
-# combinations never appear in training samples (amendment #9)
+# combinations never appear in training samples
 HELDOUT_COMBOS = (("shape", "position"), ("position", "ped_relative"),
                   ("colour_shape", "ped_relative"), ("position", "colour"))
 TRAIN_COMBOS = tuple((o, d) for o in OBJ_REF_KINDS for d in DEST_REF_KINDS
                      if (o, d) not in HELDOUT_COMBOS)
-# the same for stack clauses (amendment #44): 4 of the 16 held out
+# the same for stack clauses: 4 of the 16 held out
 HELDOUT_STACK_COMBOS = (("shape", "obj_position"), ("position", "obj_colour"),
                         ("colour_shape", "obj_shape"),
                         ("colour", "obj_colour_shape"))
@@ -117,14 +116,14 @@ MAX_TRIES = 200
 # ---- questions ------------------------------------------------------------
 QTYPES_OLD = ("exist_is", "exist_see", "colour_of_shape", "shape_of_colour",
               "where", "holding", "count", "which_left")
-QTYPES_NEW = ("what_on", "is_on")             # amendment #44
+QTYPES_NEW = ("what_on", "is_on")             # about what rests on what
 QTYPES = QTYPES_OLD + QTYPES_NEW
 # question types whose answer depends on what rests on what (data.py may
 # ask them on frames where one object rests on the other)
 LOCATION_QTYPES = ("where", "what_on", "is_on")
 THINGS = ("block", "cube", "ball", "tile")
 
-# ---- what now (amendment #11; canonical prompts) ---------------------------
+# ---- what now (canonical prompts) ---------------------------
 THEN = "then"
 DONE = "done"
 # outcome classes: the first clause is not done / the first is done and the
@@ -176,8 +175,7 @@ def declared_words() -> frozenset:
 
 def pair_heldout(obj_colour: str, dest: str) -> bool:
     """True iff (object colour, destination word) is a never-trained
-    policy pairing (scenes4.NEVER_TRAINED). Stack pairings are all trained
-    (amendment #44)."""
+    policy pairing (scenes4.NEVER_TRAINED). Stack pairings are all trained."""
     if is_stack_dest(dest):
         return False
     o = OBJ_COLOURS.index(obj_colour)
@@ -520,7 +518,7 @@ def gen_grounding(facts: Facts, rng, split: str, two_permille: int,
     clauses); 'heldout_refs' only the held-out ones (per clause).
     stack_permille / 1000 of samples involve a stack clause
     (gen_stack_grounding; with stack_permille 0 no draw is spent on it, so
-    the place samples are exactly the pre-#44 ones). Place samples:
+    the place samples do not depend on it). Place samples:
     two_permille / 1000 have two clauses (a uniform cell of frame_cells,
     distinct objects and destinations). INVALID_PERMILLE of samples are
     invalid by construction (one clause, chosen uniformly, does not
@@ -906,7 +904,7 @@ def _is_on(facts: Facts, rng) -> Sample:
 def draw_qtype(rng, new_permille: int) -> str:
     """new_permille / 1000 of questions are of the new types (QTYPES_NEW,
     uniform), the rest uniform over QTYPES_OLD; with new_permille 0 no draw
-    is spent on the choice (the pre-#44 draw)."""
+    is spent on the choice."""
     if new_permille and rng.randbelow(1000) < new_permille:
         return _pick(rng, QTYPES_NEW)
     return _pick(rng, QTYPES_OLD)

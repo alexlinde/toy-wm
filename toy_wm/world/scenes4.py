@@ -1,16 +1,15 @@
-"""F4 commanded scenes (R4 design §2), generalised in place to the wider
-colour family at world v5 (R8 design amendment #5): 2 objects + 2 tiles +
-pedestal, ALL candidate goals visible, task specified only by a bound
+"""Scenes and instructions ("F4"; the suites' "F5" is the same family with the
+present colours): 2 objects + 2 tiles + pedestal, ALL candidate goals visible, task specified only by a bound
 instruction (object slot x goal slot = 6 per scene). Geometry, slots,
 binding, teachers and trackers are slot-based; colour is scene content.
 
-Colours (world v5): each scene draws two DISTINCT object colours of 4
+Colours: each scene draws two DISTINCT object colours of 4
 (0 red, 1 green, 2 blue, 3 pink; ObjectSpec.color_idx) and two DISTINCT
 tile colours of 4 (0 yellow, 1 magenta, 2 cyan, 3 brown;
 Scene4Spec.tile_colors, for tile_a then tile_b). A bound instruction's
 PAIRING is (object colour id, destination id), destination id = the goal
 tile's colour id (0-3), DEST_PED (4) for the pedestal or DEST_OBJ (5) for
-"on the other object" (a stack, R9 design #44, world v6; legal only when
+"on the other object" (a stack; legal only when
 the other object is a block): 24 pairings, of which NEVER_TRAINED (4)
 never enter training data. Stack instructions are bound on the scene a
 seed already gives: generation and its draw order do not change.
@@ -22,15 +21,14 @@ CONTRACT DRAW ORDER (generate_scene4; web twin), from rng_for(seed_path):
   after an accepted attempt: eff_x, eff_z, then the object colours, then
     the tile colours, each pair as c0 = randbelow(4),
     c1 = (c0 + 1 + randbelow(3)) % 4 (no rejection).
-All geometry draws come first and are F4's, so a seed path's geometry is
-what world v4 gave it except where the v5 constants (OBJ_TILE_CLEAR 7)
-change a rejection.
+All geometry draws come first, so a seed path's geometry does not depend on
+its colours.
 
-Near-miss starts (R7 amendment #12; v5: recovery_scene4): base scene
+Near-miss starts (recovery_scene4): base scene
 unchanged, then extra draws from rng_for(seed_path + "/recovery"): up to
 50 x (side, offset in REC4_OFFSET) for the TARGET object only. A pedestal
-goal's near-miss is always BESIDE the pedestal (the v4 "on" mode is
-retired: an object resting on the pedestal is finished at v5).
+goal's near-miss is always BESIDE the pedestal (an object resting on
+it is finished).
 """
 
 import hashlib
@@ -42,7 +40,7 @@ from toy_wm.world.rng import grid_uniform, rng_for
 from toy_wm.world.scenes import SHAPES, ObjectSpec, object_half_width
 
 PLACE_GOALS4 = ("tile_a", "tile_b", "ped")   # placement goal slots
-# goal-slot order; "obj" (R9 design #44, world v6) = "on the other
+# goal-slot order; "obj" = "on the other
 # object", a stack: legal only when the other object is a block
 GOALS4 = PLACE_GOALS4 + ("obj",)
 # the six PLACEMENT slot-instructions of every scene (the commanded
@@ -52,19 +50,18 @@ GOALS4 = PLACE_GOALS4 + ("obj",)
 INSTRUCTIONS4 = tuple((o, g) for o in (0, 1) for g in PLACE_GOALS4)
 INSTRUCTIONS4_STACK = ((0, "obj"), (1, "obj"))
 
-# ---- colours and pairings (world v5, R8 amendment #5) --------------------
+# ---- colours and pairings --------------------
 OBJ_COLOR_NAMES = ("red", "green", "blue", "pink")       # object colour ids
 TILE_COLOR_NAMES = ("yellow", "magenta", "cyan", "brown")  # tile colour ids
 N_OBJ_COLORS = len(OBJ_COLOR_NAMES)
 N_TILE_COLORS = len(TILE_COLOR_NAMES)
 DEST_PED = N_TILE_COLORS                  # destination id of the pedestal
-DEST_OBJ = DEST_PED + 1                   # "on the other object" (#44)
+DEST_OBJ = DEST_PED + 1                   # "on the other object"
 DEST_NAMES = TILE_COLOR_NAMES + ("ped", "obj")  # by destination id
 N_DESTS = len(DEST_NAMES)
 PAIRINGS = tuple((o, d) for o in range(N_OBJ_COLORS) for d in range(N_DESTS))
 # never-trained pairings: one per object colour, on four different
-# destinations (green -> magenta is R7c's held-out pairing, kept); the
-# four stack pairings (<colour>-obj, R9 design #44) are all trained
+# destinations; the four stack pairings (<colour>-obj) are all trained
 NEVER_TRAINED = ((1, 1), (0, 2), (2, DEST_PED), (3, 0))
 
 
@@ -114,8 +111,7 @@ def _dest_id(tile_colors: tuple, goal_slot: str) -> int:
 
 def stack_legal(s, obj_slot: int) -> bool:
     """A stack instruction ("put object obj_slot on the other object") is
-    legal iff the other object (the base) is a block (R9 design #44: in
-    world v6 a ball rests on a block's flat top, nothing rests on a
+    legal iff the other object (the base) is a block (a ball rests on a block's flat top, nothing rests on a
     ball)."""
     if isinstance(obj_slot, bool) or obj_slot not in (0, 1):
         raise ValueError(f"bad object slot {obj_slot!r}")
@@ -152,11 +148,10 @@ PED_FLANK = (14.0, 20.0)     # pedestal takes a FLANK slot (mirrored):
 # a middle pedestal leaves no legal object zone (yield ~0.3%); flanked,
 # yield is ~54%. Push approach zones then always face away from it.
 OBJ_X_LO, OBJ_X_HI = 9.0, 55.0
-OBJ_TILE_CLEAR = 7.0         # object start clear of tile centers (v5:
-# tol_success 5 + 2 u, R8 amendment #5)
-# attempts per scene before generate_scene4 gives up. v5 (OBJ_TILE_CLEAR
-# 7) accepts ~2.5% of attempts (v4: ~8%), so v4's cap of 300 failed ~1 seed
-# in 2,000; raising the cap changes no scene that generated under it.
+OBJ_TILE_CLEAR = 7.0         # object start clear of tile centers:
+# tol_success 5 + 2 u
+# attempts per scene before generate_scene4 gives up; ~2.5% of attempts are
+# accepted, so a cap of 300 would fail ~1 seed in 2,000
 GEN4_MAX_ATTEMPTS = 2000
 OBJ_PED_CLEAR = 13.0         # object start clear of pedestal center
 OBJ_MUTUAL_GAP = 17.0        # centers: approach offset (8) + contact
@@ -282,7 +277,7 @@ def scene_stack_pairings(s) -> tuple:
 INSTRUCTIONS4X2 = tuple(((o, ga), (1 - o, gb)) for o in (0, 1)
                         for ga in PLACE_GOALS4 for gb in PLACE_GOALS4
                         if gb != ga)
-# Stack cells (R9 design #44): "A on a tile or the pedestal, then B on
+# Stack cells: "A on a tile or the pedestal, then B on
 # A" -- the only legal two-instruction form with a stack clause; legal
 # iff A (the base) is a block. 2 x 3 = 6 cells, at most 3 legal a scene.
 INSTRUCTIONS4X2_STACK = tuple(((o, ga), (1 - o, "obj")) for o in (0, 1)
@@ -396,8 +391,7 @@ def bind_instructions2(s: Scene4Spec, pairs) -> Task4x2Spec:
                (int(pairs[1][0]), pairs[1][1])))
 
 
-SCENE_DICT_V = 5             # scene-dict format (world v5: colour fields;
-# world v6 adds the goal slot value "obj", the format is unchanged)
+SCENE_DICT_V = 5             # scene-dict format
 
 
 def scene4_to_dict(s) -> dict:
@@ -499,7 +493,7 @@ def generate_scene4(seed_path: str, c: PhysicsConstants) -> Scene4Spec:
             continue
         eff_x0 = grid_uniform(rng, c.eff_x_lo + 2, c.eff_x_hi - 2)
         eff_z0 = grid_uniform(rng, 28.0, 44.0)
-        obj_c = _two_distinct4(rng)          # world v5: appended draws
+        obj_c = _two_distinct4(rng)          # appended draws
         tile_c = _two_distinct4(rng)
         return Scene4Spec(
             scene_id=seed_path.replace("/", "_"),
@@ -576,7 +570,7 @@ def build_suite4_rec(name: str, n_scenes: int, c: PhysicsConstants) -> dict:
 
 
 def build_suite4_stack(name: str, n_rows: int, c: PhysicsConstants) -> dict:
-    """Stacking census (R9 design #44): n_rows fresh scenes, one LEGAL
+    """Stacking census: n_rows fresh scenes, one LEGAL
     stack instruction each, pairings balanced over the four <colour>-obj
     labels as far as legality allows. Index i of suite/<name>/<i> in
     order; among the scene's legal stack instructions (INSTRUCTIONS4_STACK
@@ -619,7 +613,7 @@ def demo_scene4(namespace: str, index: int, c: PhysicsConstants,
     return s
 
 
-# ---- R7 amendment #12: near-miss recovery starts (v5: amendment #5) ------
+# ---- near-miss starts -----------------------------------------------------
 REC4_OFFSET = (7.0, 12.0)   # near-miss offset from the goal centre, u
 # (tol_success = 5.0: starts begin >= 2 u beyond the finish tolerance)
 

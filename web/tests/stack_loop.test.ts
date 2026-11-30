@@ -9,7 +9,7 @@ import { Manifest, PolicyRunner, instrMismatch } from "../lib/policy";
 import { OBJ_COLOR_NAMES, Scene4Spec, generateScene4 } from "../lib/scenes4";
 import { seedPathFor } from "../app/tasks";
 
-// The loop and the policy's instruction ids for a stack (R9 #44): a stack
+// The loop and the policy's instruction ids for a stack: a stack
 // pair reaches the policy as [object colour id, DEST_OBJ = 5]; `cannot`
 // ends the run as a refusal, from grounding or from what now. Stub
 // System 2 and stub policy runner (no model involved).

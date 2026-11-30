@@ -6,7 +6,7 @@ The oracle is written separately from toy_wm/lang/tasks.py: references
 are resolved by quantifiers over (object, destination) candidates rather
 than by sorting, the enumeration is rebuilt from raw state rows, and the
 done label is recomputed from positions, rest heights and the engine's
-latched body (recorded from the live engine, not replayed). R9 #44: the
+latched body (recorded from the live engine, not replayed). Stacking: the
 corpus also has 20 single and 6 two-instruction stack episodes (--bands
 stack); grounding is also asked with stack clauses (object destinations,
 the refusal `cannot`) and the questions include what_on / is_on."""

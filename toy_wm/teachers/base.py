@@ -1,8 +1,9 @@
-"""Teacher protocol (design §4, §7).
+"""Teacher protocol.
 
 Teachers are PURE FUNCTIONS of ObservableState -> (action, phase): no
 mutable state across steps, so demonstrations are Markov in
-student-observable state (the anti-aliasing guarantee, LEARNINGS A7).
+student-observable state : two states that look alike
+get the same action.
 They may know the world's fixed public constants (the student learns
 those from data); they may never see privileged per-episode state.
 """
@@ -10,8 +11,7 @@ those from data); they may never see privileged per-episode state.
 
 from toy_wm.world.world import ObservableState
 
-# Phase enum (stored per step in the episode schema; R2's implicit-HL
-# supervision consumes these).
+# Phase enum (stored per step in the episode schema).
 PHASE_APPROACH = 0
 PHASE_DESCEND = 1
 PHASE_PUSH = 2

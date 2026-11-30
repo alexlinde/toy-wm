@@ -1,18 +1,13 @@
-"""Model registry: pinned config and construction (R1 design §3-§4; R4.5
-§3 for the ssm_aux trunk). Values here are design-pinned; changing one is
-an amendment.
+"""The policy network: a small convolutional trunk reading keypoints from two
+frames (trunk.py), an instruction embedding, a diffusion head that denoises a
+16-step plan (heads/dp.py; DDPM-100 training schedule, DDIM-10 sampling), and
+an auxiliary head trained to read positions off the trunk's summary (dropped
+at run time). Every value is pinned; changing one is an amendment
+(CLAUDE.md). The config records the recipe's names (`arm` "dp", `trunk`
+"ssm_aux", `instr` "filmg"; checkpoints carry them) and config_from_dict
+refuses any other value.
 
-One recipe survives (R8 amendment #23 strip, 2026-11-15): the dp head
-(DDPM-100 training schedule, DDIM-10 sampling) on the keypoint trunk with
-the ssm_aux reconstruction head and grounded FiLM instruction
-conditioning ("filmg"). The retired alternatives (act / l1 heads, the
-plain "ssm" trunk, plain "film" conditioning, the DDPM-100 ancestral
-sampler, task / stage tokens, R4 instruction channels, the ssm_feat trunk)
-are deleted; git history has them. ModelConfig still records arm / trunk /
-instr (checkpoints carry them) and config_from_dict refuses any value but
-the surviving one, so a checkpoint of a retired variant fails loudly.
-
-Instruction tokens (world v5, single instruction): the ids [object
+Instruction tokens (single instruction): the ids [object
 colour, destination] are embedded (object table 5x32, destination table
 N_DEST_IDS x32, NULL row last) into a 64-d vector that is concatenated to the
 trunk's cond before the diffusion head AND drives FiLM of the trunk's four
@@ -21,9 +16,8 @@ independent targets (aux_targets_instr) and the instruction-grounded ones
 (aux_targets_ground).
 
 ModelConfig.obs_px records the observation resolution the model was built
-for (world v4: raster.OBS_PX = 128); config_from_dict refuses a config
-without it or with another value, so a pre-v4 (64 px) checkpoint fails
-loudly at load."""
+for (raster.OBS_PX = 128); config_from_dict refuses a config without it or
+with another value."""
 
 from dataclasses import asdict, dataclass
 
@@ -37,11 +31,11 @@ from toy_wm.train.trunk import Trunk
 from toy_wm.world.raster import OBS_PX
 
 ACT_DIM = 3
-EXEC_HORIZON = 8   # T_a (diff D3)
-AUX_W = 0.1        # ssm_aux reconstruction weight (R4.5 §3, pinned)
+EXEC_HORIZON = 8   # plan steps executed before replanning
+AUX_W = 0.1        # ssm_aux reconstruction weight
 
 DDIM_STEPS = 10   # the sampler: DDIM, eta = 0, 10 steps over the 100-step schedule
-ARM = "dp"        # the recorded config values of the one surviving recipe
+ARM = "dp"        # the recorded config values of the recipe
 TRUNK = "ssm_aux"
 INSTR = "filmg"
 INSTR_EMB = 32                 # per-token embedding width
@@ -106,7 +100,7 @@ class PolicyModel(nn.Module):
                              f"world's OBS_PX {OBS_PX}")
         self.trunk = Trunk(num_kp=cfg.num_kp, cond_dim=cfg.cond_dim,
                            film_dim=INSTR_VEC, ssm_grid=cfg.obs_px // 8)
-        # ssm_aux (R4.5 B10 candidate b): attribute-reconstruction head
+        # ssm_aux: attribute-reconstruction head
         # on the cond vector, trained jointly (weight AUX_W), discarded
         # at deploy. Layout: aux_targets_instr (22) then the
         # instruction-grounded targets (aux_targets_ground, 3).
@@ -146,7 +140,7 @@ class PolicyModel(nn.Module):
 
     def cotrain_ground_loss(self, obs_t, obs_tm1, proprio, instr,
                             ground) -> torch.Tensor:
-        """R8 #38 grounding co-training term (unweighted): the trunk sees
+        """Grounding co-training term (unweighted): the trunk sees
         `instr` (a random instruction of the scene) and the aux head's two
         grounded outputs are fit to `ground` [B, 3] (that instruction's
         aux_targets_ground with the object x replaced by its CURRENT x at
@@ -161,7 +155,7 @@ class PolicyModel(nn.Module):
         """aux_targets_instr layout (dataset.py): [:12] 4 object colours x
         (present, object xn, block), [12:] 5 landmarks (4 tile colours, pedestal)
         x (present, xn). Present entries are masks (not predicted): L1 on
-        object/landmark x (object x is per-frame current x, R8 #38), BCE on block, mean over present."""
+        object/landmark x (object x is per-frame current x), BCE on block, mean over present."""
         e = AUX_OBJ_END
         sp = tgt[:, 0:e:3]                           # [B, 4] colour present
         l1 = (pred[:, 1:e:3] - tgt[:, 1:e:3]).abs() * sp

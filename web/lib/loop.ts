@@ -5,7 +5,7 @@
  * steps.
  *
  *   t = 0    grounding(words) -> one or two pairs (`none`, `cannot` (a
- *            stack that is not allowed, R9 #44) or anything else that is
+ *            stack that is not allowed) or anything else that is
  *            not pairs: refusal; a pair's destination is a tile colour,
  *            `pedestal` or an object colour, on that object: the policy's
  *            DEST_OBJ); the pairs become the canonical
@@ -26,7 +26,7 @@
  * bookkeeping supplied by the caller and never reaches a model input.
  * `resume` (a page feature with no Python counterpart, used after the
  * user drags an object mid-run) starts a new run from what_now on an
- * already grounded instruction: parse once, as amendment #12 requires.
+ * already grounded instruction: parse once.
  *
  * A loop need not start at world time 0: the page runs each instruction
  * on the world as the previous one left it. Everything here is relative
@@ -334,7 +334,7 @@ export function tMaxForPairs(pairs: Pair[]): number {
 }
 
 /** The PAGE's time limit: twice the lab's per instruction (300 steps, 600
- * for two instructions; owner's decision 2026-11-23, R9 #54). The lab's
+ * for two instructions; owner's decision 2026-11-23). The lab's
  * evaluations, and every figure the page states, use `tMaxForPairs`. */
 export const PAGE_TIME_FACTOR = 2;
 export function pageTMaxForPairs(pairs: Pair[]): number {

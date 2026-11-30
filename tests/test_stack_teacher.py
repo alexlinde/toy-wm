@@ -1,4 +1,4 @@
-"""R9 design #44: the stack_v1 teacher (single and two-instruction forms)
+"""The stack_v1 teacher (single and two-instruction forms)
 and the stack start arrangements."""
 
 import pytest

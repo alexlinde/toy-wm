@@ -1,5 +1,5 @@
 /**
- * World v2 engine — TS twin of toy_wm/world/engine.py (R3 design §1).
+ * The physics: TS twin of toy_wm/world/engine.py.
  * LINE-FOR-LINE port; the Python file is the reference. Bit-exactness
  * contract: doubles only; + - * / sqrt and comparisons; identical
  * evaluation order; derived constants are the same decimal literals.
@@ -297,7 +297,7 @@ export class Engine {
         pen = oz;
       }
     } else if (a.shape !== b.shape && Engine.ballOverBlock(a, b)) {
-      // world v6 (R9 design #44): a ball whose centre is at or above a
+      // world v6: a ball whose centre is at or above a
       // block's top face meets that face (and its corners), so a block
       // has a flat top. Closest point of the face to the ball's centre;
       // normal from it to the centre.

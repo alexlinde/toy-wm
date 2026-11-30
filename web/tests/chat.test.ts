@@ -189,7 +189,7 @@ describe("run status", () => {
       null);
     expect(none.end).toBe("none");
     expect(none.truth).toBeNull();
-    expect(none.grounded).toBeNull();    // a refused stack (R9 #44): its own end, no verdict
+    expect(none.grounded).toBeNull();    // a refused stack: its own end, no verdict
     for (const reason of ["grounding_cannot", "whatnow_cannot"]) {
       const c = runStatusOf(state({ phase: "ended", termination: "refused",
         reason, grounded: null, pair: null }), scene, null, null);

@@ -1,5 +1,5 @@
-"""R9 world-model data selection (DIR@N), executed actions, refusals, shake
-masking (amendment #5), and the trainer CLI (toy_wm/wm/train.py) on a tiny
+"""World-model data selection (DIR@N), executed actions, refusals, shake
+masking, and the trainer CLI (toy_wm/wm/train.py) on a tiny
 fixture corpus."""
 
 import json

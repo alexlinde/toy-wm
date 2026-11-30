@@ -1,5 +1,5 @@
 """The chooser: the pixel world model picks among the policy's own plans
-(the page's "World model" switch; R9 design amendments #20, #27, #28, #44).
+(the page's "World model" switch).
 
 At every re-plan the checkpoint policy draws K candidate 16-step plans in one
 batched DDIM call (candidate 0 = the draw of record, candidate j > 0 from the
@@ -59,8 +59,8 @@ from toy_wm.world.constants import CONSTANTS
 from toy_wm.world.rng import seed_from_path
 from toy_wm.world.scenes import object_half_width
 
-CAND_SIZE = 0.25     # score rounding, world units (#20)
-N_POS = 6            # (obj_x, obj_z, eff_x, eff_z, base_x, base_z) per plan (#44)
+CAND_SIZE = 0.25     # score rounding, world units
+N_POS = 6            # (obj_x, obj_z, eff_x, eff_z, base_x, base_z) per plan
 ARRANGE = ("none", "wall", "top", "under", "occupied", "onped", "ontile",
            "parked")
 # the collector flags of --disturb on (the disturbed census's, verbatim)

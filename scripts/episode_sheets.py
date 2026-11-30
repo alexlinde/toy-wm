@@ -1,7 +1,6 @@
-"""R6 eyes-on renderer (design R0 §9, 20+20 protocol), family-agnostic.
+"""Contact sheets and videos of recorded episodes, for looking at them.
 
-Draws the RECORDED obs frames (works for F1..F4); never replays
-the world. Reads eval dirs written by `collect --mode suite`
+Draws the RECORDED obs frames; never replays the world. Reads eval dirs written by `collect --mode suite`
 (index.json + <episode_id>.npz). Standalone: numpy + Pillow + imageio only.
 
 Selection (deterministic under --seed):

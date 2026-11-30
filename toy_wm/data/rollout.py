@@ -1,4 +1,4 @@
-"""The one rollout engine (design §8): used by collector, evaluator, gate,
+"""The one rollout engine: used by collector, evaluator, gate,
 and video replay. Rendering is read-only and skippable for truth-only runs."""
 
 import math
@@ -145,13 +145,13 @@ class ArrangeSpec:
     wall: instructed object on the ground touching a wall; top: instructed
     object resting on the other; under: the other resting on the
     instructed one; occupied: the other resting on the destination (tile
-    at goal_x, or the pedestal top). Follow-up starts (R9 amendment #34):
+    at goal_x, or the pedestal top). Follow-up starts:
     onped: instructed object resting on the pedestal top (tile
     destinations only); ontile: instructed object on the ground at the
     centre of the tile that is not the destination; parked: the other
     resting on a place that is not the destination (a tile destination:
     the other tile or the pedestal top; a pedestal destination: either
-    tile). A stack instruction (R9 design #44) takes wall, onped and
+    tile). A stack instruction takes wall, onped and
     parked only (parked: the base resting on a tile or on the pedestal
     top); the other kinds are infeasible for it."""
     kind: str
@@ -398,7 +398,7 @@ def _run_steps(world: World, policy, tracker, n_steps: int,
                record_obs: bool, noise_rng, action_noise: float,
                schedule, shake) -> _Steps:
     """The shared step loop. Runs at most n_steps; stops early when the
-    tracker fires, except under the play policy (R9 amendment #5: it has
+    tracker fires, except under the play policy (it has
     no task, so a finish is an accident; it always runs n_steps and is
     never recorded as a success). Does NOT append the final (post-loop)
     frame/state."""

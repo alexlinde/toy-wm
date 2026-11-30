@@ -1,6 +1,6 @@
-"""CheckpointPolicy: a trained model deployed with the R1 execution
+"""CheckpointPolicy: a trained model deployed with the execution
 protocol — predict T_p=16 with DDIM-10, execute T_a=8 (EXEC_HORIZON),
-replan with fresh 2-frame obs (design §4; fidelity diff D3). Plugs into
+replan with fresh 2-frame obs. Plugs into
 the existing rollout/collect/evaluate machinery as policy name
 "ckpt:<path>".
 

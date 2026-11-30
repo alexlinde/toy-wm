@@ -9,7 +9,7 @@
  *
  * Nothing in the image says which object goes where: the task is ONE
  * bound instruction (object slot -> goal slot: a tile, the pedestal, or
- * "obj", on the other object, R9 design #44), given to the policy as the
+ * "obj", on the other object), given to the policy as the
  * colour pairing [object colour id, destination id] (instrIds;
  * destination id DEST_OBJ = 5 for a stack, DEST_NULL = 6).
  * recoveryScene4 twins the near-miss starts. Golden fixtures:
@@ -22,7 +22,7 @@ import { C, ObjectSpec, SHAPES, Shape, objectHalfWidth } from "./scenes";
 
 /** The placement goal slots (scenes4.PLACE_GOALS4). */
 export const PLACE_GOALS4 = ["tile_a", "tile_b", "ped"] as const;
-/** Goal-slot order; "obj" (R9 design #44, world v6) = on the other
+/** Goal-slot order; "obj" (world v6) = on the other
  * object, a stack: legal only when the other object is a block. */
 export const GOALS4 = [...PLACE_GOALS4, "obj"] as const;
 export type Goal4 = (typeof GOALS4)[number];
@@ -35,14 +35,14 @@ export const INSTRUCTIONS4: [number, Goal4][] = [0, 1].flatMap(
  * legal ones are those stackLegal allows. */
 export const INSTRUCTIONS4_STACK: [number, Goal4][] = [[0, "obj"], [1, "obj"]];
 
-// ---- colours and pairings (world v5, R8 amendment #5) --------------------
+// ---- colours and pairings (world v5) --------------------
 export const OBJ_COLOR_NAMES = ["red", "green", "blue", "pink"] as const;
 export const TILE_COLOR_NAMES = ["yellow", "magenta", "cyan", "brown"] as const;
 export const N_OBJ_COLORS = OBJ_COLOR_NAMES.length;
 export const N_TILE_COLORS = TILE_COLOR_NAMES.length;
 /** destination id of the pedestal (tile colour ids are 0-3) */
 export const DEST_PED = N_TILE_COLORS;
-/** destination id of "on the other object" (a stack, R9 design #44) */
+/** destination id of "on the other object" (a stack) */
 export const DEST_OBJ = DEST_PED + 1;
 export const DEST_NAMES = [...TILE_COLOR_NAMES, "ped", "obj"] as const;
 export const N_DESTS = DEST_NAMES.length;
@@ -245,7 +245,7 @@ export async function generateScene4(seedPath: string):
 }
 
 
-// ---- near-miss recovery starts (R7 amendment #12; v5: R8 amendment #5) --
+// ---- near-miss starts --
 
 /** No legal near-miss position for this (scene, instruction): the wall,
  * the pedestal or the other object blocks all 50 draws (python:

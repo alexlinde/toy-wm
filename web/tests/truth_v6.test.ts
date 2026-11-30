@@ -5,7 +5,7 @@ import { PairsTracker } from "../lib/episode";
 import { C, objectHalfWidth } from "../lib/scenes";
 import { Goal4, Scene4Spec, bindInstruction } from "../lib/scenes4";
 
-// The stack rule and the loaded-block settle rule (R9 design #44 / #45)
+// The stack rule and the loaded-block settle rule
 // against the lab's trackers: web/scripts/export_truth_v6_goldens.py runs
 // eval/truth.py make_tracker on each case's engine states; the TS twin
 // (CommandTracker / PairsTracker) must give the same per-step condition
@@ -49,7 +49,7 @@ describe("truth twin: stack rule and loaded-block settle (truth.py)", () => {
     expect(by.stack_success.fired).toBeGreaterThanOrEqual(0);
     expect(by.almost_x.fired).toBe(-1);
     expect(by.almost_z.fired).toBe(-1);
-    // the loaded block counts only under #45's rule
+    // the loaded block counts only under the loaded-target rule
     expect(by.loaded_block_on_tile.fired).toBeGreaterThanOrEqual(0);
     expect(by.loaded_block_on_tile.fired_pre45_rule).toBe(-1);
     expect(by.ball_on_block_on_tile.fired).toBe(-1);

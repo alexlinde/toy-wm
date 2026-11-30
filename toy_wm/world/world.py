@@ -1,5 +1,4 @@
-"""The w-mini v2 world: owned bit-exact engine + observability contract
-(R0 design §1/§4; engine swap per R3 design §1 — pymunk removed)."""
+"""One scene in motion: the engine plus what an agent may observe of it."""
 
 from dataclasses import dataclass
 
@@ -33,12 +32,12 @@ class ObsGoal:
 
 @dataclass(frozen=True)
 class ObservableState:
-    """The ONLY input a teacher may receive (design §4).
+    """The ONLY input a teacher may receive.
 
     Every field must be recoverable from (obs_{t-1}, obs_t, proprio_t) by an
     ideal reader. `prev` is the previous control step's snapshot (None at t=0)
     — parity with the student's 2-frame observation cap. Field additions
-    require a design amendment arguing pixel-recoverability.
+    require a design amendment (CLAUDE.md) arguing pixel-recoverability.
     `goals`: one ObsGoal per commanded (object, destination) pair —
     nothing in the image shows it; single-instruction scenes carry a
     1-tuple.
@@ -49,8 +48,8 @@ class ObservableState:
     latched: float
     objects: tuple        # tuple[ObsObject, ...]
     goals: tuple          # tuple[ObsGoal, ...]
-    ped_x: object         # float | None — pedestal center (world v3
-    # amendment: a 12x12 u gray static is trivially pixel-recoverable;
+    ped_x: object         # float | None — pedestal center (a 12x12 u
+    # gray static, trivially pixel-recoverable;
     # teachers need it to clamp descend points out of its shadow)
     prev: object          # ObservableState | None
 
@@ -153,7 +152,7 @@ class World:
             b = self.engine.bodies[i]
             objects.append({"shape": spec.shape, "color_idx": spec.color_idx,
                             "x": b.x, "z": b.z, "angle": 0.0})
-        # F4 scenes carry both tiles, each in its scene colour (world v5:
+        # F4 scenes carry both tiles, each in its scene colour (
         # scene.tile_colors = colour ids into c.tile_colors); physics
         # probe scenes carry none
         sc = self.scene
