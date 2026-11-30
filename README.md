@@ -109,9 +109,10 @@ cd web && npm install && npm run dev          # the page (needs exported models)
 
 ## History
 
-Comments that say why a number is what it is cite the design it came from as
-"R9 #44" (round 9, amendment 44): `research/2026-11-17_r9_design.md`, or the
-R8 design for earlier ones. `research/` and `archive/vla/` hold the designs
+The page's figures (`web/app/content.ts`) and `RESULTS.md` cite the design
+each came from as "R9 #44" (round 9, amendment 44):
+`research/2026-11-17_r9_design.md`, or the R8 design for earlier ones.
+`research/` and `archive/vla/` hold the designs
 and results of every round; tag `wm-v2` has the code and evidence files of
 the closed ones. `LEARNINGS.md` is what was learned, `SPEC.md` the project's
 contract, `RUNBOOK.md` the rules for rented GPUs, and `CLAUDE.md` the
